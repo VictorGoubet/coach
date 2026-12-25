@@ -92,3 +92,19 @@ test("a layout goes on serving a source's activities when the language changes",
   await store.save({ person: { language: "fr" } });
   assert.deepEqual((await store.typesToLearn()).map((x) => x.type), []);
 });
+
+test("erasing a measure or the last activity of a type erases it from the layouts too", async () => {
+  const { store, ids } = await fakeStore();
+  const entries = ids(await store.save({ measures, entries: [run("2026-12-20"), run("2026-12-21"), lifting] }), "entries");
+  await store.save({ layouts: [
+    { type: "running", spec: { card: [pace, "distance"], blocks: [{ type: "bars", title: "My duration", measure: "duration" }, { type: "list", measures: [pace, "distance"] }] } },
+    { type: "lifting", spec: { card: ["duration"], blocks: [{ type: "table", measures: ["duration"] }, { type: "text" }] } },
+    { type: "note", spec: null },
+  ] });
+  await store.forget({ measures: [(await store.measures()).find((m) => m.name === "duration")!.id] });
+  assert.deepEqual([...(await store.layouts())], [["note", null], ["running", { card: ["distance"], blocks: [{ type: "list", measures: ["distance"] }] }]]);
+  await store.forget({ entries: [entries[0]!] });
+  assert.ok((await store.layouts()).has("running"));
+  await store.forget({ entries: [entries[1]!] });
+  assert.deepEqual([...(await store.layouts()).keys()], ["note"]);
+});

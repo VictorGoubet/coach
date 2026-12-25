@@ -1047,6 +1047,22 @@ export class Store {
 
   // --- forgetting ----------------------------------------------------------
 
+  /** A layout must not go on naming a measure, or a type of activity, that was erased. */
+  private async forgetInLayouts(types: Set<string>): Promise<void> {
+    const drop = (type: string) => this.db.all("DELETE FROM layout WHERE person_id = ? AND type = ?", this.personId, type);
+    if (types.size) {
+      const left = new Set((await this.db.all<{ type: string }>("SELECT DISTINCT type FROM entry WHERE person_id = ?", this.personId)).map((r) => normal(r.type)));
+      for (const type of types) if (!left.has(type)) await drop(type);
+    }
+    const names = new Set((await this.measures()).map((m) => m.name));
+    for (const [type, spec] of await this.layouts()) {
+      const kept = spec && only(spec, names);
+      if (isDeepStrictEqual(kept, spec)) continue;
+      if (!kept) await drop(type);
+      else await this.db.all("UPDATE layout SET spec = ? WHERE person_id = ? AND type = ?", JSON.stringify(kept), this.personId, type);
+    }
+  }
+
   /** Really erases, words of origin included, and says what may still repeat the fact. */
   async forget(input: ForgetInput): Promise<Forgotten> {
     const f = parse(forgetSchema, input);
@@ -1057,6 +1073,7 @@ export class Store {
       const unsettled = new Set<number>();
       const messages = new Set(f.messages);
       const days: string[] = [];
+      const types = new Set<string>();
       const drop = async (kind: LinkKind, id: number, what: string) => {
         await this.mustExist(kind, id, what);
         for (const m of await this.linkedMessages(kind, id)) messages.add(m.id);
@@ -1073,15 +1090,16 @@ export class Store {
       }
       for (const id of f.entries) {
         await this.mustExist("entry", id, "Entry");
-        const chain = await db.all<{ id: number; day: string; planned_id: number | null }>(
+        const chain = await db.all<{ id: number; type: string; day: string; planned_id: number | null }>(
           `WITH RECURSIVE chain(id) AS (SELECT ?::int UNION SELECT e.id FROM entry e JOIN chain c ON e.replaced_by = c.id)
-           SELECT id, day, planned_id FROM entry WHERE id IN (SELECT id FROM chain)`,
+           SELECT id, type, day, planned_id FROM entry WHERE id IN (SELECT id FROM chain)`,
           id,
         );
         const settled = chain.find((e) => e.id === id)!.planned_id;
         if (settled && !f.planned.includes(settled)) unsettled.add(settled);
         for (const link of chain) {
           days.push(link.day);
+          types.add(normal(link.type));
           await db.all("DELETE FROM photo WHERE entry_id = ?", link.id);
           await drop("entry", link.id, "Entry");
         }
@@ -1112,6 +1130,7 @@ export class Store {
         await db.all("DELETE FROM measure WHERE id = ?", id);
         this.known = {};
       }
+      await this.forgetInLayouts(types);
       const documents = await this.documents();
       for (const d of documents) if (d.from && days.some((day) => day >= d.from! && day <= (d.to ?? day))) flagged.add(d.id);
       for (const id of flagged) await db.all("UPDATE document SET to_rewrite = true WHERE id = ?", id);
@@ -1123,6 +1142,19 @@ export class Store {
       };
     });
   }
+}
+
+/** What is left of a layout once some measures are gone. Null when it says nothing any more. */
+function only({ card, blocks }: LayoutSpec, names: Set<string>): LayoutSpec | null {
+  const known = (i: LayoutItem) => (typeof i === "string" ? names.has(i) : names.has(i.divide) && names.has(i.by));
+  const left = blocks.flatMap((b): LayoutSpec["blocks"] => {
+    if (b.type === "text") return [b];
+    if (b.type === "bars") return known(b.measure) ? [b] : [];
+    const block = b.type === "table" ? { ...b, measures: b.measures.filter(known) } : { ...b, measures: b.measures.filter(known) };
+    return block.measures.length ? [block] : [];
+  });
+  const first = card?.filter(known) ?? [];
+  return left.some((b) => b.type !== "text") || first.length || isDeepStrictEqual(left, blocks) ? { ...(first.length ? { card: first } : {}), blocks: left.length ? left : [{ type: "text" }] } : null;
 }
 
 /** The same layout, with the name of each measure changed. */
