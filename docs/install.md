@@ -6,7 +6,7 @@ One command puts your coach online on Vercel, with its free database. No bank ca
 git clone https://github.com/VictorGoubet/coach && cd coach && bin/coach setup
 ```
 
-It has you sign in to Vercel, creates everything, then opens your page: **choose your password there**. Then open a **new** conversation in this folder, with Claude Code or [another tool](apps.md), and say hello.
+It has you sign in to Vercel and accept the terms of the database (Neon), creates everything, then opens your page: **choose your password there**. Then open a **new** conversation in this folder, with Claude Code or [another tool](apps.md), and say hello.
 
 If it stops, read the last line, then run it again: it goes on from there.
 
@@ -14,7 +14,7 @@ If it stops, read the last line, then run it again: it goes on from there.
 1. Clone the repository somewhere lasting, such as the home or documents folder: it is where the person will talk to their coach. Then run `bin/coach setup` in it.
 2. **If it asks which Vercel space**, only the person can answer: show them the list, then run `bin/coach setup --team <name>`. Never decide for them.
 3. **Signing in** prints a link and waits: give it to them right away, and leave the command running.
-4. **Neon's terms**, if it stops there: they read and accept them in their own terminal, with the command shown.
+4. **Neon's terms**, if it stops there: give them the link shown: they read and accept, then you run the same command again.
 5. The page opens on their screen to choose a password. **Never ask for it, never read `.coach/`.** If no browser opened, give them the link: it works once.
 6. Finish with one sentence: open a new conversation in this folder, and say hello.
 
