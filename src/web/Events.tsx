@@ -13,11 +13,9 @@ const when = (e: LifeEvent, today: string): string =>
 export function Going({ events, day }: { events: LifeEvent[]; day: string }) {
   const found = events.filter((e) => covers(e, day));
   return found.length > 0 && (
-    <section className="life">
-      {found.map((e) => (
-        <p key={e.id}><Icon name="life" /><span><b>{e.title}</b><span className="note">{capital([when(e, day), t.events.effects[e.effect]].filter(Boolean).join(" · "))}</span></span></p>
-      ))}
-    </section>
+    <ul className="going">
+      {found.map((e) => <li key={e.id}><Icon name="life" /><b>{e.title}</b>{when(e, day)}</li>)}
+    </ul>
   );
 }
 

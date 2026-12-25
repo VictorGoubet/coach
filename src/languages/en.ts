@@ -195,15 +195,10 @@ export const en = {
   },
   day: {
     rest: "Rest day",
-    rest_note: "Nothing in your program today.",
-    anyway: "Do a session anyway?",
+    rest_note: "Nothing planned.",
     restore: "Do it after all",
-    free: "Nothing set for today",
-    choose: "Feel like one of these?",
-    more: "Another session today?",
-    take: "Today",
-    take_named: (title: string): string => `Do "${title}" today`,
-    put_back: "Not today after all",
+    noted_today: "Noted today",
+    noted: "Noted that day",
   },
   session: {
     all: "All",

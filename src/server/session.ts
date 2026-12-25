@@ -13,8 +13,6 @@ export interface WeekItem extends Omit<Planned, "id"> {
   agreed: Omit<AgreedSession, "content" | "exercises" | "aim"> | null;
   /** The day it has in the program, when this week it takes another one. */
   usual: string | null;
-  /** Still to do, and not set for today: it could be done today. */
-  open: boolean;
 }
 export interface Week {
   today: string;
@@ -35,7 +33,6 @@ export async function week(store: Store, from?: string): Promise<Week> {
   const events = await store.events();
   const applies = (start: string, end = start) => (!agreed?.from || end >= agreed.from) && (!agreed?.to || start <= agreed.to);
   const left = (await store.planned(monday, sunday)).filter((p) => p.silence !== "unknown");
-  const open = ({ id, state, start, end }: Pick<WeekItem, "id" | "state" | "start" | "end">) => (state === "planned" || (id === null && state === "unknown")) && !(start === today && end === today);
 
   const items = (agreed?.sessions ?? []).flatMap(({ content = "", exercises = [], aim = null, ...session }, i): WeekItem[] => {
     let own = left.filter((p) => normal(p.title) === normal(session.title));
@@ -49,7 +46,7 @@ export async function week(store: Store, from?: string): Promise<Week> {
     const said = own.map((p): WeekItem => {
       const one = p.start === p.end;
       const instead = one && usual.includes(p.start) ? undefined : kept.shift();
-      return { ...p, ...base, usual: one && !session.or_days?.includes(dayNumber(p.start)) ? (instead ?? null) : null, open: open(p) };
+      return { ...p, ...base, usual: one && !session.or_days?.includes(dayNumber(p.start)) ? (instead ?? null) : null };
     });
     const spans = usual.length ? kept.map((day) => [day, day] as const) : own.length ? [] : [[monday, sunday] as const];
     return [...said, ...spans.filter(([start, end]) => applies(start, end)).map(([start, end]): WeekItem => {
@@ -57,11 +54,11 @@ export async function week(store: Store, from?: string): Promise<Week> {
       const item = { id: null, start, end, state: pause ? "paused" as const : end >= today ? "planned" as const : "unknown" as const };
       return {
         ...item, ...base, title: session.title, type: session.type ?? "", time: null, content, exercises, aim, duration: session.duration ?? null,
-        silence: session.optional ? "optional" : "done", told: false, measures: [], why: pause?.title ?? "", adapted: false, usual: null, open: open(item),
+        silence: session.optional ? "optional" : "done", told: false, measures: [], why: pause?.title ?? "", adapted: false, usual: null,
       };
     })];
   });
-  return { today, from: monday, program: items.length > 0, items: [...items, ...left.filter((p) => p.state !== "cancelled" || p.why).map((p) => ({ ...p, number: null, agreed: null, usual: null, open: open(p) }))] };
+  return { today, from: monday, program: items.length > 0, items: [...items, ...left.filter((p) => p.state !== "cancelled" || p.why).map((p) => ({ ...p, number: null, agreed: null, usual: null }))] };
 }
 
 /** What the program expects from today to Sunday, and that nothing planned, moved or cancelled yet. */

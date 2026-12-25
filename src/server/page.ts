@@ -92,7 +92,7 @@ export async function page(store: Store): Promise<PageData> {
   const tomorrow = addDays(today, 1);
   const { items } = await week(store);
   const next = tomorrow > addDays(monday, 6) ? (await week(store, tomorrow)).items : items;
-  const meals = (await store.planned(monday, addDays(monday, 7))).filter((p) => p.silence === "unknown" && p.state !== "cancelled").map((p): WeekItem => ({ ...p, number: null, agreed: null, usual: null, open: false }));
+  const meals = (await store.planned(monday, addDays(monday, 7))).filter((p) => p.silence === "unknown" && p.state !== "cancelled").map((p): WeekItem => ({ ...p, number: null, agreed: null, usual: null }));
   // Nobody knows what became of a past day of the program that nothing was said of.
   const known = [...items, ...meals].filter((x) => x.id !== null || x.state !== "unknown");
   const backup = await store.db.get<{ at: string | null }>("SELECT max(at) AS at FROM backup_run");
