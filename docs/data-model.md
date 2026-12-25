@@ -9,6 +9,7 @@ Central idea: **the code knows shapes, never sport.** No "exercise", "run" or "m
 | **Living documents** | What is true today, rewritten by the agent, with versions. | Portrait, constraints, goals |
 | **Program** | What was agreed, in optional parts, with the reason of each change. | Fixed week, weeks A and B, phases of a preparation |
 | **Traits** | Facts nobody planned a box for, under free names. | Left-handed, climbs since 2015, works nights |
+| **Events** | What life brings, with what it does to the sessions, and how the person feels or expects to. | Holiday in February, flu last week, no energy on Friday |
 | **Measures** | Register of the quantities tracked, created by the agent as it goes. | Weight (kg), waist (cm), pace (min/km) |
 | **Views** | What the agent chooses to show, described as data. | "Weight curve over 12 weeks" |
 

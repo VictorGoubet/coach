@@ -33,7 +33,7 @@ import { saveCard } from "./cards.ts";
 import { diffDays, addDays, localDay } from "./time.ts";
 
 export type Author = "coach" | "person";
-export type PlannedState = "planned" | "confirmed" | "supposed" | "unknown" | "not_done" | "cancelled";
+export type PlannedState = "planned" | "confirmed" | "supposed" | "unknown" | "not_done" | "cancelled" | "paused";
 
 export interface Person {
   name: string;
@@ -64,6 +64,18 @@ export interface Trait {
   value: string;
   author: Author;
   at: string;
+}
+export interface LifeEvent {
+  id: number;
+  title: string;
+  type: string;
+  start: string;
+  /** Null while it goes on without a known end. */
+  end: string | null;
+  effect: "pause" | "lighter" | "adapt" | "none";
+  feeling: "good" | "low" | null;
+  note: string;
+  ask_on: string | null;
 }
 export interface MeasureRow {
   id: number;
@@ -227,7 +239,7 @@ export interface Forgotten {
 const REPEAT_MS = 10 * 60_000;
 
 type SearchKind = LinkKind | "message";
-type LinkKind = "entry" | "planned" | "document";
+type LinkKind = "entry" | "planned" | "document" | "event";
 
 /** The figures attached to a row, in one query whatever the number of rows. */
 const valuesOf = (owner: "entry_id" | "planned_id", row: string) => `
@@ -266,7 +278,7 @@ export class Store {
   readonly personId = 1;
   private readonly clock: () => Date;
   /** Read on almost every call, so kept until something here changes them. */
-  private known: { person?: Person; measures?: MeasureRow[] } = {};
+  private known: { person?: Person; measures?: MeasureRow[]; events?: LifeEvent[] } = {};
 
   constructor(db: Db, clock: () => Date = () => new Date()) {
     this.db = db;
@@ -441,6 +453,8 @@ export class Store {
   private async toPlanned(rows: PlannedRow[]): Promise<Planned[]> {
     const today = await this.today();
     const sessions = rows.length ? await agreedSessions(this) : [];
+    const pauses = rows.length ? (await this.events()).filter((e) => e.effect === "pause") : [];
+    const paused = (row: Pick<Planned, "silence" | "start" | "end">) => row.silence !== "unknown" && pauses.some((e) => e.start <= row.start && (e.end === null || e.end >= row.end));
     return rows.map(({ said, told_on, ...row }) => {
       const agreed = sessionNamed(sessions, row.title);
       return {
@@ -449,7 +463,7 @@ export class Store {
       aim: agreed?.aim ?? null,
       duration: agreed?.duration ?? null,
       told: told_on !== null,
-      state: said ?? (told_on ? "confirmed" : row.end >= today ? "planned" : row.silence === "done" ? "supposed" : "unknown"),
+      state: said ?? (told_on ? "confirmed" : paused(row) ? "paused" : row.end >= today ? "planned" : row.silence === "done" ? "supposed" : "unknown"),
       };
     });
   }
@@ -460,6 +474,13 @@ export class Store {
 
   async entriesById(ids: number[]): Promise<Entry[]> {
     return ids.length ? this.db.all<Entry>(`${ENTRY_QUERY} WHERE e.person_id = ? AND e.id IN (${ids.map(() => "?").join(", ")})`, this.personId, ...ids) : [];
+  }
+
+  /** The oldest first. Few enough in a life to be read at once. */
+  async events(): Promise<LifeEvent[]> {
+    return (this.known.events ??= await this.db.all<LifeEvent>(
+      'SELECT id, title, type, start_day AS "start", end_day AS "end", effect, feeling, note, ask_on FROM event WHERE person_id = ? ORDER BY start_day, id', this.personId,
+    ));
   }
 
   /** What was to be done that day, or everything the program holds when nothing says which session it was. */
@@ -686,7 +707,11 @@ export class Store {
       await this.mustExist("message", id, "Message");
       return (await this.db.get("SELECT id, at, session, source, text, state FROM message WHERE id = ?", id))!;
     }
-    throw new UserError("Unknown kind. Use entry, planned, document or message.");
+    if (kind === "event") {
+      await this.mustExist("event", id, "Event");
+      return { ...(await this.events()).find((e) => e.id === id)!, said: await this.linkedMessages("event", id) };
+    }
+    throw new UserError("Unknown kind. Use entry, planned, document, message or event.");
   }
 
   private async comparedWith(plannedId: number, measures: NamedValue[]): Promise<Compared[]> {
@@ -749,7 +774,7 @@ export class Store {
     const s = parseSave(input);
     return this.write(async () => {
       const { db } = this;
-      const creates = [...s.entries, ...s.planned, ...s.documents, ...s.views, ...s.adjust].some((item) => !("id" in item || "ids" in item));
+      const creates = [...s.entries, ...s.planned, ...s.documents, ...s.events, ...s.views, ...s.adjust].some((item) => !("id" in item || "ids" in item));
       const hash = createHash("sha256").update(JSON.stringify([author, s])).digest("hex");
       await db.all("DELETE FROM save_log WHERE at < ?", new Date(this.now().getTime() - REPEAT_MS).toISOString());
       const before = creates && (await db.get<{ result: Record<string, unknown> }>("SELECT result FROM save_log WHERE hash = ?", hash));
@@ -767,6 +792,7 @@ export class Store {
       for (const m of s.measures) await this.saveMeasure(m);
       for (const m of s.merge_measures) await this.mergeMeasure(m.from, m.into);
       const pictures = (await inOrder(s.exercise_cards, (c) => saveCard(this, c))).filter((x) => x !== undefined);
+      const events = (await inOrder(s.events, (e) => this.saveEvent(e))).filter((id) => id !== undefined);
       const entries = await inOrder(s.entries, (e) => this.saveEntry(e));
       const planned = await inOrder(s.planned.flatMap(spread), (p) => this.savePlanned(p));
       await this.refuseContradictions([...planned, ...s.entries.flatMap((e) => e.planned_id ?? [])]);
@@ -805,6 +831,7 @@ export class Store {
         ...entries.map((id): [LinkKind, number] => ["entry", id]),
         ...planned.map((id): [LinkKind, number] => ["planned", id]),
         ...documents.map((id): [LinkKind, number] => ["document", id]),
+        ...events.map((id): [LinkKind, number] => ["event", id]),
       ];
       for (const id of s.messages) {
         await this.mustExist("message", id, "Message");
@@ -816,7 +843,7 @@ export class Store {
         await this.mustExist("message", id, "Message");
         await db.all("UPDATE message SET state = 'nothing' WHERE id = ?", id);
       }
-      const saved = { entries, planned, documents, views };
+      const saved = { entries, planned, documents, views, ...(s.events.length ? { events } : {}) };
       if (creates) await db.all("INSERT INTO save_log VALUES (?, ?, ?)", hash, this.now().toISOString(), JSON.stringify(saved));
       const missed: number[] = [];
       for (const e of s.entries) if (e.planned_id && (await this.saidMissed(e.planned_id))) missed.push(e.planned_id);
@@ -826,6 +853,7 @@ export class Store {
         ...saved,
         pending_messages: (await this.leftover()).map((m) => m.id),
         ...(missed.length ? { still_missed: missed } : {}),
+        ...(s.events.length ? { sessions_during: await this.sessionsDuring(events) } : {}),
         ...(unlearnt.length ? { types_without_layout: unlearnt } : {}),
         ...(s.adjust.length ? { planned_changed: adjusted } : {}),
         ...(pictures.length ? { pictures_not_found: pictures } : {}),
@@ -993,6 +1021,38 @@ export class Store {
     if (input.measures) await this.setValues("planned_id", id, input.measures);
     await this.index("planned", id, end, type, [title, content, ...exercises.map(describeExercise)].filter(Boolean).join("\n"));
     return id;
+  }
+
+  private async saveEvent(input: Save["events"][number]): Promise<number | undefined> {
+    const id = "id" in input ? input.id : undefined;
+    if (id !== undefined) await this.mustExist("event", id, "Event");
+    const old = id === undefined ? undefined : (await this.events()).find((e) => e.id === id);
+    this.known = {};
+    if (id !== undefined && "remove" in input && input.remove) {
+      await this.db.all("DELETE FROM message_link WHERE kind = 'event' AND ref = ?", id);
+      await this.unindex("event", id);
+      await this.db.all("DELETE FROM event WHERE id = ?", id);
+      return undefined;
+    }
+    const start = input.start ?? old?.start ?? (await this.today());
+    // Moving the start alone moves a one-day event as a whole.
+    const end = input.end !== undefined ? input.end : !old || (input.start && old.end === old.start) ? start : old.end;
+    const [title, type, note] = [(input.title ?? old?.title)!, input.type ?? old?.type ?? "", input.note ?? old?.note ?? ""];
+    if (end !== null && end < start) throw new UserError(`"${title}" ends before it starts.`);
+    const row: Value[] = [title, type, start, end, (input.effect ?? old?.effect)!, note, input.ask_on === undefined ? (old?.ask_on ?? null) : input.ask_on, input.feeling === undefined ? (old?.feeling ?? null) : input.feeling];
+    const saved = id ?? (await this.insert("INSERT INTO event (title, type, start_day, end_day, effect, note, ask_on, feeling, person_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", ...row, this.personId));
+    if (id !== undefined) await this.db.all("UPDATE event SET title = ?, type = ?, start_day = ?, end_day = ?, effect = ?, note = ?, ask_on = ?, feeling = ? WHERE id = ?", ...row, id);
+    await this.index("event", saved, start, type, `${title}\n${note}`);
+    this.known = {};
+    return saved;
+  }
+
+  /** The sessions an event falls on, so that the coach settles them at once. */
+  private async sessionsDuring(ids: number[]): Promise<{ planned: number; title: string; start: string; end: string; state: PlannedState }[]> {
+    const found = new Map<number, Planned>();
+    for (const e of (await this.events()).filter((x) => ids.includes(x.id) && x.effect !== "none"))
+      for (const p of await this.planned(e.start, e.end ?? addDays(e.start, 28))) if (p.silence !== "unknown" && p.state !== "cancelled") found.set(p.id, p);
+    return [...found.values()].slice(0, 30).map(({ id, title, start, end, state }) => ({ planned: id, title, start, end, state }));
   }
 
   private async saveDocument(input: Save["documents"][number], author: Author): Promise<number> {
@@ -1341,7 +1401,7 @@ export class Store {
         // The watch still has that day, and would bring it back.
         if (kind === "entry") await db.all("INSERT INTO source_seen SELECT uid FROM entry WHERE id = ? AND uid IS NOT NULL ON CONFLICT DO NOTHING", id);
         // Where a target started was worked out from what is being erased.
-        if (kind !== "document")
+        if (kind === "entry" || kind === "planned")
           await db.all(
             `UPDATE target SET start_value = NULL WHERE EXISTS (SELECT 1 FROM measure_value v JOIN ${kind} o ON o.id = v.${kind}_id
              WHERE o.id = ? AND v.measure_id = target.measure_id AND o.${kind === "entry" ? "day" : "start_day"} <= target.start_day)`, id,
@@ -1374,11 +1434,16 @@ export class Store {
         if (row) days.push(row.end_day);
         await drop("planned", id, "Planned item");
       }
+      for (const id of f.events) {
+        const event = (await this.events()).find((e) => e.id === id);
+        if (event) days.push(event.start, ...(event.end ? [event.end] : []));
+        await drop("event", id, "Event");
+      }
       for (const id of messages) {
         await this.mustExist("message", id, "Message");
         for (const d of await db.all<{ ref: number }>("SELECT ref FROM message_link WHERE message_id = ? AND kind = 'document'", id))
           flagged.add(d.ref);
-        for (const kind of ["entry", "planned"] as const)
+        for (const kind of ["entry", "planned", "event"] as const)
           related.push(
             ...(await db.all<{ id: number; title: string }>(
               `SELECT t.id, t.title FROM message_link l JOIN ${kind} t ON t.id = l.ref WHERE l.message_id = ? AND l.kind = ? ORDER BY t.id`, id, kind,

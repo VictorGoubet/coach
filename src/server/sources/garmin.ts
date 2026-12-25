@@ -21,6 +21,9 @@ const list = (value: unknown): Json[] => (Array.isArray(value) ? value.filter((v
 const positive = (value: unknown, divide = 1): number | undefined =>
   typeof value === "number" && Number.isFinite(value) && value > 0 ? Number((value / divide).toFixed(2)) : undefined;
 
+/** Described in kilograms, but some addresses of Garmin give grams. */
+const kilos = (value: unknown) => positive(value, typeof value === "number" && value > 1000 ? 1000 : 1);
+
 /** A local hour, given either as text or as an instant that already carries it. */
 const hour = (value: unknown): string | undefined =>
   typeof value === "number" ? new Date(value).toISOString().slice(11, 16) : String(value ?? "").match(/[T ](\d\d:\d\d)/)?.[1];
@@ -83,9 +86,12 @@ const SOURCES: Record<string, { path: (from: string, to: string) => string; read
         return {
           day,
           values: [
-            // Described in kilograms, but Garmin's other addresses give grams.
-            { key: "weight", unit: "kg", daily: "mean", value: positive(last.weight, last.weight > 1000 ? 1000 : 1) },
+            { key: "weight", unit: "kg", daily: "mean", value: kilos(last.weight) },
             { key: "body_fat", unit: "%", daily: "mean", value: positive(last.bodyFat) },
+            { key: "muscle_mass", unit: "kg", daily: "mean", value: kilos(last.muscleMass) },
+            { key: "body_water", unit: "%", daily: "mean", value: positive(last.bodyWater) },
+            { key: "bone_mass", unit: "kg", daily: "mean", value: kilos(last.boneMass) },
+            { key: "visceral_fat", unit: "", daily: "mean", value: positive(last.visceralFat) },
           ],
         };
       }),

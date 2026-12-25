@@ -1,6 +1,7 @@
 import { type PointerEvent, useLayoutEffect, useRef, useState } from "react";
 import type { StatsResult } from "../server/stats.ts";
 import { addDays, diffDays } from "../server/time.ts";
+import { covers } from "./Events.tsx";
 import { amount, monthName, quantity, rounded, shortDay } from "./client.ts";
 import { t } from "./language.ts";
 
@@ -71,6 +72,11 @@ export function Chart({ type, by, stats: given }: { type: "line" | "bars"; by: B
     const nearest = points.reduce((best, p, i) => (Math.abs(x(p.slot) - at) < Math.abs(x(points[best]!.slot) - at) ? i : best), 0);
     setActive(nearest);
   };
+  const last = (slot: number) => addDays(next(slots[slot]!, by), -1);
+  /** On the line of a day or a week, an event starts and ends between two points. */
+  const at = (day: string) => PAD.left + Math.min(1, Math.max(0, diffDays(slots[0]!, day) / Math.max(1, diffDays(slots[0]!, type === "bars" ? addDays(last(slots.length - 1), 1) : slots.at(-1)!)))) * inner;
+  const bands = slots.length < 2 ? [] : stats.events.map((e) => ({ x: at(e.start), to: at(addDays(e.end ?? stats.to, 1)) })).map((b) => ({ x: Math.min(b.x, width - PAD.right - 3), width: Math.max(3, b.to - b.x) }));
+  const during = stats.events.filter((e) => covers(e, shown.start, last(shown.slot))).map((e) => e.title);
   const say = (value: number) => quantity(rounded(value), stats.unit);
   const labels = [...new Set([0, Math.floor((slots.length - 1) / 2), slots.length - 1])];
 
@@ -82,12 +88,14 @@ export function Chart({ type, by, stats: given }: { type: "line" | "bars"; by: B
           {bucketName(shown.start, by)}
           {shown.low !== undefined && shown.high !== undefined && `, ${t.between(say(shown.low).text, say(shown.high).text)}`}
           {(shown.supposed ?? 0) > 0 && `, ${t.of_which_supposed(say(shown.supposed!).text)}`}
+          {during.length > 0 && <i>{during.slice(0, 3).join(", ")}</i>}
         </span>
       </p>
       <svg
         width={width} height={HEIGHT} role="img" aria-label={t.chart_summary(stats.measure, points.length)}
         onPointerMove={pick} onPointerDown={pick} onPointerLeave={() => setActive(null)}
       >
+        {bands.map((b, i) => <rect key={i} x={b.x} width={b.width} y={PAD.top} height={HEIGHT - PAD.top - PAD.bottom} className="life" />)}
         {scale.map((mark) => (
           <g key={mark}>
             <line x1={PAD.left} x2={width - PAD.right} y1={y(mark)} y2={y(mark)} className={mark === 0 ? "axis" : "grid"} />
@@ -141,6 +149,7 @@ export function Chart({ type, by, stats: given }: { type: "line" | "bars"; by: B
       {type === "bars" && hasSupposed && (
         <p className="legend"><span><i className="key told" /> {t.told}</span><span><i className="key supposed" /> {t.supposed}</span></p>
       )}
+      {bands.length > 0 && <p className="legend"><span><i className="key life" /> {t.events.meanwhile}</span></p>}
       <Basis stats={stats} />
       <details>
         <summary>{t.figures}</summary>

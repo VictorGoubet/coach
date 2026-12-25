@@ -34,10 +34,12 @@ CREATE INDEX IF NOT EXISTS message_at ON message(person_id, at);
 
 CREATE TABLE IF NOT EXISTS message_link (
   message_id INTEGER NOT NULL REFERENCES message(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL CHECK (kind IN ('entry', 'planned', 'document')),
+  kind TEXT NOT NULL,
   ref INTEGER NOT NULL,
   PRIMARY KEY (message_id, kind, ref)
 );
+ALTER TABLE message_link DROP CONSTRAINT IF EXISTS message_link_kind_check;
+ALTER TABLE message_link ADD CONSTRAINT message_link_kind_check CHECK (kind IN ('entry', 'planned', 'document', 'event'));
 CREATE INDEX IF NOT EXISTS message_link_ref ON message_link(kind, ref);
 
 CREATE TABLE IF NOT EXISTS planned (
@@ -196,6 +198,21 @@ CREATE TABLE IF NOT EXISTS program (
   spec JSONB NOT NULL,
   why TEXT NOT NULL,
   at ${DAY} NOT NULL
+);
+
+-- What life brings and training has to deal with: a trip, a wedding, an illness, a loss, a day without energy, felt or foreseen.
+-- Without an end, it is still going on.
+CREATE TABLE IF NOT EXISTS event (
+  id ${ID},
+  person_id INTEGER NOT NULL REFERENCES person(id),
+  title TEXT NOT NULL,
+  type TEXT NOT NULL,
+  start_day ${DAY} NOT NULL,
+  end_day ${DAY},
+  effect TEXT NOT NULL CHECK (effect IN ('pause', 'lighter', 'adapt', 'none')),
+  feeling TEXT CHECK (feeling IN ('good', 'low')),
+  note TEXT NOT NULL,
+  ask_on ${DAY}
 );
 
 -- What is true of the person and is not a figure to follow, under names nobody chose in advance.

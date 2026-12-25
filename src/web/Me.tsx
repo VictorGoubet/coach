@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Body, Profile } from "../server/profile.ts";
-import { amount, useApi } from "./client.ts";
+import { amount, capital, useApi } from "./client.ts";
 import { Icon } from "./Icon.tsx";
 import { Correctable } from "./Known.tsx";
 import { t } from "./language.ts";
@@ -80,6 +80,13 @@ function BodyCard({ body, goal, person }: { body: Body; goal: Profile["body_goal
         <p className="note">{ahead ? t.me.goal_note : t.me.from[body.from]}</p>
         <p className="note">{t.me.healthy(...body.healthy)}</p>
       </div>
+      {!ahead && body.scale.length > 0 && (
+        <details>
+          <summary>{t.me.scale}<Icon name="next" /></summary>
+          <dl>{body.scale.map((x) => <div key={x.key}><dt>{capital(t.watch.measures[x.key])}</dt><dd>{amount(x.value)} {x.unit && <small>{x.unit}</small>}</dd></div>)}</dl>
+          <p className="note">{t.me.scale_note}</p>
+        </details>
+      )}
     </div>
   );
 }

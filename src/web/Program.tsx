@@ -3,6 +3,7 @@ import type { Program as Agreed } from "../server/program.ts";
 import { addDays } from "../server/time.ts";
 import type { Week, WeekItem } from "../server/session.ts";
 import { capital, shortDay, shortWeekday, useApi, weekday } from "./client.ts";
+import { Coming } from "./Events.tsx";
 import { Goals } from "./Goals.tsx";
 import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
@@ -39,6 +40,7 @@ export function Program() {
       {data === undefined && !error && <p className="empty">{t.loading}</p>}
       <Sessions />
       {data !== undefined && <Goals />}
+      <Coming today={today()} />
       {data === null && <section><h3>{t.program.empty_title}</h3><p>{t.program.empty}</p></section>}
       {data && (
         <>
