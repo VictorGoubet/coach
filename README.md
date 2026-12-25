@@ -15,7 +15,7 @@
 Coach turns the AI agent you already use into your sports and nutrition coach. You talk to it in your usual chat: Claude Code, Codex or another. It brings three things:
 
 - **A coach**: instructions that teach your agent the job and, most of all, a knowledge base drawn from [about 500 scientific papers](knowledge/README.md).
-- **A notebook for the coach**: a server and its database, where it writes down everything about you, as a human coach would. Nothing is lost when a conversation gets long or ends.
+- **A notebook for the coach**: a server and its database, where it writes down everything about you, as a human coach would. Nothing is lost across conversations and years.
 - **A page for you**: what to do today, your plan and your progress.
 
 <p align="center">
