@@ -16,7 +16,7 @@ Coach turns the AI agent you already use into your sports and nutrition coach. Y
 
 - **A coach**: instructions that teach your agent the job and, most of all, a knowledge base drawn from [about 500 scientific papers](knowledge/README.md).
 - **A notebook for the coach**: a server and its database, where it writes down everything about you, as a human coach would. Nothing is lost across conversations and years.
-- **A page for you**: what to do today, your plan and your progress.
+- **A dashboard for you**: today's session step by step, your plan and what changed in it, your progress, your full history, a check-up of your body, and everything the coach knows about you, which you can correct. It works on your phone too.
 
 <p align="center">
   <img src="docs/images/today.png" alt="Today's session, and how the goal is going" width="32%" />
