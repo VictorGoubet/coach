@@ -12,21 +12,22 @@
   <a href="https://github.com/VictorGoubet/coach/actions/workflows/ci.yml"><img src="https://github.com/VictorGoubet/coach/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
 </p>
 
-Coach turns the AI agent you already use, such as Claude Code or Codex, into a personal coach. It follows your training and your nutrition, and adapts to your daily life. You talk to it as you would to a human coach, and see your plan and your progress on a private web page.
+Coach turns the AI agent you already use, such as Claude Code or Codex, into a personal coach for sport and nutrition. It brings two things:
+
+- **A coach's brain**: instructions that make your agent behave like a real coach, and a knowledge base drawn from [about 500 scientific papers](knowledge/README.md).
+- **A coach's tools**: a database that remembers everything, a web page to see your plan and your progress, and a link to your watch.
+
+**Why not just a chat?**
+
+- **It remembers for years**, and keeps learning about you and your habits.
+- **It adapts to your life.** When something comes up, say it in your own words and the plan changes.
+- **It checks that the plan works**, and changes it with you when you stop improving.
 
 <p align="center">
   <img src="docs/images/today.png" alt="Today's session, and how the goal is going" width="32%" />
   <img src="docs/images/program.png" alt="The week, with one session moved because of a late day at work" width="32%" />
   <img src="docs/images/progress.png" alt="Progress on the bench press over three months" width="32%" />
 </p>
-
-## Why not just a chat?
-
-- **It remembers for years.** It keeps learning about you and your habits, and nothing gets lost between conversations.
-- **It adapts to your life.** When something comes up, say it in your own words and the plan changes.
-- **It relies on science.** Its advice comes from [about 500 papers](knowledge/README.md), mostly meta-analyses. When it does not know, it looks for new ones.
-- **It checks that the plan works.** It compares your results with your goal, and changes the plan with you when you stop improving.
-- **It connects to your devices.** Garmin for now, and others can be added.
 
 ## Quick start
 
@@ -46,10 +47,7 @@ Then choose a password on the page that opens, start a **new** conversation in t
 
 ## How it works
 
-Coach has two parts, connected through MCP:
-
-- **The coach**: [instructions](COACH.md) that tell your agent how to behave, and a [knowledge base](knowledge/README.md) of scientific findings in Markdown.
-- **The app**: a server, a database and a web page. They give your agent a memory, exact figures and your watch data.
+The brain is plain Markdown, starting with [COACH.md](COACH.md). The tools reach your agent through MCP.
 
 <p align="center">
   <img src="docs/images/how-it-works.svg" alt="You talk to the coach. It checks its advice against the knowledge base and keeps everything in its memory, fed by your watch. Your page shows it." width="860" />
