@@ -70,6 +70,10 @@ test("the top asks for proof, and nobody healthy is told to lose fat", async () 
   const { rank } = await profile(store);
   assert.ok(rank!.score < 100 && rank!.grade < 8, "seven axes are asked for at the top");
   assert.equal(rank!.axes.find((a) => a.key === "composition")!.step, null);
+  await store.save({ entries: [said("2026-12-21", ["VO2 max", 42])] });
+  const oxygen = (await profile(store)).rank!.axes.find((a) => a.key === "endurance")!;
+  assert.ok(oxygen.step!.value < 62, "a step stops where the points do");
+  assert.equal((await profile(store)).rank!.axes.find((a) => a.key === "activity")!.step, null, "ten hours a week are enough");
   await store.save({ entries: [said("2026-12-21", ["masse grasse", 30])] });
   const heavy = (await profile(store)).rank!.axes.find((a) => a.key === "composition")!;
   assert.ok(heavy.step!.value < heavy.value && heavy.step!.value >= 20);

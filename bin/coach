@@ -283,7 +283,7 @@ const RPC = {
   initialize: ({ protocolVersion }) => ({
     protocolVersion,
     capabilities: { tools: {} },
-    serverInfo: { name: "coach", version: "1.9.0" },
+    serverInfo: { name: "coach", version: "1.9.1" },
   }),
   ping: () => ({}),
   "tools/list": () => ({
