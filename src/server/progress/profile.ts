@@ -3,7 +3,11 @@ import type { Doc, MeasureRow, Person, Target } from "../data/model.ts";
 import type { Store } from "../data/store.ts";
 import { watchKey } from "../data/vocabulary.ts";
 import { bucketStart } from "../time.ts";
-import { LEAN_INDEX, type Standing, fatFromBmi, fatFromTape, fatStanding, healthyFat, heartStanding, leanStanding, strengthStanding, vo2Standing } from "./norms.ts";
+import {
+  LEAN_INDEX, type LiftPart, SAID_IN, STAMINA_BEST, type Standing, fatFromBmi, fatFromTape, fatStanding, gripStanding, healthyFat, heartStanding, jumpStanding, leanStanding, staminaStanding,
+  strengthStanding, vo2Standing,
+} from "./norms.ts";
+import { staminaOf } from "./stamina.ts";
 import { currentValue, named, stats } from "./stats.ts";
 import { strengthOf } from "./strength.ts";
 import { type Trend, trends } from "./trends.ts";
@@ -25,10 +29,14 @@ export interface Body {
   scale: { key: WatchKey; value: number; unit: string }[];
 }
 /** What the body can do and is today. Habits lead there, and have their place elsewhere. */
-export type AxisKey = "endurance" | "strength" | "muscle" | "composition" | "heart";
-export interface Axis {
-  key: AxisKey;
+export type AxisKey = "endurance" | "strength" | "power" | "muscle" | "composition";
+export type PartKey = "oxygen" | "stamina" | "heart" | LiftPart | "grip" | "jump" | "lean" | "fat";
+/** One thing measured, against the people it can be compared with. */
+export interface Part {
+  key: PartKey;
   score: number;
+  /** How much it counts in its axis. */
+  weight: number;
   /** Out of 100 people of the same sex, and of the same age where it matters, how many they are ahead of. */
   ahead: number;
   value: number;
@@ -36,6 +44,13 @@ export interface Axis {
   rough: boolean;
   /** A step within reach, and the points it adds to the whole. Null when there is nothing healthy to push. */
   step: { value: number; points: number } | null;
+}
+/** A quality of the body: the weighted mean of what is known of it. */
+export interface Axis {
+  key: AxisKey;
+  score: number;
+  parts: Part[];
+  unknown: PartKey[];
 }
 /** A place in `ladder`, from 0, and one of its three tiers, from 0. */
 export interface Place {
@@ -49,7 +64,7 @@ export interface Rank extends Place {
   /** How many more axes must be known before the next tier, whatever the points. */
   unproven: number;
   ladder: { from: number; axes: number }[];
-  unknown: AxisKey[];
+  unknown: Pick<Axis, "key" | "unknown">[];
   axes: Axis[];
 }
 export interface Goal {
@@ -84,7 +99,16 @@ export interface Profile {
 /** From how many points, and with how many axes known: the top asks for proof. */
 const LADDER: Rank["ladder"] = [[0, 3], [15, 3], [25, 3], [37, 3], [49, 4], [62, 4], [75, 5], [90, 5]].map(([from, axes]) => ({ from: from!, axes: axes! }));
 const TIERS = 3;
-const AXES: AxisKey[] = ["endurance", "strength", "muscle", "composition", "heart"];
+/** What each quality is made of, and how much each part counts. */
+const AXES: Record<AxisKey, Partial<Record<PartKey, number>>> = {
+  endurance: { oxygen: 3, stamina: 2, heart: 1 },
+  strength: { push: 2, pull: 2, legs: 2, grip: 1 },
+  power: { jump: 2 },
+  muscle: { lean: 2 },
+  composition: { fat: 2 },
+};
+/** What weighs less only refines: alone, it does not speak for the whole. */
+const SPEAKS = 2;
 /** How many points of an axis make a step: a season of work, not a dream. */
 const STEP = 10;
 /** Below this, a rank would say more about what is missing than about the person. */
@@ -164,11 +188,13 @@ function placeOf(score: number, known: number): Pick<Rank, "grade" | "tier" | "n
   return { grade, tier, next: next && { ...next, missing: Math.max(0, Math.ceil(floorOf(next) - score)) }, unproven: next ? Math.max(0, LADDER[next.grade]!.axes - known) : 0 };
 }
 
+const axisScore = (parts: Pick<Part, "score" | "weight">[]) => parts.reduce((sum, x) => sum + x.score * x.weight, 0) / parts.reduce((sum, x) => sum + x.weight, 0);
+
 async function rankOf(store: Store, sex: Person["sex"], age: number, body: Body | null, measures: Map<WatchKey, MeasureRow>, health: Trend[]): Promise<Rank | null> {
-  const axes: Axis[] = [];
-  const steps = new Map<AxisKey, { value: number; raise: number }>();
+  if (!sex) return null;
+  const found = new Map<PartKey, Omit<Part, "weight" | "step"> & { step: { value: number; score: number } | null }>();
   /** `by` is the size and the way of a move, `limit` where it stops being wise. */
-  const add = (key: AxisKey, value: number, unit: string, stand: (x: number) => Standing, { by, limit, rough = false }: { by: number; limit: number; rough?: boolean }) => {
+  const add = (key: PartKey, value: number, unit: string, stand: (x: number) => Standing, { by, limit, rough = false }: { by: number; limit: number; rough?: boolean }) => {
     const { score: now, ahead } = stand(value);
     const score = (x: number) => stand(x).score;
     let to = Math.ceil(value / by) * by;
@@ -176,34 +202,52 @@ async function rankOf(store: Store, sex: Person["sex"], age: number, body: Body 
     const left = () => (by > 0 ? to < limit : to > limit);
     while (left() && score(to) < wanted) to += by;
     to = by > 0 ? Math.min(to, limit) : Math.max(to, limit);
-    if (score(to) > now) steps.set(key, { value: hundredth(to), raise: score(to) - now });
-    axes.push({ key, score: Math.round(now), ahead, value: hundredth(value), unit, rough, step: null });
+    found.set(key, { key, score: now, ahead, value: hundredth(value), unit, rough, step: score(to) > now ? { value: hundredth(to), score: score(to) } : null });
   };
-  const vo2 = measures.get("vo2_max");
-  const oxygen = vo2 && (await currentValue(store, vo2, null));
-  if (sex && oxygen) add("endurance", oxygen, vo2!.unit, (x) => vo2Standing(x, age, sex), { by: 0.5, limit: 80 });
-  const ratio = body && sex && (await strengthOf(store, body.weight, sex));
-  if (ratio) add("strength", ratio, "", (x) => strengthStanding(x, age, sex!), { by: 0.05, limit: Infinity, rough: true });
+  const latest = async (key: WatchKey) => {
+    const m = measures.get(key);
+    return m ? await currentValue(store, m, null) : null;
+  };
+  const oxygen = await latest("vo2_max");
+  if (oxygen) add("oxygen", oxygen, measures.get("vo2_max")!.unit, (x) => vo2Standing(x, age, sex), { by: 0.5, limit: 80 });
+  const stamina = await staminaOf(store, await store.measures());
+  if (stamina) add("stamina", round(stamina), "%", staminaStanding, { by: 0.5, limit: STAMINA_BEST, rough: true });
+  const heart = health.find((h) => h.key === "resting_heart_rate" && h.agg === "mean" && h.days >= 7 && !h.unreliable);
+  if (heart) add("heart", heart.value!, heart.unit, (x) => heartStanding(x, sex), { by: -1, limit: Math.min(heart.value!, 50) });
+  if (body) for (const [part, ratio] of await strengthOf(store, body.weight, sex)) {
+    const kilos = body.weight * SAID_IN[part][sex];
+    add(part, Math.round(ratio * kilos), "kg", (x) => strengthStanding(x / kilos, age, sex), { by: 2.5, limit: Infinity, rough: true });
+  }
+  const grip = await latest("grip");
+  if (grip) add("grip", grip, "kg", (x) => gripStanding(x, age, sex), { by: 1, limit: Infinity });
+  const jump = await latest("jump");
+  if (jump) add("jump", jump, "cm", (x) => jumpStanding(x, age, sex), { by: 1, limit: Infinity });
   // Inside what is healthy, the page never asks for less fat.
-  if (body && sex) {
+  if (body) {
     const [low, high] = body.healthy;
     const limit = body.fat > high ? high : Math.max(low, body.fat);
-    add("composition", body.fat, "%", (x) => fatStanding(x, age, sex), { by: body.fat > high ? -0.5 : 0.5, limit, rough: body.from !== "measured" });
+    add("fat", body.fat, "%", (x) => fatStanding(x, age, sex), { by: body.fat > high ? -0.5 : 0.5, limit, rough: body.from !== "measured" });
   }
   // From the weight alone, muscle and fat are the same guess twice.
-  if (body && sex && body.from !== "formula") add("muscle", body.lean_index, "kg/m²", (x) => leanStanding(x, sex), { by: 0.1, limit: Math.max(body.lean_index, LEAN_INDEX[sex] * 1.3), rough: body.from !== "measured" });
-  const heart = health.find((h) => h.key === "resting_heart_rate" && h.agg === "mean" && h.days >= 7 && !h.unreliable);
-  if (heart && sex) add("heart", heart.value!, heart.unit, (x) => heartStanding(x, sex), { by: -1, limit: Math.min(heart.value!, 50) });
-  if (axes.length < FEWEST_AXES) return null;
-  const scores = axes.map((a) => a.score);
-  const score = total(scores);
-  axes.forEach((a, i) => {
-    const step = steps.get(a.key);
-    if (step) a.step = { value: step.value, points: round(total(scores.with(i, a.score + step.raise)) - score) };
+  if (body && body.from !== "formula") add("lean", body.lean_index, "kg/m²", (x) => leanStanding(x, sex), { by: 0.1, limit: Math.max(body.lean_index, LEAN_INDEX[sex] * 1.3), rough: body.from !== "measured" });
+
+  const all = (Object.keys(AXES) as AxisKey[]).map((key) => {
+    const made = Object.entries(AXES[key]) as [PartKey, number][];
+    return { key, parts: made.flatMap(([part, weight]) => (found.has(part) ? [{ ...found.get(part)!, weight }] : [])), unknown: made.flatMap(([part]) => (found.has(part) ? [] : [part])) };
   });
+  const known = all.filter((a) => a.parts.some((x) => x.weight >= SPEAKS));
+  if (known.length < FEWEST_AXES) return null;
+  const scores = known.map((a) => axisScore(a.parts));
+  const score = total(scores);
+  /** The points of the whole, once one part has moved. */
+  const gain = (axis: number, part: number, to: number) => round(total(scores.with(axis, axisScore(known[axis]!.parts.with(part, { ...known[axis]!.parts[part]!, score: to })))) - score);
   return {
-    ...placeOf(score, axes.length), score: Math.floor(score), axes, ladder: LADDER,
-    unknown: AXES.filter((key) => !axes.some((a) => a.key === key)),
+    ...placeOf(score, known.length), score: Math.floor(score), ladder: LADDER,
+    axes: known.map((a, i) => ({
+      key: a.key, score: Math.round(scores[i]!), unknown: a.unknown,
+      parts: a.parts.map((x, j) => ({ ...x, score: Math.round(x.score), step: x.step && { value: x.step.value, points: gain(i, j, x.step.score) } })),
+    })),
+    unknown: all.filter((a) => !known.includes(a)).map(({ key, unknown }) => ({ key, unknown })),
   };
 }
 

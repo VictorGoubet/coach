@@ -98,8 +98,11 @@ export function strengthStanding(ratio: number, age: number, sex: Sex): Standing
   return standing(ratio, [[row[0]! / 2, 0], ...row.map((v, i): [number, number] => [v, [5, 20, 40, 60, 80, 95][i]!])], row[5]! * BENCH_BEST[sex]);
 }
 
+export type LiftPart = "push" | "pull" | "legs";
+/** The lift each part is said in, and what it is worth for one kilo on the bench. */
+export const SAID_IN: Record<LiftPart, Record<Sex, number>> = { push: { male: 1, female: 1 }, pull: { male: 0.9, female: 0.91 }, legs: { male: 1.35, female: 1.53 } };
 export interface Lift {
-  part: "push" | "pull" | "legs";
+  part: LiftPart;
   /** What the same person lifts, for one kilo on the bench: the middle of what the users of Strength Level lift, men of 80 kg and women of 60 kg. */
   bench: Record<Sex, number>;
   /** Two when the figure is for one dumbbell out of two. */
@@ -120,6 +123,39 @@ export const LIFTS: Record<string, Lift> = {
   Barbell_Squat: lift("legs", 1.35, 1.53), Barbell_Full_Squat: lift("legs", 1.35, 1.53), Front_Barbell_Squat: lift("legs", 1.06, 1.28),
   Barbell_Deadlift: lift("legs", 1.58, 1.83), Romanian_Deadlift: lift("legs", 1.28, 1.43), Barbell_Hip_Thrust: lift("legs", 1.52, 2.13),
 };
+
+/** Jump height in centimetres at the 5th, 20th, 40th, 50th, 60th, 80th and 95th percentiles, by decade from 20 to 69, arms free: Hoffmann et al., 2019. */
+const JUMP: Record<Sex, number[][]> = {
+  male: [[31.5, 40, 45.7, 48, 50.3, 55.3, 61.9], [28.8, 36.3, 41.4, 43.5, 45.5, 50.2, 56.2], [26.2, 32.5, 36.9, 38.8, 40.6, 44.9, 50.5], [23.4, 28.5, 32.3, 33.9, 35.6, 39.3, 44.5], [19.9, 24, 27.1, 28.5, 29.8, 33.1, 37.6]],
+  female: [[22.2, 26.5, 29.9, 31.3, 32.8, 36.2, 41], [21, 25.4, 28.7, 30.2, 31.6, 35.1, 40], [19, 23.1, 26.3, 27.7, 29.1, 32.4, 37], [16.4, 20.2, 23.1, 24.4, 25.6, 28.6, 32.7], [14.1, 17.4, 20, 21.1, 22.2, 24.9, 28.5]],
+};
+/** The best jumpers, near 90 cm for men and 65 for women, next to the 95th percentile of their twenties. */
+const JUMP_BEST: Record<Sex, number> = { male: 1.45, female: 1.6 };
+const decade = (age: number, rows: number) => Math.min(rows - 1, Math.max(0, Math.floor(age / 10) - 2));
+export function jumpStanding(height: number, age: number, sex: Sex): Standing {
+  const row = JUMP[sex][decade(age, 5)]!;
+  return standing(height, [[row[0]! / 2, 0], ...row.map((v, i): [number, number] => [v, [5, 20, 40, 50, 60, 80, 95][i]!])], row.at(-1)! * JUMP_BEST[sex]);
+}
+
+/** The mean and the spread of the grip of one hand, in kilos, by decade from 20 to 64: Kjaer et al., 2016. */
+const GRIP: Record<Sex, [number, number][]> = {
+  male: [[58, 10.3], [58.8, 9.6], [55.8, 8.1], [53.4, 7.8], [47.9, 9.8]],
+  female: [[33.4, 6], [33.8, 6], [33.1, 5.6], [30.7, 6.1], [28.8, 5.2]],
+};
+/** The strongest hands, close to 100 kg for men and 65 for women. */
+const GRIP_BEST: Record<Sex, number> = { male: 100, female: 65 };
+export function gripStanding(kilos: number, age: number, sex: Sex): Standing {
+  const [mean, spread] = GRIP[sex][decade(age, 5)]!;
+  return standing(kilos, [[mean - 3 * spread, 0], ...([[-1.645, 5], [-0.674, 25], [0, 50], [0.674, 75], [1.645, 95], [2.326, 99]] as const).map(([z, share]): [number, number] => [mean + z * spread, share])], GRIP_BEST[sex]);
+}
+
+/**
+ * The share of the speed of one hour kept over two, among 1,022 people who ran a marathon: worked out from how far each was from the time their shorter
+ * race promised (Vickers and Vertosick, 2016). The best keep what Emig and Peltonen, 2020, found at the height of training.
+ */
+const STAMINA: Points = [[80, 0], [86.9, 5], [89.9, 25], [92.4, 50], [94.6, 75]];
+export const STAMINA_BEST = 96.6;
+export const staminaStanding = (share: number) => standing(share, STAMINA, STAMINA_BEST);
 
 /** As a watch sees it: 92,457 people in Quer et al., 2020. The best are endurance champions. */
 const HEART: Record<Sex, Points> = {

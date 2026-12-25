@@ -1,5 +1,5 @@
 import { type CSSProperties, useEffect } from "react";
-import type { Axis, Place, Profile, Rank } from "../../server/progress/profile.ts";
+import type { Axis, Part, Place, Profile, Rank } from "../../server/progress/profile.ts";
 import { amount, spoken, useApi } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
 import { Icon } from "../ui/Icon.tsx";
@@ -15,13 +15,31 @@ const STEPS = 3;
 /** Being ahead of most is worth saying, being behind is not. */
 const AHEAD = 50;
 export const placed = ({ grade, tier }: Place) => t.me.tier(t.me.grades[grade]!.name, tier);
-export const topShare = ({ ahead }: Pick<Axis, "ahead">) => (ahead >= AHEAD ? 100 - ahead : null);
+export const topShare = ({ ahead }: Pick<Part, "ahead">) => (ahead >= AHEAD ? 100 - ahead : null);
 /** The three tiers of a rank, those reached in full. */
 const Tiers = ({ tier }: { tier: number }) => <span className="tiers">{[0, 1, 2].map((i) => <i key={i} className={i <= tier ? "on" : undefined} />)}</span>;
 
-const figure = (a: Axis, value = a.value) => (a.key === "strength" ? t.me.times_weight(amount(value)) : spoken({ value, unit: a.unit }));
+const figure = ({ key, unit, value: now }: Part, value = now) => {
+  const plain = spoken({ value, unit });
+  return t.me.said[key]?.(plain) ?? plain;
+};
 
-export function RankCard({ rank: { grade, tier, next, axes } }: { rank: Rank }) {
+/** What a line is made of, the most telling first, and how to know the rest. Staying power is only compared with people who ran a marathon. */
+function Made({ parts = [], unknown }: Partial<Axis> & Pick<Axis, "unknown">) {
+  return (
+    <ul className="made">
+      {parts.map((x) => (
+        <li key={x.key}>
+          <b>{t.me.made_of[x.key]}</b><b>{x.score}</b>
+          <span className="note">{[figure(x), x.key !== "stamina" && topShare(x) !== null && t.me.top_share(topShare(x)!), x.rough && !(x.key in t.me.said) && t.me.rough].filter(Boolean).join(", ")}</span>
+        </li>
+      ))}
+      {unknown.map((key) => <li key={key} className="unknown"><b>{t.me.made_of[key]}</b><b>?</b><span className="note">{t.me.measure[key]}</span></li>)}
+    </ul>
+  );
+}
+
+export function RankCard({ rank: { grade, tier, next, axes, unknown } }: { rank: Rank }) {
   const { letter, line } = t.me.grades[grade]!;
   return (
     <section className="rank">
@@ -33,9 +51,21 @@ export function RankCard({ rank: { grade, tier, next, axes } }: { rank: Rank }) 
       <ul>
         {axes.map((a) => (
           <li key={a.key}>
-            <span>{t.me.axes[a.key]}</span>
-            <small>{[figure(a), topShare(a) !== null && t.me.top_share(topShare(a)!), a.rough && t.me.rough].filter(Boolean).join(", ")}</small>
-            <progress max={100} value={a.score} aria-label={t.me.axes[a.key]} />
+            <details>
+              <summary>
+                <span>{t.me.axes[a.key]}</span><b>{a.score}</b><Icon name="next" />
+                <progress max={100} value={a.score} aria-label={t.me.axes[a.key]} />
+              </summary>
+              <Made {...a} />
+            </details>
+          </li>
+        ))}
+        {unknown.map((a) => (
+          <li key={a.key}>
+            <details>
+              <summary className="quiet"><span>{t.me.axes[a.key]}</span><b>?</b><Icon name="next" /></summary>
+              <Made unknown={a.unknown} />
+            </details>
           </li>
         ))}
       </ul>
@@ -96,17 +126,17 @@ function Pyramid({ rank: { grade, tier, score, ladder } }: { rank: Rank }) {
 
 function Climb({ rank: { next, unproven, unknown, axes } }: { rank: Rank }) {
   if (!next) return null;
-  const steps = axes.filter((a) => a.step && a.step.points >= 0.5).sort((a, b) => b.step!.points - a.step!.points).slice(0, STEPS);
+  const steps = axes.flatMap((a) => a.parts).filter((a) => a.step && a.step.points >= 0.5).sort((a, b) => b.step!.points - a.step!.points).slice(0, STEPS);
   return (
     <section>
       <h3>{t.me.next(next.missing, placed(next))}</h3>
-      {unproven > 0 && <p className="note below">{t.me.unproven(unproven, unknown.map((key) => t.me.axes[key].toLowerCase()).join(", "))}</p>}
+      {unproven > 0 && <p className="note below">{t.me.unproven(unproven, unknown.map((a) => t.me.axes[a.key].toLowerCase()).join(", "))}</p>}
       {steps.length > 0 ? (
         <>
           <ul className="climb below">
             {steps.map((a) => (
               <li key={a.key}>
-                <b>{t.me.axes[a.key]}</b><b>{t.me.gain(a.step!.points, amount(a.step!.points))}</b>
+                <b>{t.me.made_of[a.key]}</b><b>{t.me.gain(a.step!.points, amount(a.step!.points))}</b>
                 <span>{`${figure(a)} → ${figure(a, a.step!.value)}`}</span>
                 <span className="note">{t.me.todo[a.key]}</span>
               </li>

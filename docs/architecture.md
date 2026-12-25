@@ -66,7 +66,7 @@ set. A new sort of block goes in `layoutSpec` (`data/schemas.ts`), `page/layout.
 
 ## The check-up on Me
 `progress/norms.ts` holds the published norms with their sources, `progress/profile.ts` what is worked out from them. Every
-axis uses one scale, `RARITY`: 30 points in the middle of the population, 70 for one person in a hundred, then a straight line to the best in the world. It says what the body is and can do today, never the habits. `progress/strength.ts` brings any big lift back to a bench press by the picture of the exercise.
+axis uses one scale, `RARITY`: 30 points in the middle of the population, 70 for one person in a hundred, then a straight line to the best in the world. It says what the body is and can do today, never the habits. Each axis is the weighted mean of its parts, listed with their weights in `AXES`: a part of its own needs a norm, a weight there, and its words in both languages. `progress/stamina.ts` compares two all-out efforts. `progress/strength.ts` brings any big lift back to a bench press by the picture of the exercise.
 The rank is half the mean of the axes that are known, at least three, and half that of the weakest two: it never calls a model. `LADDER` sets the points
 and the number of known axes each rank asks for, each rank has three tiers, their names are in the language files and their colours in `web/screens/Rank.tsx`. The coach gives what a formula cannot: the text (a
 document of kind `assessment`), the targets, a share of fat seen in photos, and the proportions of the silhouette.

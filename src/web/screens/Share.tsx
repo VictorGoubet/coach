@@ -15,18 +15,10 @@ const [WIDTH, HEIGHT] = [1080, 1920];
 const FONT = '-apple-system, system-ui, "SF Pro Display", "Segoe UI", Roboto, sans-serif';
 
 /** The same four for everyone, on the same scale, whatever the sport or the goal. Nothing says a weight or a share of fat. */
-const SCORES: { key: keyof typeof t.me.story; axes: AxisKey[] }[] = [
-  { key: "endurance", axes: ["endurance"] },
-  { key: "strength", axes: ["strength"] },
-  { key: "heart", axes: ["heart"] },
-  { key: "body", axes: ["composition", "muscle"] },
-];
+const SCORES: (AxisKey & keyof typeof t.me.story)[] = ["endurance", "strength", "muscle", "composition"];
 
 function figuresOf(rank: Rank): Figure[] {
-  return SCORES.map(({ key, axes }) => {
-    const known = rank.axes.filter((a) => axes.includes(a.key));
-    return { value: known.length ? String(Math.round(known.reduce((sum, a) => sum + a.score, 0) / known.length)) : "?", label: t.me.story[key] };
-  });
+  return SCORES.map((key) => ({ value: String(rank.axes.find((a) => a.key === key)?.score ?? "?"), label: t.me.story[key] }));
 }
 
 /** A story, 9 by 16, with room left at both ends for what the app puts over it. */
@@ -118,8 +110,8 @@ function draw(profile: Profile, on: Record<Part, boolean>): HTMLCanvasElement {
       write(value, x, 1604, 76, 800, "#ffffff", column - 24);
       write(label, x, 1650, 30, 600, "#ffffffa6", column - 24);
     });
-    const endurance = axes.find((a) => a.key === "endurance");
-    const share = endurance ? topShare(endurance) : null;
+    const oxygen = axes.flatMap((a) => a.parts).find((x) => x.key === "oxygen");
+    const share = oxygen ? topShare(oxygen) : null;
     if (share !== null) write(t.me.leading(share), middle, 1716, 32, 600, light);
   }
   return canvas;

@@ -84,7 +84,7 @@ export async function trends(store: Store, input: string | undefined, { type, wa
   const found: Trend[] = [];
   for (const m of await store.measures()) {
     const key = watchKey(m);
-    if (!worth.has(m.id) || !wanted(m) || (DETAILS.includes(key) && !LISTED.includes(key))) continue;
+    if (!worth.has(m.id) || !wanted(m) || key === "all_out" || (DETAILS.includes(key) && !LISTED.includes(key))) continue;
     const { stats: _, ...one } = await compute(store, m, days, type);
     if (one.value !== null) found.push(one);
   }

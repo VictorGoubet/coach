@@ -1,7 +1,7 @@
 import type { Store } from "../data/store.ts";
 import { allDone } from "../training/cards.ts";
 import { addDays } from "../time.ts";
-import { LIFTS, type Lift } from "./norms.ts";
+import { LIFTS, type Lift, type LiftPart } from "./norms.ts";
 
 /** Strength is what was lifted lately, not years ago. */
 const DAYS = 90;
@@ -18,10 +18,10 @@ function moved({ hands, body }: Lift, load: number | null, perHand: boolean, wei
   return hands === 2 && !perHand ? load / 2 : load;
 }
 
-/** Pushing, pulling and legs, each by its best lift, as times their own weight on a bench press. Null when nothing comparable was lifted lately. */
-export async function strengthOf(store: Store, weight: number, sex: "female" | "male"): Promise<number | null> {
+/** Pushing, pulling and legs, each by its best lift, as times their own weight on a bench press. What was not lifted lately is left out. */
+export async function strengthOf(store: Store, weight: number, sex: "female" | "male"): Promise<Map<LiftPart, number>> {
   const since = addDays(await store.today(), -DAYS);
-  const best = new Map<Lift["part"], number>();
+  const best = new Map<LiftPart, number>();
   for (const { picture, per_hand, sets } of await allDone(store)) {
     const lift = LIFTS[picture ?? ""];
     if (!lift) continue;
@@ -31,5 +31,5 @@ export async function strengthOf(store: Store, weight: number, sex: "female" | "
       if (kilos !== null) best.set(lift.part, Math.max(best.get(lift.part) ?? 0, oneRep(kilos, reps) / lift.bench[sex] / weight));
     }
   }
-  return best.size ? [...best.values()].reduce((a, x) => a + x, 0) / best.size : null;
+  return best;
 }
