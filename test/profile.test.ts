@@ -72,12 +72,12 @@ test("a target remembers where it started, and moves with the measure", async ()
 
 test("no figure of the body for a minor, or for someone who turned it off", async () => {
   const { store } = await fakeStore();
-  const known = { measures, entries: [said("2026-12-20", ["poids", 60], ["masse grasse", 15], ["VO2 max", 50])], targets: [{ name: "poids", value: 58 }] };
+  const known = { measures, entries: ["2026-12-20", "2026-12-21"].map((day) => said(day, ["poids", 60], ["masse grasse", 15], ["tour de taille", 70], ["VO2 max", 50])), targets: [{ name: "poids", value: 58 }, { name: "tour de taille", value: 68 }] };
   await store.save({ person: { ...person, born: "2010-01-01" }, ...known });
   const hidden = async () => {
     const p = await profile(store);
     assert.deepEqual([p.body, p.body_goal, p.rank, p.goals], [null, null, null, []]);
-    assert.ok(!p.health.some((h) => h.key === "weight" || h.key === "body_fat"));
+    assert.deepEqual(p.health.map((h) => h.key), ["vo2_max"]);
   };
   await hidden();
   await store.save({ person: { ...person, body: false } });
@@ -98,4 +98,26 @@ test("the check-up is archived, and an erased measure takes its target away", as
   await again.store.forget({ measures: [weight.id] });
   assert.equal((await profile(again.store)).goals.length, 0);
   assert.doesNotMatch(await again.everything(), /76\.25/);
+});
+
+test("an erased weighing does not survive as the start of a target", async () => {
+  const { store, ids, everything } = await fakeStore();
+  const [id] = ids(await store.save({ person, measures, entries: [said("2026-12-20", ["poids", 83.75])], targets: [{ name: "poids", value: 76 }] }), "entries");
+  assert.match(await everything(), /83\.75/);
+  const later = ids(await store.save({ entries: [said("2027-01-02", ["poids", 82])] }), "entries");
+  await store.forget({ entries: later });
+  assert.equal((await profile(store)).goals[0]?.start, 83.75, "what came after changes nothing");
+  await store.forget({ entries: [id!] });
+  assert.doesNotMatch(await everything(), /83\.75/);
+  await store.save({ entries: [said("2026-12-23", ["poids", 82])], targets: [{ name: "poids", value: 76 }] });
+  assert.equal((await profile(store)).goals[0]?.start, 82, "the next one starts it again");
+});
+
+test("the build goes with the last photo it was read in", async () => {
+  const { store } = await fakeStore();
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  await store.addPhoto(new Uint8Array(png), undefined, "");
+  await store.save({ person: { shape: { shoulders: 1.1 } } });
+  await store.forget({ photos: (await store.photos()).map((p) => p.id) });
+  assert.equal((await store.person()).shape, null);
 });
