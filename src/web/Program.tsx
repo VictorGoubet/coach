@@ -101,12 +101,12 @@ function Sessions({ name, sessions }: { name: string; sessions: Session[] }) {
           <p className="busy" aria-hidden="true">{WEEK.map((d) => <span key={d} className={busy.has(d) ? "on" : possible.has(d) ? "maybe" : undefined}>{weekdayLetter(dayAt(d))}</span>)}</p>
         )}
         {sessions.toSorted((a, b) => first(a) - first(b)).map((s, i) => {
-          const line = [when(s), s.times && t.program.times(s.times), s.duration].filter(Boolean).join(" · ");
+          const line = [s.optional && t.program.optional, when(s), s.times && t.program.times(s.times), s.duration].filter(Boolean).join(" · ");
           const head = <span>{line && <span className="note">{line}</span>}<b>{s.title}</b></span>;
-          return s.aim || s.content ? (
+          return s.aim || s.content || s.exercises?.length ? (
             <details key={i}>
               <summary>{head}<Icon name="next" /></summary>
-              {s.content && <Plan content={s.content} />}
+              <Plan content={s.content} exercises={s.exercises} />
               {s.aim && <p className="aim"><b>{t.program.why}</b> {s.aim}</p>}
             </details>
           ) : <div key={i} className="line">{head}</div>;

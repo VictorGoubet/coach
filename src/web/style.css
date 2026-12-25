@@ -153,6 +153,7 @@ input[type="checkbox"] { width: 24px; height: 24px; accent-color: var(--accent);
 dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; }
 dl > div + div { border-top: 1px solid var(--line); }
 dl > div:last-child { padding-bottom: 0; }
+dt small { display: block; color: var(--soft); font-size: 0.8125rem; margin-top: 2px; }
 dt { min-width: 0; overflow-wrap: anywhere; }
 dd { color: var(--soft); text-align: right; flex: none; max-width: 55%; font-variant-numeric: tabular-nums; }
 section > dl > div:first-child { padding-top: 0; }
@@ -213,7 +214,7 @@ dd small { display: block; font-size: 0.8125rem; }
 .chosen small { font-size: 0.875rem; font-weight: 600; color: var(--soft); letter-spacing: 0; }
 .sets table { margin: 0; }
 .sets td, .sets thead th { text-align: right; padding: 9px 0 9px 12px; font-variant-numeric: tabular-nums; }
-.sets thead th { overflow-wrap: anywhere; padding-top: 0; }
+.sets thead th { overflow-wrap: normal; padding-top: 0; }
 .sets td:first-child, .sets thead th:first-child { text-align: left; padding-left: 0; color: var(--soft); }
 .sets .subject th { color: var(--ink); font-size: 0.9375rem; padding: 16px 0 6px; border: 0; }
 .sets tbody:first-of-type .subject th { padding-top: 4px; }

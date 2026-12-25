@@ -13,7 +13,7 @@ import { program } from "./program.ts";
 import { type MessageInput, UserError, messageSchema, parse } from "./schemas.ts";
 import { type SourceOptions, Sources } from "./sources/index.ts";
 import { stats } from "./stats.ts";
-import { type Author, Store } from "./store.ts";
+import { type Author, type MeasureRow, Store } from "./store.ts";
 import { isDay } from "./time.ts";
 import { evolution } from "./evolution.ts";
 import { trend } from "./trends.ts";
@@ -146,7 +146,7 @@ export function createApp(database: Database, credentials: Credentials, options:
     const session = c.req.query("session");
     return c.json(await (session === undefined ? c.get("store").leftover() : c.get("store").pending(session)));
   });
-  app.get("/api/measures", async (c) => c.json(await c.get("store").measures()));
+  app.get("/api/measures", async (c) => c.json(c.req.query("by") === "name" ? byName(await c.get("store").measures()) : await c.get("store").measures()));
 
   // --- for both ---
 
@@ -201,6 +201,14 @@ export function createApp(database: Database, credentials: Credentials, options:
   if (options.webDir) app.use("/*", serveStatic({ root: options.webDir }));
   return app;
 }
+
+/** For the coach: a hundred exercises are one measure with a hundred subjects. */
+const byName = (measures: MeasureRow[]) =>
+  [...Map.groupBy(measures, (m) => JSON.stringify([m.name, m.unit]))].map(([, found]) => {
+    const { id, name, unit, daily, description, domain, subject, aliases } = found[0]!;
+    const common = { name, unit, daily, ...(description ? { description } : {}), ...(domain ? { domain } : {}) };
+    return found.length === 1 ? { id, ...common, ...(subject === null ? {} : { subject }), ...(aliases.length ? { aliases } : {}) } : { ...common, subjects: Object.fromEntries(found.map((m) => [m.subject ?? "", m.id])) };
+  });
 
 function number(c: Context, name: string): number {
   const value = Number(c.req.param(name));

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -35,7 +35,7 @@ async function setup(sources?: { fetch: typeof fetch }) {
     });
   const hook = (name: string, input: object, overrides?: Record<string, string>) =>
     coach(["hook", name], JSON.stringify({ session_id: "s1", ...input }), overrides);
-  return { ...fake, app, coach, hook, home };
+  return { ...fake, app, coach, hook, home, env: { ...process.env, ...env } };
 }
 const DOWN = { COACH_URL: "http://localhost:9" };
 
@@ -147,6 +147,42 @@ test("the tools speak MCP, show photos and return readable errors", async () => 
   assert.match(results.get(3).content[0].text, /entries\[0\]\.title/);
   const seen = await run([JSON.stringify({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "see_photo", arguments: { id: 1 } } })]);
   assert.deepEqual(seen.get(9).content[0], { type: "image", data: Buffer.from(JPEG).toString("base64"), mimeType: "image/jpeg" });
+});
+
+test("a session open while the tools are updated gets the new ones", async () => {
+  const { home, env } = await setup();
+  const file = join(home, "bin/coach");
+  const child = spawn(file, ["mcp"], { env });
+  let out = "";
+  child.stdout.on("data", (chunk) => (out += chunk));
+  const until = async (ready: () => boolean) => { while (!ready()) await new Promise((r) => setTimeout(r, 20)); };
+  child.stdin.write('{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n');
+  await until(() => out.includes('"id":1'));
+  assert.ok(!out.includes("Freshly described"));
+  writeFileSync(file, readFileSync(file, "utf8").replace("Searches", "Freshly described: searches"));
+  await until(() => out.includes("notifications/tools/list_changed"));
+  child.stdin.write('{"jsonrpc":"2.0","id":2,"method":"tools/list"}\n');
+  await until(() => out.includes('"id":2'));
+  child.stdin.end();
+  assert.match(out.split("\n").find((l) => l.includes('"id":2'))!, /Freshly described/);
+});
+
+test("a cloud session brings its copy up to date before it starts", async () => {
+  const { home, hook } = await setup();
+  const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], { cwd, stdio: "ignore" });
+  const origin = mkdtempSync(join(tmpdir(), "coach-origin-"));
+  git(home, "init", "-b", "main");
+  git(home, "add", "bin", "package.json");
+  git(home, "commit", "-m", "one");
+  git(origin, "clone", home, ".");
+  git(home, "remote", "add", "origin", origin);
+  assert.doesNotMatch((await hook("session-start", {}, { CLAUDE_CODE_REMOTE: "true" })).out, /just been updated/);
+  writeFileSync(join(origin, "new.txt"), "new");
+  git(origin, "add", ".");
+  git(origin, "commit", "-m", "two");
+  assert.doesNotMatch((await hook("session-start", {})).out, /just been updated/, "never on someone's own computer");
+  assert.match((await hook("session-start", {}, { CLAUDE_CODE_REMOTE: "true" })).out, /just been updated/);
+  assert.ok(existsSync(join(home, "new.txt")));
 });
 
 test("photos travel both ways", async () => {

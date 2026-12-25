@@ -42,6 +42,14 @@ function Body({ block }: { block: Exclude<Block, { type: "text" }> }) {
   }
 }
 
+/** "Sets by exercise", "load by exercise": what every column says goes without saying. */
+function shorter(columns: string[]): string[] {
+  const words = columns.map((c) => c.split(" "));
+  let shared = 0;
+  while (words.length > 1 && words.every((w) => w.length > shared + 1 && w.at(-1 - shared) === words[0]!.at(-1 - shared))) shared++;
+  return words.map((w) => w.slice(0, w.length - shared).join(" "));
+}
+
 /** Several rows about the same thing go under its name; single rows start with it. */
 function Table({ columns, rows }: { columns: string[]; rows: Row[] }) {
   const subjects = [...Map.groupBy(rows, (r) => r.subject)];
@@ -49,7 +57,7 @@ function Table({ columns, rows }: { columns: string[]; rows: Row[] }) {
   return (
     <div className="scroll sets">
       <table>
-        <thead><tr><th />{columns.map((c) => <th key={c}>{capital(c)}</th>)}</tr></thead>
+        <thead><tr><th />{shorter(columns).map((c) => <th key={c}>{capital(c)}</th>)}</tr></thead>
         {subjects.map(([subject, own]) => {
           const under = nested && subject !== null && own.length > 1;
           return (

@@ -1,4 +1,5 @@
 import { LANGUAGES } from "../languages/index.ts";
+import { describeExercise } from "./exercises.ts";
 import { type Profile, profile } from "./profile.ts";
 import { describeProgram, program, unplanned } from "./program.ts";
 import { sourceStatus } from "./sources/index.ts";
@@ -33,9 +34,9 @@ function when(p: Planned): string {
   const day = p.start === p.end ? short(p.start) : `between ${short(p.start)} and ${short(p.end)}`;
   return p.time ? `${day}, ${p.time}` : day;
 }
-const plannedLine = (p: Planned) => `- [planned ${p.id}] ${when(p)}: ${oneLine(p.title, 100)} (${STATE[p.state]})`;
+const plannedLine = (p: Planned) => `- [planned ${p.id}] ${when(p)}: ${oneLine(p.title, 100)} (${STATE[p.state]}${p.silence === "optional" ? ", optional" : ""})`;
 const plannedFull = (p: Planned) =>
-  [plannedLine(p), p.content && cut(p.content, 700), p.measures.length && `Volume counted without news: ${p.measures.map(amount).join(", ")}`]
+  [plannedLine(p), p.content && cut(p.content, 700), cut(p.exercises.map(describeExercise).join("\n"), 1200), p.measures.length && `Volume counted ${p.silence === "optional" ? "if done" : "without news"}: ${p.measures.map(amount).join(", ")}`]
     .filter(Boolean)
     .join("\n");
 const entryLine = (e: Entry) =>
@@ -155,14 +156,19 @@ const wanted = (g: Profile["goals"][number]) =>
     g.so_far !== null && `${g.so_far} so far this ${g.per}`,
   ].filter(Boolean).join(", ");
 
-/** One line per name, the parts of each exercise last. */
+/** One line per name. The figures of an exercise share its name, so all of them take one line, last. */
 function followed(measures: MeasureRow[]): string {
-  const detail = (m: MeasureRow) => Number(DETAILS.includes(watchKey(m)));
-  const names = Map.groupBy(measures.toSorted((a, b) => detail(a) - detail(b)), (m) => `${m.name}${m.unit && ` (${m.unit})`}`);
-  return [...names].map(([name, found]) => {
-    const subjects = found.flatMap((m) => m.subject ?? []);
-    return subjects.length ? `${name} / ${subjects.join(", ")}` : name;
-  }).join("; ");
+  const exercise = (m: MeasureRow) => { const key = watchKey(m); return DETAILS.includes(key) && key !== "muscle_sets"; };
+  const list = (names: string[], found: MeasureRow[]) => {
+    const subjects = [...new Set(found.flatMap((m) => m.subject ?? []))];
+    return subjects.length ? `${names.join(" or ")} / ${subjects.join(", ")}` : names.join(" or ");
+  };
+  const name = (m: MeasureRow) => `${m.name}${m.unit && ` (${m.unit})`}`;
+  const details = measures.filter(exercise);
+  return [
+    ...[...Map.groupBy(measures.filter((m) => !exercise(m)), name)].map(([n, found]) => list([n], found)),
+    ...(details.length ? [list([...new Set(details.map(name))], details)] : []),
+  ].join("; ");
 }
 
 /** The figures behind the check-up the person sees, so that what the coach writes agrees with them. */
@@ -232,8 +238,8 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
     section("Types of activity with a layout", [[...(await store.layouts()).keys()].join(", ")].filter(Boolean)),
     section("Views of the page", views.slice(0, 15).map((v) => `- [view ${v.id}] ${v.spec.type}: ${oneLine(v.spec.title, 80)}`)),
     section(
-      `Measures followed (${measures.length})`,
-      [oneLine(followed(measures), 2000)].filter(Boolean),
+      `Measures followed (${new Set(measures.map((m) => m.name)).size} names)`,
+      [oneLine(followed(measures), 2000), measures.some((m) => m.part !== null) && "The exercises a watch recognises, and the muscles worked out from them, are often wrong: say so, and correct them with `exercises` when the person tells you."].filter((x): x is string => Boolean(x)),
     ),
   ]);
   const cutLists = cut(lists, Math.floor(limit * 0.6));

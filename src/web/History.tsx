@@ -1,10 +1,12 @@
 import { type ReactNode, useDeferredValue, useState } from "react";
+import type { Compared } from "../server/exercises.ts";
 import type { Drawn } from "../server/layout.ts";
 import type { Entry, Journal } from "../server/store.ts";
 import { api, capital, fullDay, monthName, shortWeekday, spoken, useApi } from "./client.ts";
 import { Blocks } from "./Activity.tsx";
 import { Confirm } from "./Confirm.tsx";
 import { Icon } from "./Icon.tsx";
+import { PlannedAndDone } from "./Plan.tsx";
 import { t } from "./language.ts";
 
 /** Everything noted, one by one. */
@@ -72,7 +74,7 @@ export function History({ top, type: wanted, setType }: { top: ReactNode; type: 
   );
 }
 
-type Shown = Entry & Drawn & { said: { id: number; source: string; text: string }[]; photos: { id: number; caption: string }[] };
+type Shown = Entry & Drawn & { compared?: Compared[]; said: { id: number; source: string; text: string }[]; photos: { id: number; caption: string }[] };
 
 function Detail({ id, onClose }: { id: number; onClose: () => void }) {
   const { data, error } = useApi<Shown>(`show/entry/${id}`);
@@ -89,6 +91,8 @@ function Detail({ id, onClose }: { id: number; onClose: () => void }) {
           </header>
           {data.auto === "waiting" && <p className="note">{t.sources.waiting_for_coach}</p>}
           {data.estimated && <p className="note">{t.estimate}</p>}
+          {data.measures.some((m) => m.guessed) && <p className="note">{t.watch.guessed}</p>}
+          {data.compared && data.compared.length > 0 && <PlannedAndDone compared={data.compared} />}
           <Blocks blocks={data.blocks} text={data.text} />
           {data.others.length > 0 && (
             <details className="others">

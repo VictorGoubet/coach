@@ -19,6 +19,8 @@ export interface Trend {
   days: number;
   /** Most of it was measured without the night it needs. */
   unreliable: boolean;
+  /** A source recognised it by itself and nobody checked. */
+  guessed: boolean;
   points: { start: string; value: number }[];
 }
 
@@ -60,6 +62,7 @@ async function compute(store: Store, m: MeasureRow, days: number, type?: string)
   return {
     stats: result,
     id: m.id, key: watchKey(m), name: m.name, subject: m.subject, unit: m.unit, description: m.description, agg, by, value: result.value, days: result.days,
+    guessed: DETAILS.includes(watchKey(m)) && result.estimated === true,
     unreliable: await store.mostlyUnreliable(m, from),
     previous: before?.value ?? null, points: result.buckets.flatMap((b) => (b.value === null ? [] : [{ start: b.start, value: b.value }])),
   };

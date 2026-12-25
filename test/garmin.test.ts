@@ -408,6 +408,26 @@ test("the coach reads anything else on demand, thinned out and in clear units", 
   assert.equal((await send("GET", "sources/garmin/sleep")).status, 409);
 });
 
+test("the exercises of one activity and a type under another are read, though Garmin gives neither directly", async () => {
+  const lift = activity(7, "strength_training", "2026-12-20T18:00", {
+    activityType: { typeKey: "strength_training", typeId: 13, parentTypeId: 29 },
+    summarizedExerciseSets: [{ category: "SQUAT", subCategory: "BARBELL_BACK_SQUAT", sets: 4, reps: 32, maxWeight: 100_000 }],
+  });
+  g.activities = [lift, activity(8, "fitness_equipment", "2026-12-21T18:00", { activityType: { typeKey: "fitness_equipment", typeId: 29, parentTypeId: 17 } }), activity(9, "running", "2026-12-22T18:00")];
+  g.other = {
+    "/activity-service/activity/7/workouts": [], "/activity-service/activity/7": { activityId: 7, summaryDTO: { startTimeLocal: "2026-12-20T18:00:00.0" } },
+    "/activity-service/activity/9/workouts": [], "/activity-service/activity/9": { activityId: 9, summaryDTO: { startTimeLocal: "2026-12-22T18:00:00.0" } },
+  };
+  await connect();
+  assert.match((await send("GET", "sources/garmin/workouts?id=7")).text, /BARBELL_BACK_SQUAT.*"sets":4/);
+  assert.match((await send("GET", "sources/garmin/workouts?id=9")).text, /recognised no exercise/);
+  const of = async (type: string) => (await send("GET", `sources/garmin/activities?from=2026-12-01&type=${type}`)).json;
+  assert.equal((await of("strength_training")).activities.length, 1);
+  assert.equal((await of("fitness_equipment")).activities.length, 2, "with the ones under it");
+  assert.deepEqual((await of("judo")).types_there_are.sort(), ["fitness_equipment", "running", "strength_training"]);
+  assert.equal(g.calls.some((c) => c.includes("activityType=")), false);
+});
+
 test("the watch's figures are named in the person's language, and stay the same measures when it changes", async () => {
   g.sleep = [{ calendarDate: "2026-12-23", sleepTimeSeconds: 27000 }, { calendarDate: "2026-12-24", sleepTimeSeconds: 25200 }];
   g.vo2 = [{ cycling: { calendarDate: "2026-12-22", vo2MaxValue: 55 } }];
