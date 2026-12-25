@@ -77,7 +77,7 @@ test("a session that depends on something is counted as nothing until it is know
   const id = t.ids(saved, "planned")[0]!;
   const one = async () => (await t.store.planned("2026-12-23", "2026-12-23"))[0]!;
   assert.equal((await one()).state, "unknown");
-  assert.match(await essential(t.store), /depends on: 1, le mollet va bien/);
+  assert.match(await essential(t.store), /depends on: 1, if le mollet va bien/);
   await t.store.save({ planned: [{ id, choose: 2 }] });
   assert.deepEqual([(await one()).state, (await one()).content, (await one()).chosen, (await one()).measures[0]!.value], ["supposed", "Doucement", 2, 5]);
   await t.store.save({ planned: [{ id, choose: 3 }] });

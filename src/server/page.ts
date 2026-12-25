@@ -85,6 +85,11 @@ export async function views(store: Store, figures: boolean): Promise<ShownView[]
   return found;
 }
 
+/** Those of figures with nothing to draw, so that the coach changes or removes them. */
+export async function emptyViews(store: Store): Promise<{ view: number; title: string }[]> {
+  return (await views(store, true)).filter((v) => v.type === "error" || ("stats" in v && v.stats.value === null && v.stats.buckets.every((b) => b.value === null))).map(({ id, title }) => ({ view: id, title }));
+}
+
 export async function page(store: Store): Promise<PageData> {
   const today = await store.today();
   const monday = weekStart(today);

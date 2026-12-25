@@ -18,6 +18,17 @@ export interface WatchSet {
   rest_after?: number;
 }
 
+const median = (values: number[]) => values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)];
+
+/** How dense the session was: true whatever the watch thinks the exercises were. */
+export function rhythmOf(sets: WatchSet[]) {
+  return {
+    sets: sets.length,
+    median_seconds_per_set: median(sets.flatMap((s) => s.seconds ?? [])),
+    median_seconds_of_rest: median(sets.flatMap((s) => s.rest_after ?? [])),
+  };
+}
+
 /** The first file of a zip archive. */
 function unzipped(zip: Buffer): Buffer {
   const end = zip.lastIndexOf(Buffer.from("PK\x05\x06", "latin1"));

@@ -17,15 +17,15 @@ export async function signals(store: Store): Promise<string[]> {
 
   const muscles = new Map(measures.filter((m) => m.subject !== null && watchKey(m) === FIGURES.muscle.key).map((m) => [m.id, m.subject!]));
   if (muscles.size) {
-    const rows = await store.db.all<{ measure_id: number; day: string; total: number }>(
-      `SELECT v.measure_id, min(e.day) AS day, sum(v.value) AS total FROM measure_value v JOIN entry e ON e.id = v.entry_id
+    const rows = await store.db.all<{ measure_id: number; day: string; total: number; guessed: boolean }>(
+      `SELECT v.measure_id, min(e.day) AS day, sum(v.value) AS total, bool_or(coalesce(v.guessed, false)) AS guessed FROM measure_value v JOIN entry e ON e.id = v.entry_id
        WHERE e.person_id = ? AND e.replaced_by IS NULL AND e.auto IS DISTINCT FROM 'waiting' AND ${BELIEVED} AND e.day > ? AND v.measure_id IN (${[...muscles].map(() => "?").join(", ")}) GROUP BY v.measure_id`,
       store.personId, addDays(today, -7 * WEEKS), ...muscles.keys(),
     );
     if (rows.length) {
       const first = rows.map((r) => r.day).sort()[0]!;
       const weeks = Math.min(WEEKS, Math.max(1, Math.ceil((diffDays(first, today) + 1) / 7)));
-      found.push(`Sets done per muscle and week, over ${weeks} week${weeks > 1 ? "s" : ""}, ${(await store.person()).watch_exercises ? "from the watch" : "from what they told"}: ${listed(new Map(rows.map((r) => [muscles.get(r.measure_id)!, Number(r.total) / weeks])))}.`);
+      found.push(`Sets done per muscle and week, over ${weeks} week${weeks > 1 ? "s" : ""}, ${rows.some((r) => r.guessed) ? "partly from the watch" : "from what they told"}, only in the sessions whose exercises were noted, so too low when some were not: ${listed(new Map(rows.map((r) => [muscles.get(r.measure_id)!, Number(r.total) / weeks])))}.`);
     }
   }
 
@@ -33,6 +33,7 @@ export async function signals(store: Store): Promise<string[]> {
   const step = sessions.some((s) => s.exercises?.length) ? await known(store) : null;
   const planned = new Map<string, number>();
   const ready = new Map<string, Step>();
+  const above = new Map<string, Step>();
   let unknown = 0;
   for (const s of sessions.filter((x) => !x.optional))
     for (const e of step ? (s.exercises ?? []) : []) {
@@ -46,10 +47,12 @@ export async function signals(store: Store): Promise<string[]> {
         // The first muscle takes the whole set, those that help take half.
         o.muscles.forEach((m, i) => planned.set(m, (planned.get(m) ?? 0) + (i ? sets / 2 : sets)));
         const { last, load, reps } = o;
-        if (last && !last.guessed && last.load && last.reps && load !== undefined && reps !== undefined && last.load >= ends(load)[0] && last.reps >= ends(reps)[1] && (last.sets ?? low) >= low) ready.set(o.name, o);
+        if (last && !last.guessed && last.load && load !== undefined && last.load > ends(load)[1]) above.set(o.name, o);
+        else if (last && !last.guessed && last.load && last.reps && load !== undefined && reps !== undefined && last.load >= ends(load)[0] && last.reps >= ends(reps)[1] && (last.sets ?? low) >= low) ready.set(o.name, o);
       }
     }
   if (planned.size) found.push(`Sets the program gives per muscle and week: ${listed(planned)}${unknown ? `; ${round(unknown)} of exercises whose muscle is unknown` : ""}. Helping muscles count for half.`);
+  if (above.size) found.push(`Lifted more than the program says, so suggest to update it: ${[...above.values()].map((o) => `${o.name} (${o.last!.load} kg on ${o.last!.day}, ${ends(o.load!).filter((x, i, all) => all.indexOf(x) === i).join(" to ")} in the program)`).join(", ")}.`);
   if (ready.size) found.push(`At the top of their repetitions last time, so ready for the smallest step up: ${[...ready.values()].map((o) => `${o.name} (${o.last!.reps} at ${o.last!.load} kg on ${o.last!.day})`).join(", ")}.`);
 
   const distances = measures.filter((m) => watchKey(m) === "distance").map((m) => m.id);

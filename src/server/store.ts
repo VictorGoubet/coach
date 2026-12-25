@@ -28,8 +28,9 @@ import {
   saveSchema,
   searchSchema,
 } from "./schemas.ts";
+import { emptyViews } from "./page.ts";
 import { currentValue } from "./profile.ts";
-import { adjust, agreedSessions, done, saveProgram, sessionNamed, unplanned } from "./program.ts";
+import { adjust, agreedSessions, asLately, done, program, saveProgram, sessionNamed, unplanned } from "./program.ts";
 import { saveCard } from "./cards.ts";
 import { eaten, forgetInDishes, saveDish } from "./dishes.ts";
 import { extracts } from "./extract.ts";
@@ -51,6 +52,8 @@ export interface Person {
   watch: "always" | "sport";
   /** Without it, what a watch recognised of the exercises is kept, and shown nowhere. */
   watch_exercises: boolean;
+  /** What they want, the most important first, with what tells whether it comes. */
+  goals: { title: string; measures: { id: number; better: "up" | "down" | null }[]; /** The loads of the program tell it too. */ strength: boolean }[];
 }
 export interface Target {
   measure: MeasureRow;
@@ -337,7 +340,7 @@ export class Store {
     return this.clock();
   }
   async person(): Promise<Person> {
-    return (this.known.person ??= (await this.db.get<Person>("SELECT name, timezone, language, born, sex, height, shape, body, watch, watch_exercises FROM person WHERE id = ?", this.personId))!);
+    return (this.known.person ??= (await this.db.get<Person>("SELECT name, timezone, language, born, sex, height, shape, body, watch, watch_exercises, goals FROM person WHERE id = ?", this.personId))!);
   }
   async today(): Promise<string> {
     return localDay(this.now(), (await this.person()).timezone);
@@ -465,6 +468,8 @@ export class Store {
     if (a.unit !== b.unit) throw new UserError(`Cannot merge: different units (${a.unit}, ${b.unit}).`);
     await this.db.all("UPDATE measure_value SET measure_id = ? WHERE measure_id = ?", into, from);
     await this.db.all("UPDATE target SET measure_id = ? WHERE measure_id = ? AND NOT EXISTS (SELECT 1 FROM target WHERE measure_id = ?)", into, from, into);
+    const { goals } = await this.person();
+    await this.db.all("UPDATE person SET goals = ? WHERE id = ?", JSON.stringify(goals.map((g) => ({ ...g, measures: g.measures.map((m) => (m.id === from ? { ...m, id: into } : m)) }))), this.personId);
     await this.db.all("DELETE FROM measure WHERE id = ?", from);
     const names = [...b.aliases, ...a.aliases, b.subject === null ? a.name : (a.subject ?? a.name)];
     await this.db.all("UPDATE measure SET aliases = ? WHERE id = ?", JSON.stringify([...new Set(names)]), into);
@@ -494,18 +499,20 @@ export class Store {
       const own = row.content !== "" || row.exercises.length > 0;
       const asAgreed = !own || (row.content === (agreed?.content ?? "") && isDeepStrictEqual(row.exercises, agreed?.exercises ?? []));
       // Those of the program say nothing of a session that differs, or that still depends on how they are.
-      const follows = asAgreed && (!row.choices.length || row.chosen !== null);
+      const open = row.choices.length > 0 && row.chosen === null;
+      const follows = asAgreed && !open;
       const pause = row.silence === "unknown" ? undefined : pausing(events, row);
-      const state = said ?? (told_on ? "confirmed" : pause ? "paused" : row.end >= today ? "planned" : row.silence === "done" && (!row.choices.length || row.chosen) ? "supposed" : "unknown");
+      const state = said ?? (told_on ? "confirmed" : pause ? "paused" : row.end >= today ? "planned" : row.silence === "done" && !open ? "supposed" : "unknown");
       return {
       ...row,
-      ...(own ? {} : { content: agreed?.content ?? "", exercises: agreed?.exercises ?? [] }),
+      ...(own || open ? {} : { content: agreed?.content ?? "", exercises: agreed?.exercises ?? [] }),
+      ...(open ? { measures: [] } : {}),
       aim: row.aim ?? (follows ? (agreed?.aim ?? null) : null),
       duration: row.duration ?? (follows ? (agreed?.duration ?? null) : null),
       told: told_on !== null,
       state,
       why: row.why || (state === "paused" ? pause!.title : ""),
-      adapted: Boolean(agreed) && ((!asAgreed && Boolean(agreed!.content || agreed!.exercises?.length)) || (row.duration !== null && row.duration !== (agreed!.duration ?? null))),
+      adapted: Boolean(agreed) && !open && ((!asAgreed && Boolean(agreed!.content || agreed!.exercises?.length)) || (row.duration !== null && row.duration !== (agreed!.duration ?? null))),
       };
     });
   }
@@ -732,7 +739,7 @@ export class Store {
         ...entry,
         ...draw(entry, (await this.layouts()).get(normal(entry.type))),
         ...(entry.planned_id === null ? {} : { compared: await this.comparedWith(entry.planned_id, entry.measures) }),
-        ...(brief ? extracts(await this.linkedMessages("entry", id), [entry.type, entry.title, entry.text, ...entry.measures.map((m) => `${m.name} ${m.subject ?? ""}`)].join("\n")) : { said: await this.linkedMessages("entry", id) }),
+        ...(brief ? extracts(await this.linkedMessages("entry", id), `${entry.type} ${entry.title}`, [entry.text, ...entry.measures.map((m) => `${m.name} ${m.subject ?? ""}`)].join("\n")) : { said: await this.linkedMessages("entry", id) }),
         photos: await this.db.all(`${PHOTO_QUERY} WHERE entry_id = ? ORDER BY id`, id),
       };
     }
@@ -741,7 +748,7 @@ export class Store {
       const [planned] = await this.plannedById([id]);
       const entries = await this.db.all("SELECT id, title, day FROM entry WHERE planned_id = ? AND replaced_by IS NULL ORDER BY id", id);
       const said = await this.linkedMessages("planned", id);
-      return { ...planned, entries, ...(brief ? extracts(said, [planned!.type, planned!.title, planned!.content, planned!.why, ...planned!.exercises.map((e) => e.name)].join("\n")) : { said }) };
+      return { ...planned, entries, ...(brief ? extracts(said, `${planned!.type} ${planned!.title}`, [planned!.content, planned!.why, ...planned!.exercises.map((e) => e.name)].join("\n")) : { said }) };
     }
     if (kind === "document") {
       const versions = await this.db.all("SELECT at, author, body FROM document_version WHERE document_id = ? ORDER BY id DESC", id);
@@ -755,7 +762,7 @@ export class Store {
       await this.mustExist("event", id, "Event");
       const event = (await this.events()).find((e) => e.id === id)!;
       const said = await this.linkedMessages("event", id);
-      return { ...event, ...(brief ? extracts(said, [event.type, event.title, event.note, event.pain?.place].join("\n")) : { said }) };
+      return { ...event, ...(brief ? extracts(said, [event.type, event.title, event.pain?.place].join(" "), event.note) : { said }) };
     }
     throw new UserError("Unknown kind. Use entry, planned, document, message or event.");
   }
@@ -765,9 +772,14 @@ export class Store {
     return exercises.length ? (await compare(this, exercises, measures)).compared : [];
   }
 
+  /** A save links its messages to all it wrote. What a watch recorded only belongs to the entry that took its place. */
   private async linkedMessages(kind: LinkKind, id: number): Promise<{ id: number; at: string; source: Message["source"]; text: string }[]> {
     return this.db.all(
-      "SELECT m.id, m.at, m.source, m.text FROM message_link l JOIN message m ON m.id = l.message_id WHERE l.kind = ? AND l.ref = ? ORDER BY m.at, m.id",
+      `SELECT m.id, m.at, m.source, m.text FROM message_link l JOIN message m ON m.id = l.message_id
+       WHERE l.kind = ? AND l.ref = ? AND (m.source <> 'watch' OR NOT EXISTS (SELECT 1 FROM entry WHERE uid = m.uid) OR EXISTS (
+         WITH RECURSIVE chain(id, next) AS (SELECT id, replaced_by FROM entry WHERE uid = m.uid UNION ALL SELECT e.id, e.replaced_by FROM entry e JOIN chain c ON e.id = c.next)
+         SELECT 1 FROM chain JOIN entry e USING (id) WHERE ${kind === "planned" ? "e.planned_id" : "e.id"} = l.ref AND ${kind === "planned" || kind === "entry"}))
+       ORDER BY m.at, m.id`,
       kind, id,
     );
   }
@@ -839,7 +851,8 @@ export class Store {
       for (const m of s.merge_measures) await this.mergeMeasure(m.from, m.into);
       const pictures = (await inOrder(s.exercise_cards, (c) => saveCard(this, c))).filter((x) => x !== undefined);
       for (const d of s.dishes) await saveDish(this, d);
-      const events = (await inOrder(s.events, (e) => this.saveEvent(e))).filter((id) => id !== undefined);
+      const settled = (await inOrder(s.events, (e) => this.saveEvent(e))).filter((x) => x !== undefined);
+      const [events, unsettled] = [settled.map((x) => x.id), settled.filter((x) => x.unsettled).map((x) => x.id)];
       const entries = await inOrder(s.entries, (e) => this.saveEntry(e));
       const planned = await inOrder(s.planned.flatMap(spread), (p) => this.savePlanned(p));
       await this.refuseContradictions([...planned, ...s.entries.flatMap((e) => e.planned_id ?? [])]);
@@ -859,6 +872,7 @@ export class Store {
       await correctExercises(this, s.exercises, entries);
       const views = await inOrder(s.views, (v) => this.saveView(v));
       for (const x of s.targets) await this.saveTarget(x);
+      if (s.goals) await this.saveGoals(s.goals);
       for (const l of s.layouts) await this.saveLayout(l);
       if (s.program) await saveProgram(this, s.program);
       const adjusted = await adjust(this, s.adjust);
@@ -895,16 +909,20 @@ export class Store {
       if (creates) await db.all("INSERT INTO save_log VALUES (?, ?, ?)", hash, this.now().toISOString(), JSON.stringify(saved));
       const missed: number[] = [];
       for (const e of s.entries) if (e.planned_id && (await this.saidMissed(e.planned_id))) missed.push(e.planned_id);
+      const emptied = s.views.length || s.person?.watch !== undefined || s.person?.watch_exercises !== undefined ? await emptyViews(this) : [];
+      const summary = s.adjust.length ? (await program(this))?.summary : undefined;
       const layouts = await this.layouts();
       const unlearnt = [...new Set(s.entries.filter((e) => (e.measures.length || e.dishes.length) && !layouts.has(normal(e.type))).map((e) => e.type))];
       return {
         ...saved,
         pending_messages: (await this.leftover()).map((m) => m.id),
         ...(missed.length ? { still_missed: missed } : {}),
-        ...(s.events.length ? { sessions_during: await this.sessionsDuring(events) } : {}),
+        ...(unsettled.length ? { sessions_during: await this.sessionsDuring(unsettled, s.events.some((e) => !("id" in e)) ? null : await this.today()) } : {}),
+        ...(emptied.length ? { views_without_figures: emptied } : {}),
         ...(unlearnt.length ? { types_without_layout: unlearnt } : {}),
         ...(s.adjust.length ? { planned_changed: adjusted } : {}),
-        ...(pictures.length ? { pictures_chosen: Object.fromEntries(pictures.map((p) => [p.name, p.picture])) } : {}),
+        ...(!s.program && s.adjust.some((a) => a.set) && summary ? { program_summary_still_says: summary } : {}),
+        ...(pictures.some((p) => p.picture) ? { pictures_chosen: Object.fromEntries(pictures.filter((p) => p.picture).map((p) => [p.name, p.picture])) } : {}),
         ...(pictures.some((p) => p.close.length) ? { pictures_not_found: pictures.filter((p) => p.close.length).map(({ name, close }) => ({ name, close })) } : {}),
         ...(noted.length ? { noted_as_planned: noted } : {}),
         ...(guesses.length ? { ask_what_the_watch_saw: guesses } : {}),
@@ -982,14 +1000,15 @@ export class Store {
   /** The exercises of the session, as told: they take the place of what a watch recognised. */
   private async noteAsPlanned(id: number, { as_planned, except, measures, title }: Save["entries"][number]): Promise<{ entry_id: number; exercises: string[] } | undefined> {
     if (!as_planned) return undefined;
-    const { planned_id } = (await this.db.get<{ planned_id: number | null }>("SELECT planned_id FROM entry WHERE id = ?", id))!;
+    const { planned_id, day } = (await this.db.get<{ planned_id: number | null; day: string }>("SELECT planned_id, day FROM entry WHERE id = ?", id))!;
     const [planned] = planned_id === null ? [] : await this.plannedById([planned_id]);
     if (planned?.choices.length && planned.chosen === null) throw new UserError(`"${planned.title}" has several ways to go: say which one it was with \`choose\`, in the planned item.`);
-    const session = planned ?? sessionNamed(await agreedSessions(this), title);
+    const agreed = sessionNamed(await agreedSessions(this), planned?.title ?? title);
+    const session = planned ?? agreed;
     if (!session) throw new UserError(`"${title}": nothing planned to go by. Give its planned_id, or the title of a session of the program.`);
     for (const m of measures)
       if (DETAILS.includes(watchKey(await this.findMeasure(m.name, m.subject)))) throw new UserError(`"${title}": with \`as_planned\`, the figures of an exercise go in \`except\`, not in \`measures\`.`);
-    const exercises = done(session.exercises ?? [], except);
+    const exercises = done(agreed && isDeepStrictEqual(session.exercises, agreed.exercises) ? await asLately(this, agreed.title, day) : (session.exercises ?? []), except);
     return exercises.length ? { entry_id: id, exercises: await noteExercises(this, id, exercises) } : undefined;
   }
 
@@ -1102,7 +1121,8 @@ export class Store {
     return id;
   }
 
-  private async saveEvent(input: Save["events"][number]): Promise<number | undefined> {
+  /** `unsettled` when the sessions it covers may have to change again: not for a note, a feeling, or a pain that eases. */
+  private async saveEvent(input: Save["events"][number]): Promise<{ id: number; unsettled: boolean } | undefined> {
     const id = "id" in input ? input.id : undefined;
     if (id !== undefined) await this.mustExist("event", id, "Event");
     const old = id === undefined ? undefined : (await this.events()).find((e) => e.id === id);
@@ -1125,15 +1145,17 @@ export class Store {
     if (id !== undefined) await this.db.all("UPDATE event SET title = ?, type = ?, start_day = ?, end_day = ?, effect = ?, note = ?, ask_on = ?, feeling = ?, ask = ?, pain = ? WHERE id = ?", ...row, id);
     await this.index("event", saved, start, type, [title, note, pain?.place].filter(Boolean).join("\n"));
     this.known = {};
-    return saved;
+    const levels = pain?.levels ?? [];
+    const worse = levels.length > 1 && levels.at(-1)!.level > levels.at(-2)!.level && !isDeepStrictEqual(levels, old?.pain?.levels);
+    return { id: saved, unsettled: !old || old.start !== start || old.end !== end || old.effect !== (input.effect ?? old.effect) || worse };
   }
 
-  /** The sessions an event falls on, so that the coach settles them at once. Without a known end, only the next ones. */
-  private async sessionsDuring(ids: number[]): Promise<{ planned: number; title: string; start: string; end: string; state: PlannedState }[]> {
+  /** The sessions an event falls on, so that the coach settles them at once. Without a known end, or when it only changed, only the next ones. */
+  private async sessionsDuring(ids: number[], from: string | null): Promise<{ planned: number; title: string; start: string; end: string; state: PlannedState }[]> {
     const found = new Map<number, Planned>();
     const today = await this.today();
     for (const e of (await this.events()).filter((x) => ids.includes(x.id) && x.effect !== "none"))
-      for (const p of await this.planned(e.start, e.end ?? addDays(e.start > today ? e.start : today, OPEN_DAYS))) if (p.silence !== "unknown" && p.state !== "cancelled") found.set(p.id, p);
+      for (const p of await this.planned(e.start, e.end ?? addDays(e.start > today ? e.start : today, OPEN_DAYS))) if (p.silence !== "unknown" && p.state !== "cancelled" && p.state !== "confirmed" && (from === null || p.end >= from)) found.set(p.id, p);
     return [...found.values()].slice(0, 30).map(({ id, title, start, end, state }) => ({ planned: id, title, start, end, state }));
   }
 
@@ -1171,16 +1193,16 @@ export class Store {
         "UPDATE document SET kind = ?, title = ?, load = ?, active = ?, from_day = ?, to_day = ?, review_on = ? WHERE id = ?",
         ...row, id,
       );
-    if (rewritten) {
+    if (rewritten)
       await this.db.all(
         "INSERT INTO document_version (document_id, body, author, at) VALUES (?, ?, ?, ?)", id, doc.body, author, this.now().toISOString(),
       );
-      await this.db.all("UPDATE document SET to_rewrite = false WHERE id = ?", id);
-    }
-    if (("purge_history" in input && input.purge_history) || (rewritten && old?.to_rewrite))
+    if (("purge_history" in input && input.purge_history) || (rewritten && old?.to_rewrite)) {
       await this.db.all(
         "DELETE FROM document_version WHERE document_id = ? AND id < (SELECT max(id) FROM document_version WHERE document_id = ?)", id, id,
       );
+      await this.db.all("UPDATE document SET to_rewrite = false WHERE id = ?", id);
+    }
     await this.index("document", id, await this.today(), doc.kind, `${doc.title}\n${doc.body}`);
     return id;
   }
@@ -1207,6 +1229,22 @@ export class Store {
          start_day = CASE WHEN target.start_value IS NULL THEN excluded.start_day ELSE target.start_day END, start_value = coalesce(target.start_value, excluded.start_value)`,
       measure.id, value, max ?? null, per ?? null, by ?? null, start, await this.today(),
     );
+  }
+
+  /** The whole list each time. A measure without a side to go to would say nothing. */
+  private async saveGoals(goals: NonNullable<Save["goals"]>): Promise<void> {
+    const aimed = (await this.targets()).filter((x) => x.per === null).map((x) => x.measure.id);
+    const linked = await inOrder(goals, async ({ title, measures, strength }): Promise<Person["goals"][number]> => ({
+      title, strength,
+      measures: await inOrder(measures, async ({ name, subject, better }) => {
+        const m = await this.findMeasure(name, subject);
+        const side = better ?? (watchKey(m) === "vo2_max" ? "up" : null);
+        if (side === null && !aimed.includes(m.id)) throw new UserError(`Goal "${title}": say where "${name}" should go, with \`better\`: "up" or "down". Only a target without \`per\` says it by itself.`);
+        return { id: m.id, better: side };
+      }),
+    }));
+    await this.db.all("UPDATE person SET goals = ? WHERE id = ?", JSON.stringify(linked), this.personId);
+    this.known = {};
   }
 
   traits(): Promise<Trait[]> {

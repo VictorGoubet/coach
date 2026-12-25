@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Evolution } from "../server/evolution.ts";
-import type { Profile } from "../server/profile.ts";
-import { amount, quantity, useApi } from "./client.ts";
+import type { AxisKey, Profile, Rank } from "../server/profile.ts";
 import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
 import { COLORS, useRanked } from "./Rank.tsx";
@@ -13,28 +11,31 @@ interface Figure {
   label: string;
 }
 const [WIDTH, HEIGHT] = [1080, 1920];
+/** Endurance is a share of people of the same age and sex: worth saying from the better half on. */
+const AHEAD = 50;
 const FONT = '-apple-system, system-ui, "SF Pro Display", "Segoe UI", Roboto, sans-serif';
 
-/** What someone is proud of, and nothing about weight or fat. */
-function figuresOf({ rank }: Profile, { totals, trends }: Evolution): Figure[] {
-  const time = trends.find((x) => x.key === "duration" && x.subject === null);
-  const spent = time?.value ? quantity(Math.round(time.value), time.unit) : null;
-  const axis = (key: string) => rank?.axes.find((a) => a.key === key);
-  const [regular, oxygen] = [axis("regularity"), axis("endurance")];
-  return [
-    totals && { value: amount(totals.sessions), label: t.me.story.sessions },
-    spent && { value: [spent.text, spent.unit].filter(Boolean).join(" "), label: t.me.story.time },
-    regular && regular.value > 0 && { value: `${amount(regular.value)}${regular.unit}`, label: t.me.story.regularity },
-    oxygen && { value: amount(oxygen.value), label: t.me.story.vo2 },
-  ].filter((x) => typeof x === "object" && x !== null);
+/** The same four for everyone, on the same scale, whatever the sport or the goal. Nothing says a weight or a share of fat. */
+const SCORES: { key: keyof typeof t.me.story; axes: AxisKey[] }[] = [
+  { key: "endurance", axes: ["endurance"] },
+  { key: "activity", axes: ["activity"] },
+  { key: "regularity", axes: ["regularity"] },
+  { key: "body", axes: ["composition", "muscle"] },
+];
+
+function figuresOf(rank: Rank): Figure[] {
+  return SCORES.map(({ key, axes }) => {
+    const known = rank.axes.filter((a) => axes.includes(a.key));
+    return { value: known.length ? String(Math.round(known.reduce((sum, a) => sum + a.score, 0) / known.length)) : "?", label: t.me.story[key] };
+  });
 }
 
 /** A story, 9 by 16, with room left at both ends for what the app puts over it. */
-function draw(profile: Profile, figures: Figure[], on: Record<Part, boolean>): HTMLCanvasElement {
+function draw(profile: Profile, on: Record<Part, boolean>): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   [canvas.width, canvas.height] = [WIDTH, HEIGHT];
   const c = canvas.getContext("2d")!;
-  const { grade, ladder } = profile.rank!;
+  const { grade, ladder, score, axes } = profile.rank!;
   const [light, dark] = COLORS[grade]!;
   const { letter, name } = t.me.grades[grade]!;
   const middle = WIDTH / 2;
@@ -94,37 +95,44 @@ function draw(profile: Profile, figures: Figure[], on: Record<Part, boolean>): H
     c.textAlign = "left";
     write(name, middle - total / 2 + (side && side + 34), 1396, 104, 800, "#ffffff", 700);
     c.textAlign = "center";
-    const [bar, gap] = [58, 10];
-    const start = middle - (ladder.length * (bar + gap) - gap) / 2;
+    const [bar, gap] = [46, 8];
+    const outOf = `${score} / 100`;
+    c.font = `800 48px ${FONT}`;
+    const said = c.measureText(outOf).width;
+    const start = middle - (ladder.length * (bar + gap) + 24 + said) / 2;
     ladder.forEach((_, i) => {
       c.fillStyle = i <= grade ? light : "#ffffff2e";
       c.beginPath();
       c.roundRect(start + i * (bar + gap), 1464, bar, 12, 6);
       c.fill();
     });
+    c.textAlign = "left";
+    write(outOf, start + ladder.length * (bar + gap) + 24, 1487, 48, 800);
+    c.textAlign = "center";
   }
-  if (on.figures && figures.length) {
+  if (on.figures) {
+    const figures = figuresOf(profile.rank!);
     const column = (WIDTH - 120) / figures.length;
     figures.forEach(({ value, label }, i) => {
       const x = 60 + column * (i + 0.5);
-      write(value, x, 1590, 68, 800, "#ffffff", column - 24);
-      write(label, x, 1640, 28, 600, "#ffffffa6", column - 24);
+      write(value, x, 1604, 76, 800, "#ffffff", column - 24);
+      write(label, x, 1650, 30, 600, "#ffffffa6", column - 24);
     });
+    const endurance = axes.find((a) => a.key === "endurance")?.score ?? 0;
+    if (endurance >= AHEAD) write(t.me.leading(Math.max(1, 100 - Math.floor(endurance))), middle, 1716, 32, 600, light);
   }
   return canvas;
 }
 
 export function Share() {
   const { data: profile, error } = useRanked();
-  const { data: lately, error: missed } = useApi<Evolution>("evolution?days=28");
   const [on, setOn] = useState<Record<Part, boolean>>({ silhouette: true, rank: true, figures: true, clear: false });
   const [image, setImage] = useState<{ file: File; url: string }>();
-  const ready = profile?.rank && (lately || missed);
   useEffect(() => {
-    if (!ready) return;
+    if (!profile?.rank) return;
     let url: string | undefined;
     let gone = false;
-    draw(profile, lately ? figuresOf(profile, lately) : [], on).toBlob((blob) => {
+    draw(profile, on).toBlob((blob) => {
       if (!blob || gone) return;
       url = URL.createObjectURL(blob);
       setImage({ file: new File([blob], "coach.png", { type: "image/png" }), url });
@@ -133,7 +141,7 @@ export function Share() {
       gone = true;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [profile, lately, ready, on]);
+  }, [profile, on]);
   const parts = (["silhouette", "rank", "figures", "clear"] as const).filter((part) => part !== "silhouette" || profile?.body);
   const shares = image && navigator.canShare?.({ files: [image.file] });
   return (

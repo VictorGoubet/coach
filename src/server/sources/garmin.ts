@@ -2,7 +2,7 @@ import { type ExerciseFigure, FIGURES } from "../names.ts";
 import { UserError } from "../schemas.ts";
 import type { Activity, WatchDay, WatchSource, WatchValue } from "../store.ts";
 import { addDays, isDay, longDay } from "../time.ts";
-import { type WatchSet, setsOf } from "./fit.ts";
+import { type WatchSet, rhythmOf, setsOf } from "./fit.ts";
 import { describeActivities, describeActivity, describeSets, readAny } from "./garmin-text.ts";
 import { type Connector, type Http, type Reader, RefusedKey, SourceError, call, collect, download } from "./source.ts";
 
@@ -301,14 +301,18 @@ class GarminReader implements Reader {
   }
 
   /** Garmin only keeps the exercises in its list of activities, and `workouts` is empty unless a planned one was followed. */
-  private async workouts(id: string): Promise<Json> {
+  private async workouts(id: string, exercises: boolean): Promise<Json> {
     const [activity, followed, sets] = await Promise.all([this.get(READS.activity!.path({ id, day: "", from: "", to: "" })), this.get(`/activity-service/activity/${id}/workouts`).catch(() => null), this.sets(id)]);
     const day = String((activity as Json | null)?.summaryDTO?.startTimeLocal ?? "").slice(0, 10);
     const listed = isDay(day) ? (await collect(this.pages(day, day))).find((a) => String(a.activityId) === id) : undefined;
-    return { workout_followed: followed, summarizedExerciseSets: listed?.summarizedExerciseSets, ...("set_by_set" in sets || listed?.summarizedExerciseSets ? sets : {}) };
+    const told = !("set_by_set" in sets) ? sets : { rhythm: rhythmOf(sets.set_by_set), set_by_set: exercises ? sets.set_by_set : sets.set_by_set.map(({ exercise: _exercise, kg: _kg, ...rest }) => rest) };
+    return {
+      workout_followed: followed, ...(exercises ? { summarizedExerciseSets: listed?.summarizedExerciseSets } : {}),
+      ...("set_by_set" in sets || listed?.summarizedExerciseSets ? { ...told, ...(exercises ? {} : { exercises: "Left out: they do not trust what their watch recognises." }) } : {}),
+    };
   }
 
-  async read(what: string, input: Record<string, string | undefined>, today: string, timezone: string): Promise<unknown> {
+  async read(what: string, input: Record<string, string | undefined>, today: string, timezone: string, exercises: boolean): Promise<unknown> {
     const known = Object.hasOwn(READS, what) ? READS[what]! : undefined;
     if (!["activities", "workouts"].includes(what) && !known) throw new UserError(`Unknown reading. Choose among: activities, workouts, ${Object.keys(READS).join(", ")}.`);
     const { day = today, to = today, from = addDays(to, -6), id = "", type } = input;
@@ -317,7 +321,7 @@ class GarminReader implements Reader {
     if (type !== undefined && !/^\w{1,60}$/.test(type)) throw new UserError("Invalid type of activity.");
     if (from > to) throw new UserError("The period ends before it starts.");
     if (known?.needs === "range" && from < addDays(to, 1 - RANGE_DAYS)) throw new UserError(`${RANGE_DAYS} days at most at a time. For longer, use stats.`);
-    if (what === "workouts") return readAny(await this.workouts(id), timezone) ?? "The watch recognised no exercise in this activity, and no planned workout was followed.";
+    if (what === "workouts") return readAny(await this.workouts(id, exercises), timezone) ?? "The watch recognised no exercise in this activity, and no planned workout was followed.";
     if (!known) {
       const all = await collect(this.pages(from, to));
       const found = type === undefined ? all : ofType(all, type.toLowerCase());

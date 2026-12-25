@@ -230,6 +230,9 @@ dd small { display: block; font-size: 0.8125rem; }
 .direction > p:first-of-type { margin-top: 10px; }
 .direction dl { margin: 14px 0 10px; border-top: 1px solid var(--line); }
 .direction dd.way1 { color: var(--accent); font-weight: 600; }
+.direction dl > div.goal ~ div:not(.goal, .beside) { padding-left: 14px; border-top: 0; padding-top: 0; }
+.direction .goal dt { font-weight: 600; }
+.direction .goal small { font-weight: 400; }
 .gauge { position: relative; display: flex; gap: 4px; margin: 9px 0 7px; }
 .gauge i { flex: 1; height: 6px; border-radius: 3px; background: var(--fill); }
 .gauge i:nth-child(2) { background: var(--supposed); }

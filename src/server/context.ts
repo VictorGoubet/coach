@@ -1,5 +1,6 @@
 import { LANGUAGES } from "../languages/index.ts";
 import { describeDirection, direction } from "./direction.ts";
+import { emptyViews } from "./page.ts";
 import { describeDish, shownDishes } from "./dishes.ts";
 import { describeExercise } from "./exercises.ts";
 import { type Profile, profile } from "./profile.ts";
@@ -48,9 +49,12 @@ function when(p: Planned): string {
   const day = p.start === p.end ? short(p.start) : `between ${short(p.start)} and ${short(p.end)}`;
   return p.time ? `${day}, ${p.time}` : day;
 }
-const plannedLine = (p: Planned) => `- [planned ${p.id}] ${when(p)}: ${oneLine(p.title, 100)} (${STATE[p.state]}${p.silence === "optional" ? ", optional" : ""})${p.why && ` Why: ${oneLine(p.why, 120)}`}`;
+/** What still depends on how they are, and that only they can settle. */
+const openChoices = (p: Planned) => p.choices.length > 0 && p.chosen === null && p.state !== "cancelled" && p.state !== "not_done";
+const ways = (p: Planned) => p.choices.map((c, i) => `${i + 1}, if ${oneLine(c.if, 60)}: ${oneLine(c.title, 80)}`).join("; ");
+const plannedLine = (p: Planned) => `- [planned ${p.id}] ${when(p)}: ${oneLine(p.title, 100)} (${STATE[p.state]}${p.silence === "optional" ? ", optional" : ""})${p.why && ` Why: ${oneLine(p.why, 120)}`}${openChoices(p) ? ` NOT CHOSEN YET, ask that day: ${ways(p)}` : ""}`;
 const plannedFull = (p: Planned) =>
-  [plannedLine(p), ...p.choices.map((c, i) => `${p.chosen === i + 1 ? "It was " : ""}${i + 1}. If ${oneLine(c.if, 100)}: ${oneLine(c.title, 100)}`), [p.duration, p.aim].filter(Boolean).map((x) => oneLine(x!, 200)).join(". "), p.content && cut(p.content, 700), cut(p.exercises.map(describeExercise).join("\n"), 1200), p.measures.length && `Volume counted ${p.silence === "optional" ? "if done" : "without news"}: ${p.measures.map(amount).join(", ")}`]
+  [plannedLine(p), p.chosen !== null && `Chosen: ${p.chosen}, if ${oneLine(p.choices[p.chosen - 1]!.if, 60)}`, [p.duration, p.aim].filter(Boolean).map((x) => oneLine(x!, 200)).join(". "), p.content && cut(p.content, 700), cut(p.exercises.map(describeExercise).join("\n"), 1200), p.measures.length && `Volume counted ${p.silence === "optional" ? "if done" : "without news"}: ${p.measures.map(amount).join(", ")}`]
     .filter(Boolean)
     .join("\n");
 const entryLine = (e: Entry) =>
@@ -62,7 +66,7 @@ const painLine = ({ place, side, levels }: NonNullable<LifeEvent["pain"]>) =>
 function eventLine(e: LifeEvent, today: string): string {
   const where = e.start > today ? inDays(diffDays(today, e.start)) : e.end === null ? `going on for ${diffDays(e.start, today)} days, no known end` : e.end >= today ? "going on now" : `ended ${diffDays(e.end, today)} days ago`;
   const span = e.end === e.start ? short(e.start) : `from ${short(e.start)}${e.end ? ` to ${short(e.end)}` : ""}`;
-  return `- [event ${e.id}] ${oneLine(e.title, 100)}${e.type && ` (${oneLine(e.type, 40)})`}: ${span}, ${where}. ${e.feeling ? `Feels ${e.feeling}. ` : ""}${EFFECT[e.effect]}.${e.pain ? painLine(e.pain) : ""}${e.note ? ` ${oneLine(e.note, 240)}` : ""}`;
+  return `- [event ${e.id}] ${oneLine(e.title, 100)}${e.type && ` (${oneLine(e.type, 40)})`}: ${span}, ${where}. ${e.feeling ? `Feels ${e.feeling}. ` : ""}${e.end !== null && e.end < today ? "" : `${EFFECT[e.effect]}.`}${e.pain ? painLine(e.pain) : ""}${e.note ? ` ${oneLine(e.note, 240)}` : ""}`;
 }
 const eventsAround = async (store: Store, today: string) =>
   (await store.events()).filter((e) => e.start <= addDays(today, EVENTS_AHEAD) && (e.end === null || e.end >= (e.feeling ? today : addDays(today, -EVENTS_BEHIND))));
@@ -106,9 +110,11 @@ async function alerts(store: Store, documents: Doc[]): Promise<string[]> {
   }
   const expected = unsaid(await week(store));
   if (expected.length) found.push(`Their page shows these sessions of the program this week, though nothing is planned for them: ${expected.map((x) => `${oneLine(x.title, 80)} (${short(x.start)})`).join(", ")}. If they hold, plan them. If something in life changes them, save it now, moved or \`cancelled\`, with its \`why\`.`);
+  if (documents.some((d) => d.kind.toLowerCase() === "goal") && !(await store.person()).goals.length)
+    found.push("Their goals are only in words: save them in `goals`, the most important first, each with the measures that tell whether it comes, or none when nothing does.");
   for (const d of documents) {
     if (d.review_on && d.review_on <= today) found.push(`Review to do: "${oneLine(d.title, 100)}" [document ${d.id}], planned on ${short(d.review_on)}.`);
-    if (d.to_rewrite) found.push(`To rewrite with purge_history after a deletion: "${oneLine(d.title, 100)}" [document ${d.id}].`);
+    if (d.to_rewrite) found.push(`After a deletion, "${oneLine(d.title, 100)}" [document ${d.id}] may still say it: rewrite it, or send purge_history alone if it does not.`);
   }
   for (const e of await store.events()) {
     const name = `"${oneLine(e.title, 100)}" [event ${e.id}]`;
@@ -116,8 +122,8 @@ async function alerts(store: Store, documents: Doc[]): Promise<string[]> {
     else if (e.end === null && !e.ask_on && diffDays(e.start, today) >= SILENT_DAYS) found.push(`${name} has no end yet: ask if it is over, then set its end, or an ask_on.`);
   }
   for (const p of await store.planned(addDays(today, -SILENT_DAYS), today))
-    if (p.choices.length && !p.chosen && (p.state === "unknown" || (p.state === "planned" && p.start <= today)))
-      found.push(`"${oneLine(p.title, 100)}" [planned ${p.id}], ${when(p)}, depends on: ${p.choices.map((c, i) => `${i + 1}, ${oneLine(c.if, 60)}`).join("; ")}. Ask what fits, then \`choose\` it.`);
+    if (openChoices(p) && p.state !== "paused" && p.start <= today)
+      found.push(`"${oneLine(p.title, 100)}" [planned ${p.id}], ${when(p)}, depends on: ${ways(p)}. Ask what fits, then \`choose\` it.`);
   const low = (await felt(store, addDays(today, 1 - LOW_DAYS), today)).filter((e) => e.feeling === "low");
   if (low.length >= LOW_TIMES) found.push(`Felt low ${low.length} times in ${LOW_DAYS} days: look for what they share (load, sleep, food, work, a day of the week), then ask, and lighten if it fits.`);
   const checked = (await store.documents()).find((d) => d.kind === "assessment");
@@ -273,6 +279,7 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
   const measures = await store.followed();
   const { watch, watch_exercises } = await store.person();
   const views = await store.views();
+  const empty = new Set((await emptyViews(store)).map((v) => v.view));
   const lists = join([
     section("Dishes, for one portion", (await shownDishes(store)).slice(0, 40).map((d) => oneLine(describeDish(d), 200))),
     section("Traits", (await store.traits()).slice(0, 40).map((x) => `- ${x.topic && `${oneLine(x.topic, 40)} / `}${oneLine(x.name, 60)}: ${oneLine(x.value, 160)}${x.author === "person" ? " (written by the person)" : ""}`)),
@@ -286,10 +293,10 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
     section("Next 2 weeks", (await store.planned(addDays(today, 1), addDays(today, 14))).filter(ahead).slice(0, 30).map(plannedLine)),
     section("Other documents", documents.filter((d) => d.load === "search").slice(-15).map((d) => `- [document ${d.id}, ${oneLine(d.kind, 40)}] ${oneLine(d.title, 80)}`)),
     section("Types of activity with a layout", [[...(await store.layouts()).keys()].join(", ")].filter(Boolean)),
-    section("Views of the page", views.slice(0, 15).map((v) => `- [view ${v.id}] ${v.spec.type}: ${oneLine(v.spec.title, 80)}`)),
+    section("Views of the page", views.slice(0, 15).map((v) => `- [view ${v.id}] ${v.spec.type}: ${oneLine(v.spec.title, 80)}${empty.has(v.id) ? " (EMPTY: no figure for it, change or remove it)" : ""}`)),
     section(
       `Measures followed (${new Set(measures.map((m) => m.name)).size} names)`,
-      [oneLine(followed(measures), 2000), watch_exercises && measures.some((m) => m.part !== null) && "The exercises a watch recognises, and the muscles worked out from them, are often wrong: say so, and correct them with `exercises` when the person tells you."].filter((x): x is string => Boolean(x)),
+      [oneLine(followed(measures), 2000), watch_exercises && (await sourceStatus(store.db)).some((x) => x.last_ok) && measures.some((m) => m.part !== null) && "The exercises a watch recognises, and the muscles worked out from them, are often wrong: say so, and correct them with `exercises` when the person tells you."].filter((x): x is string => Boolean(x)),
     ),
   ]);
   const cutLists = cut(lists, Math.floor(limit * 0.6));
@@ -306,7 +313,7 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
 export async function turn(store: Store, message: { id: number; at: string }): Promise<string> {
   const today = await store.today();
   const titles = async (day: string) =>
-    oneLine((await onDay(store, day)).map((p) => `${p.title} [planned ${p.id}, ${STATE[p.state]}]`).join("; ") || "nothing planned", 300);
+    oneLine((await onDay(store, day)).map((p) => `${p.title} [planned ${p.id}, ${STATE[p.state]}${openChoices(p) ? `, not chosen yet, ask: ${ways(p)}` : ""}]`).join("; ") || "nothing planned", 500);
   const activities = (await store.leftover()).filter((m) => m.source === "watch");
   const now = (await store.events()).filter((e) => e.start <= today && (e.end === null || e.end >= today));
   return [

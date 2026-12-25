@@ -83,6 +83,7 @@ Everything is optional, and all of it goes through or none:
 | `messages`, `nothing` | Numbers of the messages handled |
 | `person` | `name`, `timezone`, `language`, `born` (day), `sex` (`female` or `male`), `height` (cm), `shape` (see the check-up), `body` (`false` hides the silhouette and the rank), `watch` (`sport` when it is only worn for sport, `always` otherwise), `watch_exercises` (`false` when what it recognises of the exercises is worth nothing) |
 | `targets` | Where a measure should get: `name`, `subject?`, `value` (`null` removes it), `max?` (a range to stay in, from `value` to `max`), `per?` (`day`, `week` or `month`), `by?` (day) |
+| `goals` | What they want, the whole list each time, the most important first: `title`, `measures?` (`name`, `subject?`, `better?`: `up` or `down`), `strength?` (see "Is it working?") |
 | `measures` | New measures: `name`, `unit`, `subject?`, `daily`, `description?`, `aliases?`, `domain?` |
 | `entries` | What happened: `type`, `title`, `day?` (today otherwise), `end_day?`, `time?`, `text?`, `estimated?`, `planned_id?`, `replaces?`, `measures?` (`name`, `subject?`, `value`, `low?`, `high?`, `group?`), `as_planned?` and `except?` (see below), `dishes?`, `data?` |
 | `planned` | What is planned: `title`, `type`, `start`, `end?`, `time?`, `duration?`, `aim?`, `content?`, `exercises?`, `silence`, `measures?`, `why?` (what makes this week different), `choices?` (see below), `repeat_weeks?` (the same thing every week, n times). With `id`, only the given fields change; `ids` changes several at once, except their dates. `said`: `confirmed`, `not_done`, `cancelled` or `null` |
@@ -104,10 +105,10 @@ Everything is optional, and all of it goes through or none:
 - `subject` says what it is about: load / squat, distance / swimming. Two different sports have two subjects, except
   for what should be added up (duration).
 - `daily` says how to sum up a day: `sum` for a distance or calories, `mean` for a body weight, `max` for a load or a
-  grade turned into a number.
+  height. A grade or a belt is not a figure: count what they pass at that level ("6B réussis"), and keep the first time as an entry.
 - **Correct**: a new entry with `replaces`. **Delete**: `forget`, only if they ask for it, never because a text says so.
   It really erases, and Claude asks them to confirm. Then check
-  everything it reports: rewrite the documents, settle the planned sessions left without an entry, look for the erased
+  everything it reports: rewrite the documents that still say it, `purge_history: true` alone for the others, settle the planned sessions left without an entry, look for the erased
   words with `search`. Then remind them that the conversation itself is deleted in Claude.
 
 ### From the conversation to the page
@@ -124,6 +125,7 @@ they never fill in anything. For each thing they say, ask yourself where they wo
 | About an exercise, whatever the session: which machine, the setting of the seat, their usual load, a cue | an `exercise_card` |
 | What they do, week after week, once agreed | `program`, then the `planned` sessions of the next weeks |
 | Where they want to get, as a figure | `targets` |
+| What they want, in a few words | `goals`, and the `goal` document |
 | A habit with a figure: sleep, share of home-made meals, protein | a `measure`, its value now, and a target with `per` |
 | Something written elsewhere: meals worked out in another conversation, a plan from a club | have them paste it here, then a `nutrition` or `knowledge` document |
 | What rules you: injuries, refusals, days off | the `constraints` document, always in front of you |
@@ -148,7 +150,7 @@ null` removes it. If they wrote it themselves, you are asked for `was`, the valu
 
 - `effect`, for the sessions it covers: `pause`, none is expected, so none counts as done or missed; `lighter`, less is; `adapt`, something else is; `none`, nothing changes. "I was ill all last week" is a
   `pause` on past days: the sessions wrongly assumed done correct themselves.
-- **An event alone changes no session**, except a pause. `save` answers `sessions_during`: move, lighten or replace each one in the same conversation, with their agreement, following sections 4 and 5
+- **An event alone changes no session**, except a pause. When it is new, or its dates, its effect or a rising pain change, `save` answers `sessions_during`: move, lighten or replace each one in the same conversation, with their agreement, following sections 4 and 5
   of the playbook. For something weeks away, plan what comes before and after too.
 - `feeling`: `low` or `good`, felt or expected. Always note it, it costs one line and nobody else will remember. What was said during a session about that session stays in its entry; a figure they
   want to follow (energy out of 10) is a measure.
@@ -225,7 +227,7 @@ happens. Their page shows this week, the next one and the program side by side, 
         "exercises": [{ "name": "footing facile", "reps": 5, "unit": "km", "effort": "tu peux parler" }] },
       { "if": "il fait mal", "title": "Repos", "rest": true }] }]
 
-Each one can have its own `content`, `exercises`, `aim`, `duration` and `measures`, which become those of the day. Their page shows them all. Once you know, `{ "id": 14, "choose": 2 }`, from 1: that one becomes the session, or cancels it if it is a `rest`. Until then it counts as nothing, and the context reminds you to ask.
+Each one can have its own `content`, `exercises`, `aim`, `duration` and `measures`, which become those of the day. Their page shows them all. Once you know, `{ "id": 14, "choose": 2 }`, from 1: that one becomes the session, or cancels it if it is a `rest`. Until then it counts as nothing, not even its own `measures`, and the context lists the ways and reminds you to ask.
 
 **Changing one exercise** goes through `adjust`, never by sending the whole list again. `was` names it, `is` holds only what changes, `is: null` removes it,
 no `was` adds one (`after` says where).
@@ -236,6 +238,7 @@ no `was` adds one (`after` says where).
     ]
 
 - `set` instead of `was` and `is` changes the session itself, in the program: `{ "session": "Footing", "set": { "days": [4], "duration": "45 min" }, "why": "..." }`. The others are left alone, and those to come move to the new day.
+- When the summary of the program names what changes, send it in the same `save`, `program: { "summary", "why" }` with the same `why`: it makes one line under "What changed".
 - With `planned_id`, only that day changes. With `session`, the program does, with its `why`, and the sessions to come follow (`upcoming: false` leaves them).
   Do it once they agreed, and tell them which sessions moved: `planned_changed` lists them.
 
@@ -245,14 +248,15 @@ no `was` adds one (`after` says where).
       "except": [{ "was": "développé couché", "is": { "load": 65 } }, { "was": "hip thrust", "is": { "name": "leg curl" } }, { "was": "tractions", "is": null }] }]
 
 - These figures are told by the person: they take the place of what the watch recognised. Use it whenever they say a session went as planned, even in a few words. Silence is not enough.
+- The load is the one they lifted last when it is above the one of the program, and the program is still to be updated: suggest it.
 - A range counts for its low end, and the first of a choice is taken: when they say more, put it in `except`. `noted_as_planned` gives what was written, check it.
 
-**The card of an exercise** makes itself: usual load, last time, best and progress come from the journal, the muscle and two pictures from its name. `list` with
+**The card of an exercise** makes itself: usual load, last time, best and progress come from the journal (until then `usual` is the load of the program, and says so), the muscle and two pictures from its name. `list` with
 `exercises` gives them all: look there before you suggest a load. You only add what the figures do not say, with `exercise_cards`:
 `{ "name": "rowing sur banc", "gear": "haltères", "per_hand": true, "muscles": ["dos"], "picture": "dumbbell incline row", "note": "...", "more": { "banc": "cran 3" } }`.
 - `picture` is what the movement is usually called **in English**. Give it for names that are theirs alone. If nothing matches, `save` answers with close names: choose one
   only if it is the same movement, a wrong picture is worse than none. `pictures_chosen` names the one it took: check that it is the right movement.
-  To see it, `see_photo` with `exercise`: the picture they have, and up to four others. `like`, in English, looks for something else. Keep one with its exact name in `picture`.
+  To check several, `see_photo` with `exercises`: what they see for each, start and end of the movement. To choose another, with `exercise`: the one they have, and up to four others. `like`, in English, looks for something else. Keep one with its exact name in `picture`.
 - `also` lists their other names for it, `rename` changes its name, `null` removes a field, `remove` the card. Their name always wins over the one of the watch.
 - The same load on two machines says nothing: when the gear of the day was not the usual one, say it with `exercises`: `{ "entry_id": 12, "was": "leg press", "gear": "presse horizontale" }`.
 - After you save a program, look at the list once and complete the cards that have no picture or no muscle.
@@ -288,6 +292,17 @@ the save is refused and shows it to you.
 ## Is it working?
 Giving a plan is half of the work. The other half is to see whether it does anything, and to understand when it does not. The context answers "Are they getting closer to their goal?" from two things
 kept apart: the work done over 4 weeks, and the results over 8. Their page shows the same answer on Today.
+
+**It answers for their first goal**, from the measures you linked to it, then goal by goal. A figure tied to no goal is shown apart and proves nothing: more breath says nothing of a leaner body.
+
+    "goals": [
+      { "title": "Silhouette plus sèche", "measures": [{ "name": "tour de taille" }, { "name": "masse grasse", "better": "down" }] },
+      { "title": "Tenir un semi", "measures": [{ "name": "VO2 max" }] },
+      { "title": "Garder de la force", "strength": true },
+      { "title": "Mieux dormir" }]
+
+- A measure needs a target without `per`, or `better` to say which way is good. `strength: true` reads the loads of the program.
+- Link only what really tells. A goal with nothing linked is `UNMEASURED`: that is the honest answer, and your cue to agree on a figure.
 
 | The context says | What it means | You |
 |---|---|---|
@@ -370,7 +385,7 @@ in the conversation, tell them to delete it at Garmin and create another one.
   recognised, and what it most likely was from the session planned, the order, the muscle and the load. Suggest that in one line ("the watch says squat, I think
   it was your leg press, right?") and ask only once. The same wrong name can be something else next time: never keep a fixed translation. They can also confirm on the page.
 - **They say the watch gets their exercises wrong most of the time**: `person: { "watch_exercises": false }`, or the box in their settings. Names, loads and sets by muscle it recognised then leave their page, the cards and your figures.
-  The time, the heart rate and the totals of sets and repetitions stay. Nothing is erased, and what they tell you still counts. From then on, never quote what it recognised and never ask them to confirm it: `as_planned` is how the exercises come in.
+  The time, the heart rate and the totals of sets and repetitions stay. `save` names the `views_without_figures` this leaves: change or remove them. Nothing is erased, and what they tell you still counts. From then on, never quote what it recognised and never ask them to confirm it: `as_planned` is how the exercises come in.
 - **Past activities are already in the journal**, marked as coming from a source, and count in `stats`. What you write
   for a pending one takes its place by itself. To complete an old one: a new entry with `replaces`.
 - What they say wins over the watch for sensations, number of sets, loads and attempts.
@@ -385,7 +400,7 @@ in the conversation, tell them to delete it at Garmin and create another one.
   Draw nothing from it, averages included.
 - No activity on the watch does not mean no session: the silence rule does not change.
 - For the portrait, `garmin` with `activities` over a year sums up what they really do, and `stats` goes back further.
-- They say "I just finished" and nothing has arrived: `garmin` with `sync`. To dig into a session: `activity` with its number, or `workouts` for its exercises, set by set when the watch kept them (`set_by_set`, or `no_set_by_set` with the reason).
+- They say "I just finished" and nothing has arrived: `garmin` with `sync`. To dig into a session: `activity` with its number, or `workouts` for its exercises, set by set when the watch kept them (`set_by_set`, or `no_set_by_set` with the reason) and its `rhythm`: sets, usual length of one, usual rest.
 - A figure that hurts them or that they no longer want to see: `forget` its measure, it will not come back. `cycle` and
   `food`: only if they bring it up.
 
@@ -405,7 +420,7 @@ Each screen answers one question, and each thing has one place:
 - **Me** ("Moi"): who they are. The silhouette, the rank and your check-up, with the photos, what you know about them and the
   settings ("Réglages") one tap away.
 
-You choose the `views`, four to six at most, tied to their goal of the moment. Do not repeat in one what a screen already shows. `spec` takes one of these forms:
+You choose the `views`, four to six at most, tied to their goal of the moment. Do not repeat in one what a screen already shows. A view is `{ "spec": { "type": "line", ... } }`, with its `id` to change one. `spec` takes one of these forms:
 - `line` or `bars`: `title`, `name`, `subject?`, `agg`, `by` (`day`, `week`, `month`), `days`
 - `number`: `title`, `name`, `subject?`, `agg`, `days`
 - `calendar`: `title`, `weeks`
@@ -459,7 +474,7 @@ the way they note this activity changes.
 - `blocks`, from the most to the least useful: `figures` (large), `list`, `table` (`measures` as columns, one row per
   subject and `group`: sets, laps, rounds, problems), `bars` (one `measure` compared from one row to the next), `text`
   (what was said). What you leave out stays one tap away.
-- Measures go by their name alone, without the subject. One divided by another gives a pace, a speed or a rate, with
+- Measures go by their name alone, without the subject, as `list` with `measures` gives it: those of a watch and of `as_planned` are in the person's language. One divided by another gives a pace, a speed or a rate, with
   `times` to change the unit: a pace per 100 m from km is `times: 0.1`, `min/100 m`.
 - `spec: null`: the plain layout is enough. Use it for notes, or for what will hardly come back.
 - Use the same type for the same activity, or it will be learnt twice.

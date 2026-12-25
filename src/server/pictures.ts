@@ -13,7 +13,7 @@ const COMMON: Record<string, string> = {
   "chest fly": "Butterfly", "pec fly": "Butterfly", "pec deck": "Butterfly", "dumbbell fly": "Dumbbell_Flyes", crunch: "Crunches", "kettlebell swing": "One-Arm_Kettlebell_Swings",
   "incline dumbbell bench press": "Incline_Dumbbell_Press", dip: "Dips_-_Triceps_Version", "back extension": "Hyperextensions_Back_Extensions", "leg raise": "Hanging_Leg_Raise",
   core: "Plank", hyperextension: "Hyperextensions_Back_Extensions", "box jump": "Front_Box_Jump",
-  "back squat": "Barbell_Squat", "front squat": "Front_Barbell_Squat", "calf raise": "Standing_Calf_Raises",
+  "barbell row": "Bent_Over_Barbell_Row", "back squat": "Barbell_Squat", "front squat": "Front_Barbell_Squat", "calf raise": "Standing_Calf_Raises",
 };
 
 export interface Picture {

@@ -61,7 +61,7 @@ export function Choices({ planned: { choices, chosen } }: { planned: Item }) {
   if (!choices.length) return null;
   return (
     <ol className="choices">
-      {choices.map((c, i) => <li key={i} className={chosen === null ? "" : chosen === i + 1 ? "picked" : "other"}><span className="note">{t.session.if(c.if)}</span><b>{c.title}</b></li>)}
+      {choices.map((c, i) => <li key={i} className={chosen === null ? "" : chosen === i + 1 ? "picked" : "other"}><span className="note">{t.session.if(c.if)}</span><b>{c.title}</b>{(c.duration || c.aim) && <span className="note">{[c.duration, c.aim].filter(Boolean).join(" · ")}</span>}</li>)}
     </ol>
   );
 }

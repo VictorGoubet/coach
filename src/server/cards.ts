@@ -136,15 +136,32 @@ export async function blocks(store: Store, exercises: Exercise[]): Promise<Block
   return found;
 }
 
+/** What a session holds besides exercises: a warm-up, an easy start, a whole sport. */
+async function isExercise(store: Store, sheets: Card[], planned: Option[]) {
+  const types = new Set((await store.db.all<{ type: string }>("SELECT type FROM entry WHERE person_id = ? UNION SELECT type FROM planned WHERE person_id = ?", store.personId, store.personId)).map((r) => normal(r.type)));
+  return (name: string) => {
+    const card = cardOf(sheets, name) ?? { name };
+    if (muscleKey(card) || card.muscles?.length) return true;
+    const steps = planned.filter((o) => same(o.name, name));
+    return !types.has(normal(name)) && (!steps.length || steps.some((o) => o.load !== undefined || (o.reps !== undefined && (!o.unit || (o.unit === "s" && o.sets !== undefined)))));
+  };
+}
+
 /** The card of every exercise planned, done or described, for the coach. */
 export async function allCards(store: Store, planned: Exercise[]): Promise<object[]> {
-  const [step, sheets] = [await known(store), await cards(store)];
+  const [step, sheets, options] = [await known(store), await cards(store), planned.flatMap(optionsOf)];
+  const real = await isExercise(store, sheets, options);
   const names: string[] = [];
-  for (const n of [...sheets.map((c) => c.name), ...planned.flatMap((e) => optionsOf(e).map((o) => o.name)), ...(await times(store)).map((t) => t.name)])
-    if (!names.some((k) => same(k, n)) && (cardOf(sheets, n)?.name ?? n) === n) names.push(n);
+  for (const n of [...sheets.map((c) => c.name), ...options.map((o) => o.name), ...(await times(store)).map((t) => t.name)])
+    if (!names.some((k) => same(k, n)) && (cardOf(sheets, n)?.name ?? n) === n && real(n)) names.push(n);
   return names.map((name) => {
     const { loads, ...rest } = step({ name });
     const first = loads[0];
-    return { ...rest, ...(cardOf(sheets, name)?.also?.length ? { also: cardOf(sheets, name)!.also } : {}), ...(first && loads.length > 1 ? { progress: `${first.load} kg on ${first.day}, ${loads.at(-1)!.load} kg on ${loads.at(-1)!.day}` } : {}) };
+    const card = cardOf(sheets, name);
+    const agreed = options.find((o) => o.load !== undefined && [name, ...(card?.also ?? [])].some((n) => same(n, o.name)))?.load;
+    return {
+      ...rest, ...(rest.usual === null && agreed !== undefined ? { usual: agreed, usual_from: "the program, never noted in a session yet" } : {}),
+      ...(card?.also?.length ? { also: card.also } : {}), ...(first && loads.length > 1 ? { progress: `${first.load} kg on ${first.day}, ${loads.at(-1)!.load} kg on ${loads.at(-1)!.day}` } : {}),
+    };
   });
 }
