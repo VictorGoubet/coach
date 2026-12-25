@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { SourceStatus } from "../server/sources/index.ts";
-import { api, shortDay, useApi } from "./client.ts";
+import { api, monthName, useApi } from "./client.ts";
 import { Confirm } from "./Confirm.tsx";
 import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
@@ -62,7 +62,7 @@ function Source({ source, onChange }: { source: SourceStatus; onChange: () => vo
           </div>
         )}
       </section>
-      {source.history_from && <p className="note">{t.sources.history(shortDay(source.history_from))}</p>}
+      {source.history_from && <p className="note">{t.sources.history(monthName(source.history_from))}</p>}
     </>
   );
 }

@@ -96,7 +96,7 @@ export function Chart({ type, by, stats: given }: { type: "line" | "bars"; by: B
         ))}
         {labels.map((s) => (
           <text key={s} x={x(s)} y={HEIGHT - 4} textAnchor={labels.length === 1 ? "middle" : s === 0 ? "start" : s === slots.length - 1 ? "end" : "middle"}>
-            {by === "month" ? monthName(slots[s]!).split(" ")[0] : shortDay(slots[s]!)}
+            {by === "month" && slots.length > 14 ? slots[s]!.slice(0, 4) : by === "month" ? monthName(slots[s]!).split(" ")[0] : shortDay(slots[s]!)}
           </text>
         ))}
         {type === "line" ? (

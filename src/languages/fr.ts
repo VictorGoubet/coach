@@ -190,7 +190,7 @@ export const fr: Texts = {
     disconnect: "Déconnecter",
     disconnect_question: "Arrêter de lire cette source ? Ce qui est déjà enregistré reste.",
     invitation: "Tes activités, ton sommeil et ta récupération arriveront tout seuls, quel que soit ton sport.",
-    history: (day) => `Ton passé arrive petit à petit. Déjà remonté jusqu'au ${day}.`,
+    history: (month) => `Ton passé arrive petit à petit. Déjà remonté jusqu'à ${month}.`,
     waiting_for_coach: "Ton coach la complétera",
     /** How to get a key, step by step: the first one links to the page of the source. */
     steps: {
