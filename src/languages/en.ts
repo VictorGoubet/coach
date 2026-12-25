@@ -334,14 +334,14 @@ export const en = {
     },
     /** From the lowest to the highest. */
     grades: [
-      { letter: "F", name: "Mortal", line: "Everyone starts here." },
-      { letter: "E", name: "Disciple", line: "You came through the door." },
-      { letter: "D", name: "Scout", line: "The path is showing." },
-      { letter: "C", name: "Hoplite", line: "You have your place in the phalanx." },
-      { letter: "B", name: "Spartan", line: "Effort has become a habit." },
-      { letter: "A", name: "Champion", line: "The olive wreath is yours." },
-      { letter: "S", name: "Olympian", line: "The level of the Games, in almost everything." },
-      { letter: "SS", name: "Zeus", line: "The best in the world, everywhere at once." },
+      { letter: "F", name: "Mortal", line: "Achilles started with a bad heel too.", tiers: ["Extra in the tragedy", "Intern of the Labyrinth", "The oracle saw you coming"] },
+      { letter: "E", name: "Hades Escapee", line: "Cerberus let you go for a belly rub.", tiers: ["Stowaway on the Styx", "Trainer of Cerberus", "Banned from the Underworld for excess energy"] },
+      { letter: "D", name: "Argonaut", line: "The Sirens sing. You count your sets.", tiers: ["Rower of the Argo", "Breaker of Siren hearts", "Thief of the Golden Fleece"] },
+      { letter: "C", name: "Spartan", line: "Tonight we dine in Hades. With protein.", tiers: ["Eater of black broth", "Wall of Thermopylae", "The 301st"] },
+      { letter: "B", name: "Hydra Slayer", line: "One head off, two more reps.", tiers: ["Hairdresser of Medusa", "Terror of the Minotaur", "Nightmare of the Hydra"] },
+      { letter: "A", name: "Demigod", line: "Hercules asked for your program.", tiers: ["Buff cousin of Hercules", "Twelve labours before noon", "Stand-in for Atlas"] },
+      { letter: "S", name: "Olympian", line: "Ambrosia? Your morning shake.", tiers: ["Bane of Ares", "Faster than Hermes", "Noisy neighbour of Zeus"] },
+      { letter: "SS", name: "Zeus", line: "That thunder is you warming up.", tiers: ["Thief of lightning", "Boss of Olympus", "The Titans beg you"] },
     ],
     /** Each rank has three tiers, the third being the closest to the next rank. */
     tier: (name: string, tier: number): string => `${name} ${["I", "II", "III"][tier]}`,

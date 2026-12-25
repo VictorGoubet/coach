@@ -93,15 +93,28 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 3px; }
 .rank a.wide { display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--fill); margin-top: 4px; }
 
 /* The ranks */
-.pyramid { display: grid; gap: 4px; }
-.pyramid li { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr); gap: 14px; align-items: center; height: 52px; }
-.pyramid i { height: 100%; display: grid; place-items: center; font-style: normal; font-weight: 800; letter-spacing: -0.03em; color: #fff; background: linear-gradient(150deg, var(--from), var(--to)); clip-path: polygon(calc(50% - var(--top)) 0, calc(50% + var(--top)) 0, calc(50% + var(--bottom)) 100%, calc(50% - var(--bottom)) 100%); }
-.pyramid li:nth-child(-n + 2) i { align-items: end; padding-bottom: 4px; font-size: 0.625rem; }
-.pyramid .ahead i { opacity: 0.45; }
-.pyramid p { display: grid; font-size: 0.75rem; line-height: 1.3; color: var(--soft); }
-.pyramid b { font-size: 0.9375rem; color: var(--ink); display: flex; align-items: baseline; gap: 6px; }
-.pyramid b small { font-size: 0.75rem; font-weight: 600; color: var(--soft); }
-.pyramid [aria-current] b small { color: #fff; background: var(--accent); border-radius: 999px; padding: 1px 8px; }
+.pyramid { display: grid; gap: 5px; }
+.pyramid button { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; align-items: center; width: 100%; padding: 0; text-align: left; }
+.pyramid button > span:last-child { display: grid; justify-items: start; padding: 5px 10px; border-radius: 12px; line-height: 1.25; }
+.pyramid [aria-pressed="true"] > span:last-child { background: var(--fill); }
+.pyramid b { font-size: 0.9375rem; font-weight: 650; }
+.pyramid small, .saga small { font-size: 0.75rem; font-weight: 600; color: var(--soft); }
+.pyramid .ahead b { color: var(--soft); }
+.pyramid [aria-current] small, .saga .here small { color: #fff; background: var(--accent); border-radius: 999px; padding: 1px 8px; }
+.slabs { display: grid; gap: 2px; }
+.slabs i { height: 19px; display: grid; place-items: center; font-style: normal; font-size: 0.6875rem; font-weight: 800; color: #fff; opacity: 0.32; background: linear-gradient(100deg, var(--from), var(--to)); clip-path: polygon(calc(50% - var(--top)) 0, calc(50% + var(--top)) 0, calc(50% + var(--bottom)) 100%, calc(50% - var(--bottom)) 100%); }
+.slabs .on { opacity: 1; }
+.slabs .here { opacity: 1; color: var(--card); background: var(--ink); }
+.saga { margin-top: 18px; scroll-margin-bottom: 120px; padding: 16px; border-radius: 18px; background: var(--fill); }
+.saga > div { display: flex; align-items: center; gap: 14px; }
+.saga .letter { width: 52px; height: 52px; padding: 0; border-radius: 16px; font-size: 1.375rem; }
+.saga p { display: grid; margin: 0; }
+.saga strong { font-size: 1.1875rem; }
+.saga ol { display: grid; gap: 10px; margin-top: 14px; }
+.saga li { display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center; font-size: 0.9375rem; }
+.saga li b { font-weight: 600; }
+.saga li i { height: 24px; display: grid; place-items: center; border-radius: 8px; font-style: normal; font-size: 0.75rem; font-weight: 800; color: var(--soft); background: var(--card); }
+.saga .on i, .saga .here i { color: #fff; background: linear-gradient(150deg, var(--from), var(--to)); }
 .climb { display: grid; gap: 16px; margin-bottom: 14px; }
 .climb li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; }
 .climb b:nth-child(2) { color: var(--accent); }

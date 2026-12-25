@@ -65,7 +65,8 @@ export interface Rank extends Place {
   next: (Place & { missing: number }) | null;
   /** How many more axes must be known before the next tier, whatever the points. */
   unproven: number;
-  ladder: { from: number; axes: number }[];
+  /** The points each of its three tiers starts at. */
+  ladder: number[][];
   unknown: Pick<Axis, "key" | "unknown">[];
   axes: Axis[];
 }
@@ -99,7 +100,7 @@ export interface Profile {
 }
 
 /** From how many points, and with how many axes known: the top asks for proof. */
-const LADDER: Rank["ladder"] = [[0, 2], [15, 2], [25, 2], [37, 2], [49, 3], [62, 3], [75, 4], [90, 4]].map(([from, axes]) => ({ from: from!, axes: axes! }));
+const LADDER: { from: number; axes: number }[] = [[0, 2], [15, 2], [25, 2], [37, 2], [49, 3], [62, 3], [75, 4], [90, 4]].map(([from, axes]) => ({ from: from!, axes: axes! }));
 const TIERS = 3;
 /** What each quality is made of, and how much each part counts. */
 const AXES: Record<AxisKey, Partial<Record<PartKey, number>>> = {
@@ -268,7 +269,7 @@ async function rankOf(store: Store, { sex, height }: Person, age: number, body: 
   /** The points of the whole, once one part has moved. */
   const gain = (axis: number, part: number, to: number) => round(total(scores.with(axis, axisScore(known[axis]!.parts.with(part, { ...known[axis]!.parts[part]!, score: to })))) - score);
   return {
-    ...placeOf(score, known.length), score: Math.floor(score), ladder: LADDER,
+    ...placeOf(score, known.length), score: Math.floor(score), ladder: LADDER.map((_, grade) => Array.from({ length: TIERS }, (_, tier) => Math.ceil(floorOf({ grade, tier })))),
     axes: known.map((a, i) => ({
       key: a.key, score: Math.round(scores[i]!), unknown: a.unknown,
       parts: a.parts.map((x, j) => ({ ...x, score: Math.round(x.score), step: x.step && { value: x.step.value, points: gain(i, j, x.step.score) } })),

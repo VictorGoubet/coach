@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import type { Axis, Part, PartKey, Place, Profile, Rank } from "../../server/progress/profile.ts";
 import { amount, api, shortDay, spoken, useApi } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
@@ -58,12 +58,12 @@ function AllOut({ effort: { entry, km, minutes, day }, onChange }: { effort: Par
 }
 
 export function RankCard({ rank: { grade, tier, next, axes, unknown }, onChange }: { rank: Rank; onChange: () => void }) {
-  const { letter, line } = t.me.grades[grade]!;
+  const { letter, tiers } = t.me.grades[grade]!;
   return (
     <section className="rank">
       <div className="grade">
         <b className="letter" style={colors(grade)}>{letter}<Tiers tier={tier} /></b>
-        <p><strong>{placed({ grade, tier })}</strong><span className="note">{!next ? t.me.top : next.missing ? t.me.next(next.missing, placed(next)) : line}</span></p>
+        <p><strong>{placed({ grade, tier })}</strong><span>{tiers[tier]}</span><span className="note">{!next ? t.me.top : next.missing > 0 && t.me.next(next.missing, placed(next))}</span></p>
         <a className="round" href="#rank" aria-label={t.me.what}><Icon name="help" /></a>
       </div>
       <ul>
@@ -125,20 +125,49 @@ export function Ranks() {
   );
 }
 
+const ROMAN = ["I", "II", "III"];
+/** Half the width of the pyramid at each of its steps, from a flat top wide enough for a number. */
+const slope = (step: number, steps: number) => `${10 + (40 * step) / steps}%`;
+
+/** Three steps for each rank, the reached ones lit. A tap on a rank tells what its steps are called. */
 function Pyramid({ rank: { grade, tier, score, ladder } }: { rank: Rank }) {
-  const width = (floor: number) => `${(floor / ladder.length) * 50}%`;
+  const [seen, setSeen] = useState(grade);
+  const saga = useRef<HTMLDivElement>(null);
+  const see = (i: number) => {
+    setSeen(i);
+    requestAnimationFrame(() => saga.current?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+  };
+  const steps = ladder.length * ROMAN.length;
+  const place = grade * ROMAN.length + tier;
+  const { letter, name, line, tiers } = t.me.grades[seen]!;
   return (
-    <ol className="pyramid" reversed>
-      {ladder.map(({ from }, i) => ({ from, i, ...t.me.grades[i]! })).reverse().map(({ from, i, letter, name, line }, floor) => (
-        <li key={i} className={i > grade ? "ahead" : undefined} aria-current={i === grade || undefined}>
-          <i style={{ ...colors(i), "--top": width(floor), "--bottom": width(floor + 1) } as CSSProperties}>{letter}</i>
-          <p>
-            <b>{i === grade ? placed({ grade, tier }) : name}<small>{i === grade ? `${t.me.you} · ${t.me.points(score)}` : t.me.points(from)}</small></b>
-            {line}
-          </p>
-        </li>
-      ))}
-    </ol>
+    <>
+      <ol className="pyramid" reversed>
+        {ladder.map(([from], i) => ({ from: from!, i })).reverse().map(({ from, i }) => (
+          <li key={i} className={i > grade ? "ahead" : undefined} aria-current={i === grade || undefined}>
+            <button aria-pressed={i === seen} onClick={() => see(i)} style={colors(i)}>
+              <span className="slabs" aria-hidden="true">
+                {[2, 1, 0].map((n) => {
+                  const step = i * ROMAN.length + n;
+                  const floor = steps - 1 - step;
+                  return <i key={n} className={step === place ? "here" : step < place ? "on" : undefined} style={{ "--top": slope(floor, steps), "--bottom": slope(floor + 1, steps) } as CSSProperties}>{ROMAN[n]}</i>;
+                })}
+              </span>
+              <span><b>{t.me.grades[i]!.name}</b><small>{i === grade ? `${t.me.you} · ${t.me.points(score)}` : t.me.points(from)}</small></span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <div ref={saga} className="saga" style={colors(seen)} aria-live="polite">
+        <div><b className="letter">{letter}</b><p><strong>{name}</strong><span className="note">{line}</span></p></div>
+        <ol>
+          {tiers.map((title, n) => {
+            const step = seen * ROMAN.length + n;
+            return <li key={n} className={step === place ? "here" : step < place ? "on" : undefined}><i>{ROMAN[n]}</i><b>{title}</b><small>{step === place ? t.me.you : t.me.points(ladder[seen]![n]!)}</small></li>;
+          })}
+        </ol>
+      </div>
+    </>
   );
 }
 
