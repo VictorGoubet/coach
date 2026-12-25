@@ -71,7 +71,7 @@ export async function noteAsPlanned(store: Store, id: number, { as_planned, exce
   return exercises.length ? { entry_id: id, exercises: await noteExercises(store, id, exercises) } : undefined;
 }
 
-export async function supersede(store: Store, old: number, id: number): Promise<void> {
+async function supersede(store: Store, old: number, id: number): Promise<void> {
   await store.db.all("UPDATE entry SET replaced_by = ? WHERE id = ?", id, old);
   const details = new Set((await store.measures()).filter((m) => DETAILS.includes(watchKey(m))).map((m) => m.id));
   const checked = await store.db.get("SELECT 1 FROM entry WHERE id = ? AND data->>'checked' IS NOT NULL", id);

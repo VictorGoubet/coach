@@ -4,7 +4,7 @@ const WEBP_DROPPED = new Set(["EXIF", "XMP "]);
 /** The flags of an extended WebP that announce EXIF and XMP. */
 const WEBP_FLAGS = 0x08 | 0x04;
 
-export interface Image {
+interface Image {
   mime: "image/jpeg" | "image/png" | "image/webp";
   bytes: Uint8Array;
 }

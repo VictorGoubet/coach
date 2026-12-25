@@ -4,7 +4,7 @@ import type { Store } from "./store.ts";
 import { normal } from "./vocabulary.ts";
 
 /** What a dish they often eat is worth, for one portion. */
-export type Dish = DishData & { name: string };
+type Dish = DishData & { name: string };
 
 export const dishes = async (store: Store): Promise<Dish[]> =>
   (await store.db.all<{ name: string; data: DishData }>("SELECT name, data FROM dish WHERE person_id = ? ORDER BY name", store.personId)).map((r) => ({ ...r.data, name: r.name }));

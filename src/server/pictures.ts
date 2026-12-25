@@ -16,7 +16,7 @@ const COMMON: Record<string, string> = {
   "barbell row": "Bent_Over_Barbell_Row", "back squat": "Barbell_Squat", "front squat": "Front_Barbell_Squat", "calf raise": "Standing_Calf_Raises",
 };
 
-export interface Picture {
+interface Picture {
   id: string;
   /** As the sources write it, empty when it is not one of those followed. */
   muscle: string;

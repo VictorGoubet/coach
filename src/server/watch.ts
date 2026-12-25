@@ -63,7 +63,7 @@ export async function saveActivities(store: Store, source: string, activities: A
 }
 
 /** Gives a known activity, or what the coach wrote in its place, the details it lacks. */
-export async function completeActivity(store: Store, uid: string, values: WatchValue[]): Promise<void> {
+async function completeActivity(store: Store, uid: string, values: WatchValue[]): Promise<void> {
   if (!values.length) return;
   const last = await store.db.get<{ id: number; checked: boolean }>(
     `WITH RECURSIVE chain(id, next) AS (SELECT id, replaced_by FROM entry WHERE uid = ? UNION ALL SELECT e.id, e.replaced_by FROM entry e JOIN chain c ON e.id = c.next)
@@ -87,7 +87,7 @@ export async function addDetails(store: Store, entry: number, values: Detail[]):
 }
 
 /** The figures the person erased. */
-export async function refusedMeasures(store: Store): Promise<(v: WatchValue) => boolean> {
+async function refusedMeasures(store: Store): Promise<(v: WatchValue) => boolean> {
   const erased = new Set((await store.db.all<{ uid: string }>("SELECT uid FROM source_seen WHERE uid LIKE 'measure-%'")).map((r) => r.uid));
   return (v) => LANGUAGE_CODES.some((l) => erased.has(unwanted(watchName(v, l))));
 }
@@ -161,12 +161,12 @@ export async function watchMeasure(store: Store, v: WatchValue, suffixed = false
   return created.id;
 }
 
-export function wordsFor(store: Store, v: WatchValue, names: WatchName[]): string[] {
+function wordsFor(store: Store, v: WatchValue, names: WatchName[]): string[] {
   return [...new Set([...names.map((n) => n.subject ?? ""), (v.subject ?? "").replaceAll("_", " ")])].filter(Boolean);
 }
 
 /** An exercise takes its name in the language of its measure, unless someone gave it another, and keeps its muscle. */
-export async function settleDetail(store: Store, known: MeasureRow, v: WatchValue, names: WatchName[]): Promise<void> {
+async function settleDetail(store: Store, known: MeasureRow, v: WatchValue, names: WatchName[]): Promise<void> {
   if (!DETAILS.includes(v.key)) return;
   // A source may write one exercise in two ways, which are one in the person's language.
   const words = new Set(wordsFor(store, v, names).map(normal));

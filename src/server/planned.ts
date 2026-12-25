@@ -41,8 +41,10 @@ export function spread(p: ReturnType<typeof parseSave>["planned"][number]): Plan
   }));
 }
 
-export async function saidMissed(store: Store, plannedId: number): Promise<boolean> {
-  return (await store.db.get("SELECT 1 FROM planned WHERE id = ? AND said IN ('not_done', 'cancelled')", plannedId)) !== undefined;
+/** Those of these items said to be missed. */
+export async function saidMissed(store: Store, ids: number[]): Promise<number[]> {
+  const missed = (await store.db.all<{ id: number }>("SELECT id FROM planned WHERE said IN ('not_done', 'cancelled')")).map((p) => p.id);
+  return ids.filter((id) => missed.includes(id));
 }
 
 /** A session cannot be missed and have its distance counted. */
