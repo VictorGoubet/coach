@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import type { Profile, Rank } from "../../server/progress/profile.ts";
 import { t } from "../lib/language.ts";
 import { portrait, shapeOf } from "../parts/Silhouette.tsx";
+import { COLORS, drawEmblem } from "../ui/Emblem.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Waiting } from "../ui/State.tsx";
-import { COLORS, placed, topShare, useRanked } from "./Rank.tsx";
+import { placed, topShare, useRanked } from "./Rank.tsx";
 
 type Part = "silhouette" | "rank" | "figures" | "clear";
 interface Figure {
@@ -24,7 +25,6 @@ function draw(profile: Profile, on: Record<Part, boolean>): HTMLCanvasElement {
   const c = canvas.getContext("2d")!;
   const { grade, tier, ladder, score, axes } = profile.rank!;
   const [light, dark] = COLORS[grade]!;
-  const { letter } = t.me.grades[grade]!;
   const name = placed({ grade, tier });
   const middle = WIDTH / 2;
   const write = (text: string, x: number, y: number, size: number, weight = 700, color = "#ffffff", widest = WIDTH - 160) => {
@@ -32,18 +32,7 @@ function draw(profile: Profile, on: Record<Part, boolean>): HTMLCanvasElement {
     c.fillStyle = color;
     c.fillText(text, x, y, widest);
   };
-  const badge = (x: number, y: number, side: number) => {
-    const paint = c.createLinearGradient(x, y, x + side * 0.6, y + side);
-    paint.addColorStop(0, light);
-    paint.addColorStop(1, dark);
-    c.fillStyle = paint;
-    c.beginPath();
-    c.roundRect(x, y, side, side, side * 0.29);
-    c.fill();
-    c.textBaseline = "middle";
-    write(letter, x + side / 2, y + side * 0.53, side * 0.5, 800, "#ffffff", side * 0.8);
-    c.textBaseline = "alphabetic";
-  };
+  const badge = (x: number, y: number, side: number) => drawEmblem(c, grade, x, y, side);
   c.textAlign = "center";
 
   if (!on.clear) {

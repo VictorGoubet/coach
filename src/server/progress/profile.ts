@@ -65,8 +65,8 @@ export interface Rank extends Place {
   next: (Place & { missing: number }) | null;
   /** How many more axes must be known before the next tier, whatever the points. */
   unproven: number;
-  /** The points each of its three tiers starts at. */
-  ladder: number[][];
+  /** The points each rank starts at. */
+  ladder: number[];
   unknown: Pick<Axis, "key" | "unknown">[];
   axes: Axis[];
 }
@@ -269,7 +269,7 @@ async function rankOf(store: Store, { sex, height }: Person, age: number, body: 
   /** The points of the whole, once one part has moved. */
   const gain = (axis: number, part: number, to: number) => round(total(scores.with(axis, axisScore(known[axis]!.parts.with(part, { ...known[axis]!.parts[part]!, score: to })))) - score);
   return {
-    ...placeOf(score, known.length), score: Math.floor(score), ladder: LADDER.map((_, grade) => Array.from({ length: TIERS }, (_, tier) => Math.ceil(floorOf({ grade, tier })))),
+    ...placeOf(score, known.length), score: Math.floor(score), ladder: LADDER.map((x) => x.from),
     axes: known.map((a, i) => ({
       key: a.key, score: Math.round(scores[i]!), unknown: a.unknown,
       parts: a.parts.map((x, j) => ({ ...x, score: Math.round(x.score), step: x.step && { value: x.step.value, points: gain(i, j, x.step.score) } })),
