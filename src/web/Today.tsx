@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import type { PageData, ResolvedView } from "../server/page.ts";
 import type { SourceStatus } from "../server/sources/index.ts";
-import type { Entry, Planned } from "../server/store.ts";
+import type { Carded, Planned } from "../server/store.ts";
 import { addDays, weekStart } from "../server/time.ts";
 import { Basis, Chart } from "./Chart.tsx";
-import { amount, api, capital, dayMonth, figures, useApi, weekday, weekdayDay, weekdayLetter } from "./client.ts";
+import { amount, api, capital, dayMonth, spoken, useApi, weekday, weekdayDay, weekdayLetter } from "./client.ts";
 import { Dot, Legend, Ring } from "./State.tsx";
 import { t } from "./language.ts";
 import { Text } from "./Text.tsx";
@@ -27,12 +27,12 @@ function Session({ planned }: { planned: Planned }) {
   );
 }
 
-function Done({ entry }: { entry: Entry }) {
+function Done({ entry }: { entry: Carded }) {
   return (
     <article>
       <p className="state">{[capital(entry.type), entry.time].filter(Boolean).join(" · ")}</p>
       <h2>{entry.title}</h2>
-      {entry.measures.length > 0 && <p className="figures-line">{figures(entry.measures, 4)}</p>}
+      {entry.card.length > 0 && <p className="figures-line">{entry.card.map(spoken).join(" · ")}</p>}
     </article>
   );
 }

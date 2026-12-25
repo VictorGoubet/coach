@@ -61,6 +61,7 @@ export const fr: Texts = {
   nothing_found: "Rien trouvé.",
   journal_empty: "Ton journal est encore vide.",
   see_more: "Voir plus",
+  other_figures: "Autres mesures",
   estimate: "Estimation",
   range: (low, high) => `${low} à ${high}`,
   your_words: "Tes mots",

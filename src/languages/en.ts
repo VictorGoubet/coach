@@ -60,6 +60,7 @@ export const en = {
   nothing_found: "Nothing found.",
   journal_empty: "Your journal is still empty.",
   see_more: "See more",
+  other_figures: "Other figures",
   estimate: "Estimate",
   range: (low: string, high: string) => `${low} to ${high}`,
   your_words: "Your words",

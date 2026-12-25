@@ -186,6 +186,7 @@ const TOOLS = {
       coverage: list("Complete or partial days of a domain", items),
       views: list("Tracking page", items),
       remove_views: list("Views to remove", ids),
+      layouts: list("How each type of activity is shown", items),
       photos: list("Caption, day or entry of a photo", items),
       merge_measures: list("Duplicate measures", items),
     }),
@@ -278,7 +279,7 @@ const RPC = {
   initialize: ({ protocolVersion }) => ({
     protocolVersion,
     capabilities: { tools: {} },
-    serverInfo: { name: "coach", version: "1.3.0" },
+    serverInfo: { name: "coach", version: "1.4.0" },
   }),
   ping: () => ({}),
   "tools/list": () => ({

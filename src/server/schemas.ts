@@ -90,6 +90,29 @@ export const viewSpec = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("text"), title: label, body: text }),
 ]);
 
+/** A figure of the activity, by the name of its measure, or one divided by another: a pace, a speed, a rate. */
+const layoutItem = z.union([
+  label,
+  z.strictObject({ title: label, divide: label, by: label, times: z.number().positive().optional(), unit: z.string().max(40) }),
+], "expected the name of a measure, or { title, divide, by, times?, unit }");
+const layoutItems = z.array(layoutItem).min(1).max(12);
+
+export const layoutSpec = z.strictObject({
+  card: z.array(layoutItem).min(1).max(4).optional(),
+  blocks: z
+    .array(
+      z.discriminatedUnion("type", [
+        z.strictObject({ type: z.literal("figures"), measures: layoutItems }),
+        z.strictObject({ type: z.literal("list"), measures: layoutItems }),
+        z.strictObject({ type: z.literal("table"), title: label.optional(), measures: z.array(label).min(1).max(5) }),
+        z.strictObject({ type: z.literal("bars"), title: label.optional(), measure: label }),
+        z.strictObject({ type: z.literal("text") }),
+      ]),
+    )
+    .min(1)
+    .max(8),
+});
+
 const plannedChange = z.strictObject({ id, ...z.object(plannedFields).partial().shape });
 const plannedChanges = z.strictObject({
   ids: z.array(id).min(1),
@@ -163,6 +186,7 @@ export const saveSchema = z.strictObject({
     .array(z.strictObject({ id: id.optional(), position: z.number().optional(), spec: viewSpec }))
     .default([]),
   remove_views: z.array(id).default([]),
+  layouts: z.array(z.strictObject({ type: label, spec: layoutSpec.nullable() })).default([]),
   photos: z
     .array(
       z.strictObject({
@@ -214,6 +238,8 @@ export type MessageInput = z.input<typeof messageSchema>;
 export type StatsInput = z.input<typeof statsSchema>;
 export type SearchInput = z.input<typeof searchSchema>;
 export type ForgetInput = z.input<typeof forgetSchema>;
+export type LayoutItem = z.infer<typeof layoutItem>;
+export type LayoutSpec = z.infer<typeof layoutSpec>;
 export type ViewSpec = z.infer<typeof viewSpec>;
 export type Reduction = z.infer<typeof reduction>;
 export type Bucket = z.infer<typeof bucket>;

@@ -124,6 +124,16 @@ async function watchWeek(store: Store, today: string): Promise<string[]> {
   );
 }
 
+/** Asked once per type: a layout serves every activity of its type, past and future. */
+async function toLearn(store: Store): Promise<string[]> {
+  const types = await store.typesToLearn();
+  if (!types.length) return [];
+  return [
+    "Give each a layout in your next save, all at once (see CLAUDE.md). Null if the plain one is right.",
+    ...types.slice(0, 8).map((x) => `- ${oneLine(x.type, 60)} (${x.count}): ${oneLine(x.measures.join(", "), 220)}`),
+  ];
+}
+
 /** Last night and this morning, next to what is usual for this person. */
 async function watchLines(store: Store): Promise<string[]> {
   const w = await store.watchToday();
@@ -159,6 +169,7 @@ export async function essential(store: Store, limit = HOOK_LIMIT): Promise<strin
       activities.length ? [HANDLE_RECORDED, ...activities.slice(0, 4).map((m) => recorded(m, 500)), ...(activities.length > 4 ? ["- The rest: list pending"] : [])] : [],
     ),
     section("Watch", await watchLines(store)),
+    section("Types of activity to learn to show", await toLearn(store)),
     section("Today", (await onDay(store, today)).slice(0, 3).map(plannedFull)) || "## Today\nNothing planned.",
     section("Tomorrow", (await onDay(store, addDays(today, 1))).slice(0, 4).map(plannedLine)) || "## Tomorrow\nNothing planned.",
     section("This week", (await store.planned(monday, addDays(monday, 6))).slice(0, 14).map(plannedLine)),
@@ -181,6 +192,7 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
     section("Watch, last 7 days", await watchWeek(store, today)),
     section("Next 2 weeks", (await store.planned(addDays(today, 1), addDays(today, 14))).filter((p) => p.state === "planned").slice(0, 30).map(plannedLine)),
     section("Other documents", documents.filter((d) => d.load === "search").slice(-15).map((d) => `- [document ${d.id}, ${oneLine(d.kind, 40)}] ${oneLine(d.title, 80)}`)),
+    section("Types of activity with a layout", [[...(await store.layouts()).keys()].join(", ")].filter(Boolean)),
     section("Views of the page", views.slice(0, 15).map((v) => `- [view ${v.id}] ${v.spec.type}: ${oneLine(v.spec.title, 80)}`)),
     section(
       `Measures followed (${measures.length})`,

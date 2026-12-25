@@ -1,10 +1,11 @@
 import { useDeferredValue, useState } from "react";
+import type { Drawn } from "../server/layout.ts";
 import type { Entry, Journal } from "../server/store.ts";
-import { amount, api, capital, figures, fullDay, monthName, shortWeekday, useApi } from "./client.ts";
+import { api, capital, fullDay, monthName, shortWeekday, spoken, useApi } from "./client.ts";
+import { Blocks } from "./Activity.tsx";
 import { Confirm } from "./Confirm.tsx";
 import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
-import { Text } from "./Text.tsx";
 
 export function History() {
   const [query, setQuery] = useState("");
@@ -55,7 +56,7 @@ export function History() {
                     <time dateTime={e.day}><b>{Number(e.day.slice(8))}</b>{shortWeekday(e.day)}</time>
                     <span>
                       <b className="title">{e.title}</b>
-                      {(e.measures.length > 0 || e.text) && <span className="note">{[figures(e.measures), e.text.replaceAll("\n", " ")].filter(Boolean).join(" · ")}</span>}
+                      {(e.card.length > 0 || e.text) && <span className="note">{[...e.card.map(spoken), e.text.replaceAll("\n", " ")].filter(Boolean).join(" · ")}</span>}
                       {e.auto === "waiting" && <span className="note">{t.sources.waiting_for_coach}</span>}
                     </span>
                     <Icon name="next" />
@@ -71,7 +72,7 @@ export function History() {
   );
 }
 
-type Shown = Entry & { said: { id: number; source: string; text: string }[]; photos: { id: number; caption: string }[] };
+type Shown = Entry & Drawn & { said: { id: number; source: string; text: string }[]; photos: { id: number; caption: string }[] };
 
 function Detail({ id, onClose }: { id: number; onClose: () => void }) {
   const { data, error } = useApi<Shown>(`show/entry/${id}`);
@@ -87,19 +88,13 @@ function Detail({ id, onClose }: { id: number; onClose: () => void }) {
             <h1>{data.title}</h1>
           </header>
           {data.auto === "waiting" && <p className="note">{t.sources.waiting_for_coach}</p>}
-          {data.text && <section><Text>{data.text}</Text></section>}
-          {data.measures.length > 0 && (
-            <section>
-              {data.estimated && <h3>{t.estimate}</h3>}
-              <dl>
-                {data.measures.map((m, i) => (
-                  <div key={i}>
-                    <dt>{capital(m.name)}{m.group !== null && ` (${m.group})`}</dt>
-                    <dd>{figures([m])}{m.low !== null && m.high !== null && <small> {t.range(amount(m.low), amount(m.high))}</small>}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
+          {data.estimated && <p className="note">{t.estimate}</p>}
+          <Blocks blocks={data.blocks} text={data.text} />
+          {data.others.length > 0 && (
+            <details className="others">
+              <summary>{t.other_figures}<Icon name="next" /></summary>
+              <Blocks blocks={data.others} text="" />
+            </details>
           )}
           {data.photos.length > 0 && (
             <section>{data.photos.map((p) => <img key={p.id} src={`/api/photos/${p.id}/file`} alt={p.caption || t.photo} />)}</section>
