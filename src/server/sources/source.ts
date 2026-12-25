@@ -21,6 +21,8 @@ export interface Reader {
   days(from: string, to: string, today: string): Promise<WatchDay[]>;
   /** Latest first, a page at a time. Without `from`, everything. */
   activities(from: string | undefined, to: string, timezone: string): AsyncIterable<Activity[]>;
+  /** How hard an activity felt to them, out of ten, if they rated it. */
+  effort(id: string): Promise<number | null>;
   /** What the coach asks for by itself. */
   read(what: string, input: Record<string, string | undefined>, today: string, timezone: string, /** False when the person does not trust the exercises recognised. */ exercises: boolean): Promise<unknown>;
 }

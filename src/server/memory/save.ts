@@ -7,7 +7,8 @@ import { normal, watchKey } from "../data/vocabulary.ts";
 import { renamed } from "../page/layout.ts";
 import { emptyViews } from "../page/views.ts";
 import { currentValue } from "../progress/stats.ts";
-import { setLanguage } from "../sources/watch.ts";
+import { sayFull } from "../progress/stamina.ts";
+import { setLanguage, watchMeasure } from "../sources/watch.ts";
 import { saveCard } from "../training/cards.ts";
 import { correctExercises, toConfirm } from "../training/exercises.ts";
 import { adjust, program, saveProgram, unplanned } from "../training/program.ts";
@@ -47,6 +48,7 @@ export async function save(store: Store, input: SaveInput, author: Author = "coa
     await settleActivities(store, s.messages, s.nothing, entries);
     const noted = (await inOrder([...s.entries.entries()], ([i, e]) => noteAsPlanned(store, entries[i]!, e))).filter((x) => x !== undefined);
     await correctExercises(store, s.exercises, entries);
+    await sayFull(store, s.efforts, () => watchMeasure(store, { key: "all_out", unit: "", daily: "max", value: 1 }));
     const views = await inOrder(s.views, (v) => saveView(store, v));
     for (const x of s.targets) await saveTarget(store, x);
     if (s.goals) await saveGoals(store, s.goals);

@@ -79,6 +79,14 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 3px; }
 .made b { font-weight: 600; }
 .made .note { grid-column: span 2; margin: 0; }
 .made .unknown b { color: var(--soft); }
+.hint { width: 32px; height: 32px; margin: -8px 0 -8px 2px; padding: 0; display: inline-grid; place-items: center; vertical-align: middle; color: var(--soft); }
+.hint .icon { width: 18px; height: 18px; }
+.hint[aria-expanded="true"] { color: var(--accent); }
+.made .help, .ask { grid-column: span 2; margin: 6px 0 2px; padding: 12px 14px; border-radius: 14px; background: var(--fill); line-height: 1.4; }
+.made .help b { display: block; margin-bottom: 2px; }
+.ask { display: flex; flex-wrap: wrap; gap: 8px; }
+.ask p { flex-basis: 100%; margin: 0; }
+.ask button { min-height: 36px; padding: 0 14px; border-radius: 999px; background: var(--card); font-size: 0.875rem; font-weight: 600; }
 .rank .round { color: var(--ink); }
 .rank progress { grid-column: span 3; }
 .grade .round { width: 40px; height: 40px; flex: none; align-self: start; display: grid; place-items: center; border-radius: 50%; background: var(--fill); }

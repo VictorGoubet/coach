@@ -142,6 +142,7 @@ function activityValues(a: Json): WatchValue[] {
     { key: "distance", subject, unit: "km", daily: "sum", value: positive(a.distance, 1000) },
     { key: "climb", subject, unit: "m", daily: "sum", value: positive(a.elevationGain) },
     { key: "activity_heart_rate", subject, unit: "bpm", daily: "mean", value: positive(a.averageHR) },
+    { key: "felt_effort", unit: "/10", daily: "mean", value: positive(a.directWorkoutRpe, 10) },
     { key: "activity_energy", unit: "kcal", daily: "sum", value: positive(a.calories) },
     { key: "sets", subject, unit: "", daily: "sum", value: positive(a.totalSets) },
     { key: "repetitions", subject, unit: "", daily: "sum", value: positive(a.totalReps) },
@@ -286,6 +287,10 @@ class GarminReader implements Reader {
           values: [...activityValues(a), ...exerciseValues(a)].filter((v) => v.value !== undefined), text: describeActivity(a, timezone), recognised: describeSets(a, timezone),
         }];
       });
+  }
+
+  async effort(id: string): Promise<number | null> {
+    return positive(((await this.get(READS.activity!.path({ id, day: "", from: "", to: "" }))) as Json | null)?.summaryDTO?.directWorkoutRpe, 10) ?? null;
   }
 
   /** Set by set, from the file the watch sent, or why not: its totals still help then. */

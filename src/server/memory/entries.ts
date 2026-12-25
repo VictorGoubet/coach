@@ -72,7 +72,10 @@ export async function noteAsPlanned(store: Store, id: number, { as_planned, exce
 
 async function supersede(store: Store, old: number, id: number): Promise<void> {
   await store.db.all("UPDATE entry SET replaced_by = ? WHERE id = ?", id, old);
-  const details = new Set((await store.measures()).filter((m) => DETAILS.includes(watchKey(m))).map((m) => m.id));
+  const known = (await store.measures()).map((m) => ({ id: m.id, key: watchKey(m) }));
+  const felt = known.filter((m) => m.key === "all_out" || m.key === "felt_effort").map((m) => m.id);
+  if (felt.length) await addDetails(store, id, await store.db.all<Detail>(`SELECT measure_id, value, guessed FROM measure_value WHERE entry_id = ? AND measure_id IN (${felt.join(", ")})`, old));
+  const details = new Set(known.filter((m) => DETAILS.includes(m.key)).map((m) => m.id));
   const checked = await store.db.get("SELECT 1 FROM entry WHERE id = ? AND data->>'checked' IS NOT NULL", id);
   if (details.size && !checked) {
     const values = await store.db.all<Detail>("SELECT measure_id, value, guessed FROM measure_value WHERE entry_id = ? ORDER BY id", old);

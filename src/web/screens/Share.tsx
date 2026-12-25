@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { AxisKey, Profile, Rank } from "../../server/progress/profile.ts";
+import type { Profile, Rank } from "../../server/progress/profile.ts";
 import { t } from "../lib/language.ts";
 import { portrait, shapeOf } from "../parts/Silhouette.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -14,12 +14,8 @@ interface Figure {
 const [WIDTH, HEIGHT] = [1080, 1920];
 const FONT = '-apple-system, system-ui, "SF Pro Display", "Segoe UI", Roboto, sans-serif';
 
-/** The same four for everyone, on the same scale, whatever the sport or the goal. Nothing says a weight or a share of fat. */
-const SCORES: (AxisKey & keyof typeof t.me.story)[] = ["endurance", "strength", "muscle", "composition"];
-
-function figuresOf(rank: Rank): Figure[] {
-  return SCORES.map((key) => ({ value: String(rank.axes.find((a) => a.key === key)?.score ?? "?"), label: t.me.story[key] }));
-}
+/** What is known, in the same order and on the same scale for everyone. Nothing says a weight or a share of fat. */
+const figuresOf = (rank: Rank): Figure[] => rank.axes.map(({ key, score }) => ({ value: String(score), label: t.me.axes[key] }));
 
 /** A story, 9 by 16, with room left at both ends for what the app puts over it. */
 function draw(profile: Profile, on: Record<Part, boolean>): HTMLCanvasElement {

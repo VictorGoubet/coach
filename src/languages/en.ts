@@ -359,8 +359,7 @@ export const en = {
       endurance: "Endurance",
       strength: "Strength",
       power: "Power",
-      composition: "Body fat",
-      muscle: "Muscle",
+      body: "Physique",
     },
     /** What each quality is made of. */
     made_of: {
@@ -383,20 +382,26 @@ export const en = {
       legs: (n: string): string => `about ${n} on the squat`,
     } as Record<string, (n: string) => string>,
     /** How to get to know what is missing. */
+    /** Exactly what to do to know it, or to know it better. */
     measure: {
-      oxygen: "Given by a sports watch after a few runs.",
-      stamina: "Give it all over a short distance, then over one twice as long. Tell your coach.",
-      heart: "Given by your watch if you sleep with it.",
-      push: "Tell your coach what you lift on the bench press or dips.",
-      pull: "Tell your coach your pull-ups or your barbell row.",
-      legs: "Tell your coach what you lift on the squat or deadlift.",
-      grip: "Squeeze a hand dynamometer, best of three.",
-      jump: "Jump as high as you can, arms free. A phone app measures it.",
-      lean: "A tape around the waist and neck is enough.",
-      fat: "Your weight is enough to start.",
+      oxygen: "Run 20 to 30 min at a good pace, outside, with your watch and its GPS. It updates the figure by itself.",
+      stamina: "Run two distances all out, a few days apart and on flat ground: 5 km then 10 km, or 10 km then a half marathon. Your best outings are picked up by themselves.",
+      heart: "Sleep with your watch for at least seven nights. Avoid weeks of illness or heavy fatigue.",
+      push: "Warm up, then do one heavy set of 3 to 5 on the bench press, with someone to spot you, or of weighted dips. Tell your coach the load and the repetitions.",
+      pull: "Do one heavy set of 3 to 5 weighted pull-ups, or as many pull-ups as you can up to 12. A barbell row works too. Tell your coach the load and the repetitions.",
+      legs: "Warm up, then do one heavy set of 3 to 5 squats, with the safety bars of the rack, or deadlifts. Tell your coach the load and the repetitions.",
+      grip: "Squeeze a hand dynamometer as hard as you can, arm along the body, three times with each hand. Tell your coach the best figure, in kilos.",
+      jump: "Well warmed up, jump three times as high as you can, using your arms. Measure it with an app, or with a chalk mark on a wall minus your reach. Tell your coach the best, in centimetres.",
+      lean: "In the morning before eating, weigh yourself, and measure your waist at the navel and your neck below the Adam's apple. For a woman, the hips too. Tell your coach all of it.",
+      fat: "In the morning before eating, measure your waist at the navel and your neck, and for a woman the hips. A DEXA scan is the most precise. Tell your coach the figures.",
     },
     top_share: (share: number): string => `top ${share}%`,
     rough: "estimate",
+    at_least: (n: string): string => `at least ${n}`,
+    all_out: (what: string, time: string, day: string): string => `${what} in ${time} on ${day}: was it all out?`,
+    full: "Yes, all out",
+    easy: "No",
+    recalibrate: "How to recalibrate",
     todo: {
       oxygen: "One short, hard effort a week in your sport, and the rest easy.",
       stamina: "One long, easy outing a week, a little longer each month.",
@@ -423,11 +428,10 @@ export const en = {
     parts: { silhouette: "Silhouette", rank: "Rank", figures: "Scores", clear: "No background" },
     save: "Save the image",
     preview: "Preview of the image to share",
-    story: { endurance: "Endurance", strength: "Strength", muscle: "Muscle", composition: "Leanness" },
     leading: (share: number) => `VO2 max: top ${share}% for this age and sex`,
     how: "How it is worked out",
     explain:
-      "Each line is out of 100: 30 is the middle of the population, 70 is one person in a hundred, 100 is the best in the world, like Mr Olympia for muscle. A line is the average of what it is made of, the most telling counting more: open it to see. Lifts are your best of the last three months, for your weight. Half of the total is the average of all your lines, half that of your two weakest: the top asks for everything at once. Your habits do not count here, they show in Stats. What is missing does not count against you. It is a game, not medical advice.",
+      "Each line is out of 100: 30 is the middle of the population, 70 is one person in a hundred, 100 is the best in the world, like Mr Olympia for muscle. Your best outings and loads are picked up from your journal by themselves. A line is the average of what it is made of, the most telling counting more: open it to see. Lifts are your best of the last three months, for your weight. Half of the total is the average of all your lines, half that of your two weakest: the top asks for everything at once. Your habits do not count here, they show in Stats. What is missing does not count against you. It is a game, not medical advice.",
   },
 
   watch: {
@@ -474,6 +478,7 @@ export const en = {
       grip: "grip strength",
       jump: "vertical jump",
       all_out: "all-out effort",
+      felt_effort: "perceived effort",
     },
     short: { activity_heart_rate: "Heart in session", resting_heart_rate: "Resting heart", hrv: "Variability" } as Record<string, string>,
     /** Common sports, in the words of the sources. Any other shows as the source wrote it. */

@@ -7,7 +7,7 @@ import {
   LEAN_INDEX, type LiftPart, SAID_IN, STAMINA_BEST, type Standing, fatFromBmi, fatFromTape, fatStanding, gripStanding, healthyFat, heartStanding, jumpStanding, leanStanding, staminaStanding,
   strengthStanding, vo2Standing,
 } from "./norms.ts";
-import { staminaOf } from "./stamina.ts";
+import { type Effort, staminaOf } from "./stamina.ts";
 import { currentValue, named, stats } from "./stats.ts";
 import { strengthOf } from "./strength.ts";
 import { type Trend, trends } from "./trends.ts";
@@ -29,7 +29,7 @@ export interface Body {
   scale: { key: WatchKey; value: number; unit: string }[];
 }
 /** What the body can do and is today. Habits lead there, and have their place elsewhere. */
-export type AxisKey = "endurance" | "strength" | "power" | "muscle" | "composition";
+export type AxisKey = "endurance" | "strength" | "power" | "body";
 export type PartKey = "oxygen" | "stamina" | "heart" | LiftPart | "grip" | "jump" | "lean" | "fat";
 /** One thing measured, against the people it can be compared with. */
 export interface Part {
@@ -42,6 +42,8 @@ export interface Part {
   value: number;
   unit: string;
   rough: boolean;
+  /** Efforts nobody said were given in full: the true figure is likely higher. */
+  ask: Pick<Effort, "entry" | "title" | "day" | "km" | "minutes">[];
   /** A step within reach, and the points it adds to the whole. Null when there is nothing healthy to push. */
   step: { value: number; points: number } | null;
 }
@@ -97,22 +99,21 @@ export interface Profile {
 }
 
 /** From how many points, and with how many axes known: the top asks for proof. */
-const LADDER: Rank["ladder"] = [[0, 3], [15, 3], [25, 3], [37, 3], [49, 4], [62, 4], [75, 5], [90, 5]].map(([from, axes]) => ({ from: from!, axes: axes! }));
+const LADDER: Rank["ladder"] = [[0, 2], [15, 2], [25, 2], [37, 2], [49, 3], [62, 3], [75, 4], [90, 4]].map(([from, axes]) => ({ from: from!, axes: axes! }));
 const TIERS = 3;
 /** What each quality is made of, and how much each part counts. */
 const AXES: Record<AxisKey, Partial<Record<PartKey, number>>> = {
   endurance: { oxygen: 3, stamina: 2, heart: 1 },
   strength: { push: 2, pull: 2, legs: 2, grip: 1 },
   power: { jump: 2 },
-  muscle: { lean: 2 },
-  composition: { fat: 2 },
+  body: { lean: 2, fat: 2 },
 };
 /** What weighs less only refines: alone, it does not speak for the whole. */
 const SPEAKS = 2;
 /** How many points of an axis make a step: a season of work, not a dream. */
 const STEP = 10;
 /** Below this, a rank would say more about what is missing than about the person. */
-const FEWEST_AXES = 3;
+const FEWEST_AXES = 2;
 /** A great strength never hides what is left behind: the mean of the weakest axes makes half of the score. */
 const WEAKEST = 2;
 export const HEALTH: (WatchKey | null)[] = ["weight", "body_fat", "muscle_mass", "body_water", "bone_mass", "visceral_fat", "waist", "vo2_max", "resting_heart_rate", "hrv", "sleep", "sleep_score", "body_battery", "stress", "steps", "pushes", "energy"];
@@ -194,7 +195,7 @@ async function rankOf(store: Store, sex: Person["sex"], age: number, body: Body 
   if (!sex) return null;
   const found = new Map<PartKey, Omit<Part, "weight" | "step"> & { step: { value: number; score: number } | null }>();
   /** `by` is the size and the way of a move, `limit` where it stops being wise. */
-  const add = (key: PartKey, value: number, unit: string, stand: (x: number) => Standing, { by, limit, rough = false }: { by: number; limit: number; rough?: boolean }) => {
+  const add = (key: PartKey, value: number, unit: string, stand: (x: number) => Standing, { by, limit, rough = false, ask = [] }: { by: number; limit: number; rough?: boolean; ask?: Part["ask"] }) => {
     const { score: now, ahead } = stand(value);
     const score = (x: number) => stand(x).score;
     let to = Math.ceil(value / by) * by;
@@ -202,7 +203,7 @@ async function rankOf(store: Store, sex: Person["sex"], age: number, body: Body 
     const left = () => (by > 0 ? to < limit : to > limit);
     while (left() && score(to) < wanted) to += by;
     to = by > 0 ? Math.min(to, limit) : Math.max(to, limit);
-    found.set(key, { key, score: now, ahead, value: hundredth(value), unit, rough, step: score(to) > now ? { value: hundredth(to), score: score(to) } : null });
+    found.set(key, { key, score: now, ahead, value: hundredth(value), unit, rough, ask, step: score(to) > now ? { value: hundredth(to), score: score(to) } : null });
   };
   const latest = async (key: WatchKey) => {
     const m = measures.get(key);
@@ -210,8 +211,11 @@ async function rankOf(store: Store, sex: Person["sex"], age: number, body: Body 
   };
   const oxygen = await latest("vo2_max");
   if (oxygen) add("oxygen", oxygen, measures.get("vo2_max")!.unit, (x) => vo2Standing(x, age, sex), { by: 0.5, limit: 80 });
-  const stamina = await staminaOf(store, await store.measures());
-  if (stamina) add("stamina", round(stamina), "%", staminaStanding, { by: 0.5, limit: STAMINA_BEST, rough: true });
+  const stamina = await staminaOf(store);
+  if (stamina) {
+    const ask = stamina.efforts.filter((x) => x.full === null).map(({ entry, title, day, km, minutes }) => ({ entry, title, day, km: hundredth(km), minutes }));
+    add("stamina", round(stamina.share), "%", staminaStanding, { by: 0.5, limit: STAMINA_BEST, rough: true, ask });
+  }
   const heart = health.find((h) => h.key === "resting_heart_rate" && h.agg === "mean" && h.days >= 7 && !h.unreliable);
   if (heart) add("heart", heart.value!, heart.unit, (x) => heartStanding(x, sex), { by: -1, limit: Math.min(heart.value!, 50) });
   if (body) for (const [part, ratio] of await strengthOf(store, body.weight, sex)) {

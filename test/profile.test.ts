@@ -71,7 +71,7 @@ test("a rank needs enough to compare, and only counts what is known", async () =
   assert.equal((await profile(store)).rank, null, "a resting heart alone says nothing of endurance");
   await save(store, { entries: [said("2026-12-21", ["VO2 max", 54], ["tour de taille", 84], ["tour de cou", 38])] });
   const { rank } = await profile(store);
-  assert.deepEqual(rank?.axes.map((a) => [a.key, a.parts.map((x) => x.key)]), [["endurance", ["oxygen", "heart"]], ["muscle", ["lean"]], ["composition", ["fat"]]]);
+  assert.deepEqual(rank?.axes.map((a) => [a.key, a.parts.map((x) => x.key)]), [["endurance", ["oxygen", "heart"]], ["body", ["lean", "fat"]]]);
   const [oxygen, heart] = rank.axes[0]!.parts;
   assert.ok(Math.abs(rank.axes[0]!.score - (oxygen!.score * 3 + heart!.score) / 4) <= 1, "the most telling part counts more");
   assert.ok(rank.grade >= 0 && rank.grade < rank.ladder.length && (rank.next!.missing > 0 || rank.unproven > 0));
@@ -114,22 +114,45 @@ test("any big lift says how strong they are, for their weight", async () => {
   assert.deepEqual(strengthStanding(0.99, 25, "male").ahead, 40);
 });
 
-test("two efforts given in full tell how long they last, and an easy one is not one", async () => {
-  const { store } = await fakeStore();
-  const race = (day: string, km: number, minutes: number, full = true) => ({ type: "course", title: `${km} km`, day, measures: [{ name: "distance", value: km }, { name: "durée", value: minutes }, ...(full ? [{ name: "effort à fond", value: 1 }] : [])] });
-  await save(store, {
-    person, measures: [...measures!, { name: "distance", unit: "km", daily: "sum" }, { name: "effort à fond", unit: "", daily: "max" }],
-    entries: [said("2026-12-20", ["poids", 80], ["masse grasse", 15], ["VO2 max", 50]), race("2026-10-01", 10, 45, false), race("2026-10-10", 21.1, 100)],
-  });
+test("the best outings of the journal tell how long they last, easy ones aside, and one word settles it", async () => {
+  const { store, ids } = await fakeStore();
+  const run = (day: string, km: number, minutes: number, more: Record<string, number> = {}) => ({ type: "course", title: `${km} km`, day, measures: Object.entries({ distance: km, durée: minutes, ...more }).map(([name, value]) => ({ name, value })) });
+  const more: SaveInput["measures"] = [["distance", "km"], ["dénivelé", "m"], ["fréquence cardiaque en séance", "bpm"], ["effort ressenti", "/10"]].map(([name, unit]) => ({ name: name!, unit: unit!, daily: "mean" }));
+  await save(store, { person, measures: [...measures!, ...more], entries: [said("2026-12-20", ["poids", 80], ["masse grasse", 15], ["VO2 max", 50]), run("2026-10-10", 10, 42.5)] });
   const stamina = async () => part(await profile(store), "stamina") as ReturnType<typeof part> | undefined;
-  assert.equal(await stamina(), undefined);
-  await save(store, { entries: [race("2026-10-03", 10, 60)] });
-  assert.equal(await stamina(), undefined, "slower over the short one: it was not given in full");
-  await save(store, { entries: [race("2026-10-20", 10, 45)] });
-  const { value } = (await stamina())!;
-  assert.ok(value > 92 && value < 96, `${value}`);
-  await save(store, { entries: [race("2026-11-10", 21.1, 115)] });
-  assert.ok((await stamina())!.value < value, "fading more counts less");
+  assert.equal(await stamina(), undefined, "one distance says nothing");
+  await save(store, { entries: [run("2026-10-01", 5, 23)] });
+  assert.equal(await stamina(), undefined, "slower over the short one: it was easy");
+  const [five] = ids(await save(store, { entries: [run("2026-10-03", 5, 20)] }), "entries");
+  const first = (await stamina())!;
+  assert.ok(first.value > 90 && first.value < 96, `${first.value}`);
+  assert.deepEqual(first.ask.map((x) => x.km), [5, 10], "nobody said that they were given in full");
+
+  await save(store, { entries: [run("2026-11-10", 21.1, 125), run("2026-11-12", 21.1, 91, { "effort ressenti": 6 }), run("2026-11-14", 21.1, 91, { dénivelé: 900 }), run("2025-10-01", 21.1, 90)] });
+  assert.equal((await stamina())!.value, first.value, "far too slow, rated easy, hilly or too old");
+
+  const [half] = ids(await save(store, { entries: [run("2026-11-20", 21.1, 93)] }), "entries");
+  assert.ok((await stamina())!.ask.some((x) => x.entry === half), "the best one counts");
+  await save(store, { efforts: [{ entry_id: half!, full: false }] });
+  assert.ok(!(await stamina())!.ask.some((x) => x.entry === half));
+  const ten = (await stamina())!.ask.find((x) => x.km === 10)!.entry;
+  await save(store, { efforts: [{ entry_id: five!, full: true }, { entry_id: ten, full: true }] });
+  assert.deepEqual([(await stamina())!.value, (await stamina())!.ask], [first.value, []]);
+  await save(store, { entries: [{ ...run("2026-10-03", 5, 20), title: "Parkrun", replaces: five! }] });
+  assert.deepEqual((await stamina())!.ask, [], "what was said of it stays when the coach rewrites it");
+});
+
+test("a hard heart tells a race from a jog", async () => {
+  const { store } = await fakeStore();
+  const run = (day: string, km: number, minutes: number, heart: number) => ({ type: "course", title: `${km} km`, day, measures: [{ name: "distance", value: km }, { name: "durée", value: minutes }, { name: "fréquence cardiaque en séance", value: heart }] });
+  await save(store, {
+    person, measures: [...measures!, { name: "distance", unit: "km", daily: "sum" }, { name: "fréquence cardiaque en séance", unit: "bpm", daily: "mean" }],
+    entries: [said("2026-12-20", ["poids", 80], ["masse grasse", 15], ["VO2 max", 50]), run("2026-10-01", 5, 20, 178), run("2026-10-08", 5, 20.2, 176), run("2026-10-15", 5, 20.1, 177), run("2026-10-22", 10, 43, 140)],
+  });
+  const known = async () => (await profile(store)).rank!.axes.flatMap((a) => a.parts).some((x) => x.key === "stamina");
+  assert.equal(await known(), false);
+  await save(store, { entries: [run("2026-10-29", 10, 43, 172)] });
+  assert.equal(await known(), true);
 });
 
 test("a target remembers where it started, and moves with the measure", async () => {

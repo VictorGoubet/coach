@@ -40,7 +40,7 @@ export function Me() {
             </section>
           )}
           {data.person.body && !data.minor && !asked.length && data.missing.includes("weight") && <p className="note">{t.about_you.weight_missing}</p>}
-          {data.rank && <RankCard rank={data.rank} />}
+          {data.rank && <RankCard rank={data.rank} onChange={reload} />}
           <a className="latest" href="#known">
             <Icon name="known" />
             <span><b>{t.traits.title}</b><span className="note">{t.coach_knows_note}</span></span>

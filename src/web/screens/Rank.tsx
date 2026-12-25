@@ -1,9 +1,9 @@
-import { type CSSProperties, useEffect } from "react";
-import type { Axis, Part, Place, Profile, Rank } from "../../server/progress/profile.ts";
-import { amount, spoken, useApi } from "../lib/client.ts";
+import { type CSSProperties, useEffect, useState } from "react";
+import type { Axis, Part, PartKey, Place, Profile, Rank } from "../../server/progress/profile.ts";
+import { amount, api, shortDay, spoken, useApi } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
 import { Icon } from "../ui/Icon.tsx";
-import { Waiting } from "../ui/State.tsx";
+import { Alert, Waiting } from "../ui/State.tsx";
 
 /** From the lowest to the highest, light then dark. */
 export const COLORS: readonly (readonly [string, string])[] = [
@@ -19,19 +19,22 @@ export const topShare = ({ ahead }: Pick<Part, "ahead">) => (ahead >= AHEAD ? 10
 /** The three tiers of a rank, those reached in full. */
 const Tiers = ({ tier }: { tier: number }) => <span className="tiers">{[0, 1, 2].map((i) => <i key={i} className={i <= tier ? "on" : undefined} />)}</span>;
 
-const figure = ({ key, unit, value: now }: Part, value = now) => {
-  const plain = spoken({ value, unit });
+const figure = ({ key, unit, value: now, ask }: Part, value = now) => {
+  const plain = value === now && ask.length ? t.me.at_least(spoken({ value, unit })) : spoken({ value, unit });
   return t.me.said[key]?.(plain) ?? plain;
 };
 
 /** What a line is made of, the most telling first, and how to know the rest. Staying power is only compared with people who ran a marathon. */
-function Made({ parts = [], unknown }: Partial<Axis> & Pick<Axis, "unknown">) {
+function Made({ parts = [], unknown, onChange }: Partial<Axis> & Pick<Axis, "unknown"> & { onChange: () => void }) {
+  const [helped, setHelped] = useState<PartKey | null>(null);
   return (
     <ul className="made">
       {parts.map((x) => (
         <li key={x.key}>
-          <b>{t.me.made_of[x.key]}</b><b>{x.score}</b>
-          <span className="note">{[figure(x), x.key !== "stamina" && topShare(x) !== null && t.me.top_share(topShare(x)!), x.rough && !(x.key in t.me.said) && t.me.rough].filter(Boolean).join(", ")}</span>
+          <b>{t.me.made_of[x.key]}<button className="hint" aria-label={`${t.me.recalibrate} : ${t.me.made_of[x.key]}`} aria-expanded={helped === x.key} onClick={() => setHelped(helped === x.key ? null : x.key)}><Icon name="help" /></button></b><b>{x.score}</b>
+          <span className="note">{[figure(x), x.key !== "stamina" && topShare(x) !== null && t.me.top_share(topShare(x)!), x.rough && (x.ask.length > 0 || !(x.key in t.me.said)) && t.me.rough].filter(Boolean).join(", ")}</span>
+          {helped === x.key && <p className="help"><b>{t.me.recalibrate}</b>{t.me.measure[x.key]}</p>}
+          {x.ask[0] && <AllOut key={x.ask[0].entry} effort={x.ask[0]} onChange={onChange} />}
         </li>
       ))}
       {unknown.map((key) => <li key={key} className="unknown"><b>{t.me.made_of[key]}</b><b>?</b><span className="note">{t.me.measure[key]}</span></li>)}
@@ -39,7 +42,21 @@ function Made({ parts = [], unknown }: Partial<Axis> & Pick<Axis, "unknown">) {
   );
 }
 
-export function RankCard({ rank: { grade, tier, next, axes, unknown } }: { rank: Rank }) {
+/** One tap says whether what the journal holds was their best. If not, the next one takes its place. */
+function AllOut({ effort: { entry, km, minutes, day }, onChange }: { effort: Part["ask"][number]; onChange: () => void }) {
+  const [error, setError] = useState("");
+  const say = (full: boolean) => api("save", { method: "POST", body: { efforts: [{ entry_id: entry, full }] } }).then(onChange, (e: Error) => setError(e.message));
+  return (
+    <div className="ask">
+      <p>{t.me.all_out(spoken({ value: km, unit: "km" }), spoken({ value: minutes, unit: "min" }), shortDay(day))}</p>
+      <button onClick={() => say(true)}>{t.me.full}</button>
+      <button onClick={() => say(false)}>{t.me.easy}</button>
+      <Alert>{error}</Alert>
+    </div>
+  );
+}
+
+export function RankCard({ rank: { grade, tier, next, axes, unknown }, onChange }: { rank: Rank; onChange: () => void }) {
   const { letter, line } = t.me.grades[grade]!;
   return (
     <section className="rank">
@@ -56,7 +73,7 @@ export function RankCard({ rank: { grade, tier, next, axes, unknown } }: { rank:
                 <span>{t.me.axes[a.key]}</span><b>{a.score}</b><Icon name="next" />
                 <progress max={100} value={a.score} aria-label={t.me.axes[a.key]} />
               </summary>
-              <Made {...a} />
+              <Made {...a} onChange={onChange} />
             </details>
           </li>
         ))}
@@ -64,7 +81,7 @@ export function RankCard({ rank: { grade, tier, next, axes, unknown } }: { rank:
           <li key={a.key}>
             <details>
               <summary className="quiet"><span>{t.me.axes[a.key]}</span><b>?</b><Icon name="next" /></summary>
-              <Made unknown={a.unknown} />
+              <Made unknown={a.unknown} onChange={onChange} />
             </details>
           </li>
         ))}

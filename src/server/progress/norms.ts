@@ -117,9 +117,15 @@ export const LIFTS: Record<string, Lift> = {
   "Barbell_Incline_Bench_Press_-_Medium_Grip": lift("push", 0.89, 0.83),
   Dumbbell_Bench_Press: lift("push", 0.41, 0.4, 2), Incline_Dumbbell_Press: lift("push", 0.4, 0.4, 2),
   Barbell_Shoulder_Press: lift("push", 0.63, 0.66), Standing_Military_Press: lift("push", 0.63, 0.66), Dumbbell_Shoulder_Press: lift("push", 0.32, 0.32, 2),
+  "Close-Grip_Barbell_Bench_Press": lift("push", 0.95, 0.98), Decline_Barbell_Bench_Press: lift("push", 1.06, 1.06), Seated_Barbell_Military_Press: lift("push", 0.72, 0.64),
   "Dips_-_Chest_Version": { ...lift("push", 1.35, 1.64), body: true }, "Dips_-_Triceps_Version": { ...lift("push", 1.35, 1.64), body: true },
   Pullups: { ...lift("pull", 1.15, 1.47), body: true }, "Chin-Up": { ...lift("pull", 1.15, 1.47), body: true }, Weighted_Pull_Ups: { ...lift("pull", 1.15, 1.47), body: true },
   Bent_Over_Barbell_Row: lift("pull", 0.9, 0.91), "One-Arm_Dumbbell_Row": lift("pull", 0.44, 0.45, 0),
+  "T-Bar_Row_with_Handle": lift("pull", 0.84, 0.89), "Bent_Over_Two-Dumbbell_Row": lift("pull", 0.44, 0.45, 2),
+  "Wide-Grip_Lat_Pulldown": lift("pull", 0.87, 0.98), "Close-Grip_Front_Lat_Pulldown": lift("pull", 0.87, 0.98), "V-Bar_Pulldown": lift("pull", 0.87, 0.98), Underhand_Cable_Pulldowns: lift("pull", 0.87, 0.98),
+  Seated_Cable_Rows: lift("pull", 0.89, 0.96),
+  Goblet_Squat: lift("legs", 0.42, 0.55, 0), Dumbbell_Lunges: lift("legs", 0.31, 0.38, 2), Dumbbell_Rear_Lunge: lift("legs", 0.31, 0.38, 2), Split_Squat_with_Dumbbells: lift("legs", 0.34, 0.43, 2),
+  "Stiff-Legged_Dumbbell_Deadlift": lift("legs", 0.45, 0.57, 2), Sumo_Deadlift: lift("legs", 1.78, 1.98),
   Barbell_Squat: lift("legs", 1.35, 1.53), Barbell_Full_Squat: lift("legs", 1.35, 1.53), Front_Barbell_Squat: lift("legs", 1.06, 1.28),
   Barbell_Deadlift: lift("legs", 1.58, 1.83), Romanian_Deadlift: lift("legs", 1.28, 1.43), Barbell_Hip_Thrust: lift("legs", 1.52, 2.13),
 };
@@ -155,6 +161,8 @@ export function gripStanding(kilos: number, age: number, sex: Sex): Standing {
  */
 const STAMINA: Points = [[80, 0], [86.9, 5], [89.9, 25], [92.4, 50], [94.6, 75]];
 export const STAMINA_BEST = 96.6;
+/** Nineteen in twenty keep more: below, the long one was likely easy. */
+export const STAMINA_FLOOR = STAMINA[1]![0];
 export const staminaStanding = (share: number) => standing(share, STAMINA, STAMINA_BEST);
 
 /** As a watch sees it: 92,457 people in Quer et al., 2020. The best are endurance champions. */

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { staminaOf } from "../src/server/progress/stamina.ts";
 import { beforeEach, test } from "node:test";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { restoreArchive } from "../src/server/data/archive.ts";
@@ -530,7 +531,7 @@ test("a copy made before 1.3 still knows what was erased", async () => {
 test("another source is one more connector: its activities and days come in beside the first", async () => {
   const other = {
     name: "paper", label: "Paper", key_page: "https://example.com",
-    open: () => ({
+    open: () => ({ effort: async () => null,
       check: async () => {},
       days: async () => [{ day: "2026-12-24", sources: { night: { values: [{ key: "sleep" as const, unit: "h", daily: "mean" as const, value: 6 }], text: "" } } }],
       async *activities() { yield [{ id: "x", kind: "curling", name: "", day: "2026-12-24", values: [], text: "Curling" }]; },
@@ -543,4 +544,22 @@ test("another source is one more connector: its activities and days come in besi
   assert.equal((await send("GET", "journal")).json.entries[0].title, "Curling");
   assert.equal((await stats(t.store, { name: "sommeil", agg: "last" })).value, 6);
   assert.equal((await send("POST", "sources/garmin", { key: KEY }, "person")).status, 404);
+});
+
+test("the watch says how the efforts of the check-up felt, and an easy one is set aside", async () => {
+  await save(t.store, {
+    person: { born: "1996-12-25", sex: "male", height: 180 }, measures: [{ name: "poids", unit: "kg", daily: "mean" }, { name: "masse grasse", unit: "%", daily: "mean" }, { name: "VO2 max", unit: "ml/kg/min", daily: "last" }],
+    entries: [{ type: "bilan", title: "Bilan", measures: [{ name: "poids", value: 80 }, { name: "masse grasse", value: 15 }, { name: "VO2 max", value: 50 }] }],
+  });
+  const run = (id: number, start: string, distance: number, duration: number) => activity(id, "running", start, { distance, duration });
+  g.activities = [run(1, "2026-10-03T09:00", 5000, 1200), run(2, "2026-10-10T09:00", 10000, 2552), run(3, "2026-10-17T09:00", 10000, 2500)];
+  g.other = { "/activity-service/activity/3": { summaryDTO: { directWorkoutRpe: 50 } }, "/activity-service/activity/": { summaryDTO: { directWorkoutRpe: 90 } } };
+  await connect();
+  const { efforts } = (await staminaOf(t.store))!;
+  assert.deepEqual(efforts.map((x) => [x.km, x.origin?.id, x.felt]), [[5, "1", 9], [10, "2", 9]]);
+  g.calls.length = 0;
+  later(20);
+  await send("POST", "sources/sync", undefined, "person");
+  await settled();
+  assert.ok(!g.calls.some((c) => c.includes("/activity-service/")), "asked once");
 });

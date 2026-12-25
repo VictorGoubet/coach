@@ -409,6 +409,8 @@ const saveSchema = z.strictObject({
     .default([]),
   events: z.array(either<typeof eventChange | typeof eventNew>((v) => ("id" in v ? eventChange : eventNew))).default([]),
   exercises: z.array(correction).default([]),
+  /** Whether an effort was given in full. */
+  efforts: z.array(z.strictObject({ entry_id: id, full: z.boolean() })).default([]),
   adjust: z.array(adjustment).default([]),
   exercise_cards: z.array(card).default([]),
   dishes: z.array(dish).default([]),

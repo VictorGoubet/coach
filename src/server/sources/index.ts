@@ -2,10 +2,11 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:cr
 import type { Database, Db } from "../data/db.ts";
 import { UserError } from "../data/schemas.ts";
 import { Store } from "../data/store.ts";
+import { staminaOf } from "../progress/stamina.ts";
 import { addDays } from "../time.ts";
 import { garmin } from "./garmin.ts";
 import { type Connector, type Reader, RefusedKey, SourceError, collect } from "./source.ts";
-import { saveActivities, saveDays } from "./watch.ts";
+import { addDetails, saveActivities, saveDays, watchMeasure } from "./watch.ts";
 
 const CONNECTORS: Connector[] = [garmin];
 
@@ -25,6 +26,7 @@ const EMPTY_DAYS = 180;
 const HISTORY_MS = 20_000;
 /** Sources refuse whoever reads years at once. */
 const RANGES_PER_SYNC = 3;
+const EFFORTS_PER_SYNC = 6;
 
 export interface SourceOptions {
   /** Encrypts the keys in the database, so that a copy of the database does not open the accounts. */
@@ -197,6 +199,7 @@ class Source {
         const until = Date.now() + HISTORY_MS;
         if (!row.activities_done) await this.bringPastActivities(reader, today, timezone, until);
         await this.bringPastDays(reader, today, until);
+        await this.bringEfforts(reader, today);
       } catch (error) {
         await this.failed(error);
       }
@@ -265,6 +268,27 @@ class Source {
         await saveDays(store, name, days);
         await db.all("UPDATE source SET history_from = ? WHERE name = ?", from, name);
       });
+    }
+  }
+
+  /** How the efforts the check-up rests on felt. An easy one leaves its place to the next, so it looks again. */
+  private async bringEfforts(reader: Reader, today: string): Promise<void> {
+    const { name } = this.connector;
+    for (let i = 0; i < EFFORTS_PER_SYNC; i++) {
+      const next = await this.use(async (db, store) => {
+        for (const { entry, full, felt, day, origin } of (await staminaOf(store))?.efforts ?? [])
+          if (full === null && felt === null && origin?.source === name && !(await db.get("SELECT 1 FROM source_seen WHERE uid = ?", `${name}-effort-${origin.id}`))) return { entry, day, id: origin.id };
+        return undefined;
+      });
+      if (!next) return;
+      const value = await reader.effort(next.id);
+      await this.use(async (db, store) => {
+        if (value !== null) await addDetails(store, next.entry, [{ measure_id: await watchMeasure(store, { key: "felt_effort", unit: "/10", daily: "mean", value }), value, guessed: null }]);
+        // They may still rate it in the days that follow.
+        else if (next.day >= addDays(today, -RECENT_DAYS)) return;
+        await db.all("INSERT INTO source_seen VALUES (?) ON CONFLICT DO NOTHING", `${name}-effort-${next.id}`);
+      });
+      if (value === null && next.day >= addDays(today, -RECENT_DAYS)) return;
     }
   }
 
