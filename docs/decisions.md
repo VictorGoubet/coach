@@ -52,10 +52,9 @@
   The Photos page makes the image smaller and removes the place.
 - In a Claude "project" or a session with several repositories, nothing is noted: the repository's settings are
   not loaded there. Open `coach` alone.
-- The Garmin connection works with a real account. Filing real activities still has to be tried,
-  in a coach session.
+- The Garmin connection works with a real account, and the coach has filed real activities.
 - When the watch is not worn at night, there is no sleep or heart rate variability, and the resting heart rate Garmin
   gives can be far too high. The page and the coach's context say so. Charts and averages still include it.
 - The application is online on Vercel and Neon since 2026-12-25: the server answers, reaches its database, and
-  signing in on the page works. Still to be tried: a cloud session with `COACH_URL` and the network secret.
+  signing in on the page works, and so does a cloud session with the network secret.
 - Safari on iPhone has not been tried.

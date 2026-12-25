@@ -151,9 +151,9 @@ one thing that is moving forward and one thing to adjust.
 If they have one, they connect it themselves on their page, Me screen. **Never ask for the key here**: if they paste it
 in the conversation, tell them to delete it at Garmin and create another one.
 
-- **Activities arrive as messages to file**, with everything the watch measured and the units. For each one, an entry with
-  `messages: [its number]`, linked to the planned session it matches, even on another day. Keep the figures useful to
-  their sport, not all fifty. If they already told it, complete the existing entry with `replaces`: a session must never
+- **Activities arrive as messages to file**, with everything the watch measured and the units. For each one, an entry
+  linked to the planned session it matches, even on another day, and its number in `messages`, at the top of the
+  `save`, next to `entries` and never inside. Keep the figures useful to their sport, not all fifty. If they already told it, complete the existing entry with `replaces`: a session must never
   count twice. A commute or a stroll of no interest: `nothing`, and it leaves the history.
 - **Past activities are already in the journal**, marked as coming from a source, and count in `stats`. What you write
   for a pending one takes its place by itself. To complete an old one: a new entry with `replaces`.

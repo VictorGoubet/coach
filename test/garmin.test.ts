@@ -223,6 +223,9 @@ test("a resting heart rate without a night is shown as unreliable and stays out 
   const heart = async () => (await t.store.watchToday())!.values.find((v) => v.key === "resting_heart_rate")!;
   assert.deepEqual([(await heart()).value, (await heart()).usual, (await heart()).unreliable], [100, 50, true]);
   assert.match((await send("GET", "context")).text, /100 bpm \(unreliable: no night recorded\)/);
+  const week = (await send("GET", "context?level=more")).text;
+  assert.match(week, /\[entry \d+\] [^\n]*23 December: [^\n]*100 bpm \(unreliable/);
+  assert.match(week, /\[entry \d+\] [^\n]*17 December: [^\n]*50 bpm, /);
 
   g.sleep.push({ calendarDate: day(24), sleepTimeSeconds: 27000 });
   later(11);
