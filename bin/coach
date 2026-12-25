@@ -102,8 +102,10 @@ function catchUp() {
   const git = (...args) => execFileSync("git", args, { cwd: path.dirname(WORK), encoding: "utf8", timeout: 8_000, stdio: ["ignore", "pipe", "ignore"] }).trim();
   try {
     const before = git("rev-parse", "HEAD");
-    git("fetch", "--quiet", "origin", "main");
-    git("merge", "--quiet", "--ff-only", "FETCH_HEAD");
+    git("fetch", "--quiet", "origin", "+refs/heads/main:refs/remotes/origin/main");
+    git("merge", "--quiet", "--ff-only", "origin/main");
+    // On a branch of the session, what was just brought in looks like work never pushed, and the person is asked to push it.
+    if (git("branch", "--show-current") !== "main") git("switch", "--quiet", "--no-track", "-C", "main", "origin/main");
     if (git("rev-parse", "HEAD") !== before) console.log("Your tools and your instructions have just been updated: read COACH.md again before you go on.\n");
   } catch {
     // Offline, or a copy with changes of its own: the tools at hand still work.
@@ -191,7 +193,7 @@ const RPC = {
     protocolVersion,
     instructions: coaching() ? INSTRUCTIONS : undefined,
     capabilities: { tools: { listChanged: true } },
-    serverInfo: { name: "coach", version: "1.17.0" },
+    serverInfo: { name: "coach", version: "1.17.1" },
   }),
   ping: () => ({}),
   "tools/list": () => ({

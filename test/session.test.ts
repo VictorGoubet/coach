@@ -183,6 +183,16 @@ test("a cloud session brings its copy up to date before it starts", async () => 
   assert.doesNotMatch((await hook("session-start", {})).out, /just been updated/, "never on someone's own computer");
   assert.match((await hook("session-start", {}, { CLAUDE_CODE_REMOTE: "true" })).out, /just been updated/);
   assert.ok(existsSync(join(home, "new.txt")));
+
+  git(home, "switch", "-c", "session/of-the-day");
+  writeFileSync(join(origin, "newer.txt"), "newer");
+  git(origin, "add", ".");
+  git(origin, "commit", "-m", "three");
+  await hook("session-start", {}, { CLAUDE_CODE_REMOTE: "true" });
+  const ask = (...args: string[]) => execFileSync("git", args, { cwd: home, encoding: "utf8" }).trim();
+  assert.equal(ask("branch", "--show-current"), "main");
+  assert.equal(ask("rev-list", "--count", "origin/main..HEAD"), "0", "nothing looks like work to push");
+  assert.ok(existsSync(join(home, "newer.txt")));
 });
 
 test("photos travel both ways", async () => {

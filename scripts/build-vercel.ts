@@ -36,8 +36,10 @@ json(`${OUT}/config.json`, {
   version: 3,
   routes: [
     { src: "/.*", headers: SECURITY_HEADERS, continue: true },
-    { src: "/assets/.*", headers: { "Cache-Control": "public, max-age=31536000, immutable" }, continue: true },
     { handle: "filesystem" },
     { src: "/(api/.*|health|mcp)", dest: "/server" },
+    // Only what was found is kept: a file asked for in the middle of an update would be missing for a year.
+    { handle: "hit" },
+    { src: "/assets/.*", headers: { "Cache-Control": "public, max-age=31536000, immutable" }, continue: true },
   ],
 });
