@@ -26,7 +26,7 @@
 - Four data building blocks: see [data-model.md](data-model.md).
 - The calculations are done by the code, the interpretation by the LLM.
 - Flexible calendar: the program is an intention, not a list of debts.
-- Photos encrypted, deletable, never in git.
+- Photos behind the sign-in, deletable, never in git, encrypted in the backup copies.
 - Health caution: the coach slows down and refers to a professional in case of pain, weight loss that is too
   fast, or a difficult relationship with food.
 - Start with a single user, but attach each piece of data to a person from the beginning.
@@ -48,8 +48,10 @@
 2. Strava, Apple Health, other watches? Each would be one more connector: see [architecture.md](architecture.md).
 
 ## Known limits
-- A photo sent in the discussion is stored as it is, with the place where it was taken if it is in the file.
-  The Photos page makes the image smaller and removes the place.
+- The photos and the journal are not encrypted by the application in the database: whoever holds the Neon account, or
+  the disk at home, can read them. Only the keys of the sources are.
+- A question is asked before the coach erases anything, by a rule of Claude Code. It covers the tool and `bin/coach`, not
+  every command one could write.
 - In a Claude "project" or a session with several repositories, nothing is noted: the repository's settings are
   not loaded there. Open `coach` alone.
 - The Garmin connection works with a real account, and the coach has filed real activities.

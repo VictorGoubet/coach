@@ -1,6 +1,7 @@
 # One encrypted copy a day, kept 30 days in the Actions tab. On Sundays, with the photos.
-# Three secrets to create in Settings > Secrets and variables > Actions: COACH_URL, COACH_TOKEN and
+# To turn it on, in Settings > Secrets and variables > Actions: the variable COACH_URL, and the secrets COACH_TOKEN and
 # BACKUP_PASSWORD, to keep in a password manager too: without it, the copy cannot be read.
+# Until COACH_URL is there, the runs are marked "skipped". Afterwards, anything missing makes them fail.
 name: Backup
 on:
   schedule:
@@ -9,17 +10,18 @@ on:
 permissions: {}
 jobs:
   copy:
+    if: vars.COACH_URL != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      COACH_URL: ${{ secrets.COACH_URL }}
+      COACH_URL: ${{ vars.COACH_URL }}
       COACH_TOKEN: ${{ secrets.COACH_TOKEN }}
       BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
     steps:
       - name: Copy and encrypt
-        if: env.COACH_URL != ''
         run: |
           set -euo pipefail
+          [ -n "$COACH_TOKEN" ] || { echo "The secret COACH_TOKEN is missing"; exit 1; }
           [ ${#BACKUP_PASSWORD} -ge 12 ] || { echo "BACKUP_PASSWORD: 12 characters or more"; exit 1; }
           photos=0
           if [ "$(date +%u)" = 7 ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then photos=1; fi
@@ -28,15 +30,13 @@ jobs:
           tar -xzOf copy.tar.gz coach.json | jq -e . > /dev/null
           openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:BACKUP_PASSWORD -in copy.tar.gz -out coach.tar.gz.enc
           rm copy.tar.gz
-      - uses: actions/upload-artifact@v4
-        if: env.COACH_URL != ''
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: coach-${{ github.run_id }}
           path: coach.tar.gz.enc
           retention-days: 30
           if-no-files-found: error
       - name: Tell the page
-        if: env.COACH_URL != ''
         run: |
           curl -fsS --config "$RUNNER_TEMP/auth" -X POST "$COACH_URL/api/backups"
           rm "$RUNNER_TEMP/auth"

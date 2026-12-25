@@ -11,6 +11,8 @@ const FAILURE_WINDOW_MS = 15 * 60_000;
 const sha256 = (value: string) => createHash("sha256").update(value).digest();
 const same = (a: string, b: string) => timingSafeEqual(sha256(a), sha256(b));
 
+const tooManyAttempts = () => new UserError("Too many attempts. Try again in 15 minutes.", 429, "too_many_attempts");
+
 /** Two separate credentials, both settings of the host: a token for the coach's session, a password for the page. */
 export interface Credentials {
   token: string | undefined;
@@ -44,21 +46,27 @@ export class Auth {
     if (expected.length < 12) throw new UserError("COACH_PASSWORD is missing or shorter than 12 characters.", 401, "no_password_set");
     const now = this.clock().getTime();
     await this.db.all("DELETE FROM login_failure WHERE at < ?", new Date(now - FAILURE_WINDOW_MS).toISOString());
-    const failures = (await this.db.get<{ mine: number; total: number }>(
-      "SELECT count(*) FILTER (WHERE client = ?)::int AS mine, count(*)::int AS total FROM login_failure", client,
-    ))!;
-    if (failures.mine >= MAX_FAILURES || failures.total >= MAX_FAILURES_TOTAL)
-      throw new UserError("Too many attempts. Try again in 15 minutes.", 429, "too_many_attempts");
-    if (!same(password, expected)) {
-      await this.db.all("INSERT INTO login_failure (at, client) VALUES (?, ?)", new Date(now).toISOString(), client);
-      throw new UserError("Wrong password.", 401, "wrong_password");
+    if (await this.tooMany(client, MAX_FAILURES - 1, MAX_FAILURES_TOTAL - 1)) throw tooManyAttempts();
+    // Counted before it is checked: attempts sent all at once see each other.
+    const { id } = (await this.db.get<{ id: number }>("INSERT INTO login_failure (at, client) VALUES (?, ?) RETURNING id", new Date(now).toISOString(), client))!;
+    if (await this.tooMany(client, MAX_FAILURES, MAX_FAILURES_TOTAL)) {
+      await this.db.all("DELETE FROM login_failure WHERE id = ?", id);
+      throw tooManyAttempts();
     }
+    if (!same(password, expected)) throw new UserError("Wrong password.", 401, "wrong_password");
     await this.db.all("DELETE FROM login_failure WHERE client = ?", client);
     await this.db.all("DELETE FROM web_session WHERE expires_at < ?", new Date(now).toISOString());
     const session = randomBytes(32).toString("base64url");
     const expires = new Date(now + SESSION_DAYS * 86_400_000).toISOString();
     await this.db.all("INSERT INTO web_session VALUES (?, ?)", this.sessionHash(session), expires);
     return { session, maxAge: SESSION_DAYS * 86_400 };
+  }
+
+  private async tooMany(client: string, mine: number, total: number): Promise<boolean> {
+    const failures = (await this.db.get<{ mine: number; total: number }>(
+      "SELECT count(*) FILTER (WHERE client = ?)::int AS mine, count(*)::int AS total FROM login_failure", client,
+    ))!;
+    return failures.mine > mine || failures.total > total;
   }
 
   async checkSession(session: string): Promise<boolean> {

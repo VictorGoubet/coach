@@ -72,6 +72,17 @@ test("password guessing is stopped, then allowed again later", async () => {
   assert.equal((await post("/api/login", { password: PASSWORD }, {})).status, 200);
 });
 
+test("password guesses sent all at once are stopped too", async () => {
+  const { app: _, database, clock } = await setup();
+  // Like a pool of connections: requests do not take turns.
+  const shared = await database.use(async (db) => db);
+  const app = createApp({ use: (work) => work(shared) }, { token: TOKEN, password: PASSWORD }, { clock: () => clock.now, clientHeader: "X-Client" });
+  const guess = (password: string, client: string) => app.request("/api/login", { method: "POST", headers: { "X-Client": client }, body: JSON.stringify({ password }) });
+  const answers = await Promise.all(Array.from({ length: 400 }, (_, i) => guess(`guess ${i}`, "stranger")));
+  assert.ok(answers.filter((r) => r.status === 401).length <= 10);
+  assert.equal((await guess(PASSWORD, "owner")).status, 200, "and the owner still gets in");
+});
+
 test("errors say what to fix", async () => {
   const { app, post, bearer } = await setup();
   const error = async (res: Response) => [res.status, ((await res.json()) as { error: string }).error] as const;
@@ -82,7 +93,7 @@ test("errors say what to fix", async () => {
   assert.equal((await error(await app.request("/api/show/entry/12", { headers: bearer })))[0], 404);
 });
 
-test("photos: real images only, served back as they were", async () => {
+test("photos: real images only, served back whole", async () => {
   const { app, post, bearer } = await setup();
   assert.equal((await post("/api/photos", new TextEncoder().encode("<html>"))).status, 415);
   const photo = (await (await post("/api/photos?day=2026-12-01&caption=Front", JPEG)).json()) as { id: number; day: string };

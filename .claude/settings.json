@@ -12,6 +12,10 @@
       "Bash(bin/coach:*)",
       "Read(.coach/**)",
       "Edit(.coach/**)"
+    ],
+    "ask": [
+      "mcp__coach__forget",
+      "Bash(bin/coach forget:*)"
     ]
   },
   "hooks": {

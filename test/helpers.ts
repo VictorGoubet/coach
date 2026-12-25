@@ -60,4 +60,5 @@ export async function fakeStore() {
 
 export const TOKEN = "t".repeat(40);
 export const PASSWORD = "a long password";
-export const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+/** The smallest thing shaped like a JPEG: one scan. */
+export const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 2, 1, 2, 3, 0xff, 0xd9]);

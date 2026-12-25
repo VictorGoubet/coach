@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { z } from "zod";
 import { LANGUAGES, LANGUAGE_CODES, type Language, type WatchKey } from "../languages/index.ts";
 import type { Db, Value } from "./db.ts";
+import { cleanImage } from "./image.ts";
 import { type Figure, card, draw } from "./layout.ts";
 import {
   type BodyShape,
@@ -1106,11 +1107,11 @@ export class Store {
   // --- photos --------------------------------------------------------------
 
   async addPhoto(bytes: Uint8Array, day?: string, caption = ""): Promise<Photo> {
-    const type = imageType(bytes);
-    if (!type) throw new UserError("This format is not supported. Use a JPEG, PNG or WebP photo.", 415, "photo_format");
+    const image = cleanImage(bytes);
+    if (!image) throw new UserError("This format is not supported. Use a JPEG, PNG or WebP photo.", 415, "photo_format");
     const id = await this.insert(
       "INSERT INTO photo (person_id, mime, day, caption, created_at, bytes) VALUES (?, ?, ?, ?, ?, ?)",
-      this.personId, `image/${type}`, day ?? (await this.today()), caption, this.now().toISOString(), bytes,
+      this.personId, image.mime, day ?? (await this.today()), caption, this.now().toISOString(), image.bytes,
     );
     return (await this.db.get<Photo>(`${PHOTO_QUERY} WHERE id = ?`, id))!;
   }
@@ -1307,12 +1308,4 @@ function spread(p: ReturnType<typeof parseSave>["planned"][number]): PlannedInpu
     start: addDays(item.start, 7 * week),
     ...(item.end ? { end: addDays(item.end, 7 * week) } : {}),
   }));
-}
-
-function imageType(b: Uint8Array): "jpeg" | "png" | "webp" | undefined {
-  const ascii = (from: number, to: number) => String.fromCharCode(...b.subarray(from, to));
-  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "jpeg";
-  if (b[0] === 0x89 && ascii(1, 4) === "PNG") return "png";
-  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "webp";
-  return undefined;
 }
