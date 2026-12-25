@@ -365,7 +365,7 @@ export const fr: Texts = {
       strength: "Force",
       power: "Explosivité",
       mobility: "Mobilité",
-      body: "Physique",
+      body: "Composition",
     },
     made_of: {
       oxygen: "VO2 max",

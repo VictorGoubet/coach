@@ -360,7 +360,7 @@ export const en = {
       strength: "Strength",
       power: "Power",
       mobility: "Mobility",
-      body: "Physique",
+      body: "Composition",
     },
     /** What each quality is made of. */
     made_of: {
