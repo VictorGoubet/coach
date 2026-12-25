@@ -120,7 +120,7 @@ async function watchLines(store: Store): Promise<string[]> {
   if (!w) return [];
   const round = (n: number) => Math.round(n * 10) / 10;
   const figure = (v: (typeof w.values)[number]) =>
-    `${v.subject ? `${v.name} / ${v.subject}` : v.name} ${`${round(v.value)} ${v.unit}`.trimEnd()}${v.usual === null ? "" : ` (usually ${round(v.usual)})`}`;
+    `${v.subject ? `${v.name} / ${v.subject}` : v.name} ${`${round(v.value)} ${v.unit}`.trimEnd()}${v.unreliable ? " (unreliable: no night recorded)" : v.usual === null ? "" : ` (usually ${round(v.usual)})`}`;
   return [`${short(w.day)}: ${w.values.map(figure).join(", ")}.${w.text ? ` ${w.text}` : ""}`];
 }
 

@@ -23,6 +23,8 @@ Garmin: the coach can look them up when it needs them.
 Reading happens when the page or the discussion is opened, at most every ten minutes. The watch must have
 synced with the phone before. If Garmin does not answer, the rest works normally.
 
+The resting heart rate is only reliable if the watch is worn at night. Otherwise the page says so next to the figure.
+
 ## What the coach can fetch in addition
 The details of an activity, a night, the heart rate of the day, oxygen, hydration, zones, meals noted in
 Garmin, the menstrual cycle if the person talks about it.

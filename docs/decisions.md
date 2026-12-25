@@ -51,7 +51,7 @@
 - The Garmin connection works with a real account for the daily numbers. Filing real activities still has to be tried,
   in a coach session.
 - When the watch is not worn at night, there is no sleep or heart rate variability, and the resting heart rate Garmin
-  gives can be far too high. The page shows it as it is.
+  gives can be far too high. The page and the coach's context say so. Charts and averages still include it.
 - The application is online on Vercel and Neon since 2026-12-25: the server answers, reaches its database, and
   signing in on the page works. Still to be tried: a cloud session with `COACH_URL` and the network secret.
 - Safari on iPhone has not been tried.

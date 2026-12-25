@@ -31,7 +31,8 @@ export function WatchCard({ watch, today }: { watch: WatchToday; today: string }
           <p key={`${v.name}${v.subject}`}>
             <span>{label(v)}</span>
             <b>{show(v.value, v.unit)} {v.unit !== "h" && !v.unit.startsWith("/") && <small>{v.unit}</small>}</b>
-            {v.usual !== null && <span>{t.watch.usually(show(Number.isInteger(v.value) && v.unit !== "h" ? Math.round(v.usual) : v.usual, v.unit))}</span>}
+            {v.unreliable && <span>{t.watch.unreliable}</span>}
+            {!v.unreliable && v.usual !== null && <span>{t.watch.usually(show(Number.isInteger(v.value) && v.unit !== "h" ? Math.round(v.usual) : v.usual, v.unit))}</span>}
           </p>
         ))}
       </div>

@@ -108,6 +108,7 @@ export const fr: Texts = {
     this_morning: "Ta montre ce matin",
     yesterday: "Ta montre hier",
     usually: (value) => `D'habitude ${value}`,
+    unreliable: "Peu fiable sans la nuit",
     hours: (hours, minutes) => `${hours} h ${minutes}`,
     just_now: "à l'instant",
     minutes_ago: (n) => `il y a ${n} min`,
