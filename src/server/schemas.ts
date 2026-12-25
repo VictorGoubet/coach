@@ -120,6 +120,8 @@ const plannedFields = {
   exercises: exercises.nullable().optional(),
   silence: z.enum(["done", "optional", "unknown"]),
   said: z.enum(["confirmed", "not_done", "cancelled"]).nullable().optional(),
+  /** Why this week is not like the program, in a few words for the person. */
+  why: z.string().max(200).nullable().optional(),
   measures: z.array(measureValue).optional(),
 };
 

@@ -12,11 +12,19 @@
 - A planned session has either a precise day or a period ("during the week").
 - "I'll do it tomorrow" moves the session. Nothing is late.
 
+## The program and the week
+- The program is what the person does when nothing gets in the way. Each week starts from it: a session shows on its usual day even when the coach planned nothing.
+- Life changes a week, not the program: a session cancelled, moved or adapted keeps its reason, and the next week is as usual.
+- A lasting change goes in the program, with its own reason.
+- The page shows this week, the next one and the program apart, and Today says what is planned, cancelled or moved, or that it is a rest day.
+
 ## Silence (proposed)
 | Situation | State | Counts in the tracking |
 |---|---|---|
 | Past session, nothing said | Done (assumed) | Yes |
 | Past session, confirmed or described | Done (confirmed) | Yes, with the details |
+| Past session of the program that nobody planned | Unknown | No |
+| Cancelled this week | Cancelled | No, and the program does not change |
 | Past optional session, nothing said | Unknown | No, and nothing is asked |
 | Session inside a pause (illness, holiday, loss), nothing said | On hold | No, and nothing is asked |
 | "I couldn't" | Not done | No, and the coach adapts |

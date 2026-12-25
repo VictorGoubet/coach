@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { Block, Step, Time } from "../server/cards.ts";
-import type { SessionPage } from "../server/session.ts";
+import type { SessionPage, WeekItem } from "../server/session.ts";
 import type { Planned } from "../server/store.ts";
 import { api, amount, capital, dayMonth, shortDay, useApi, weekday } from "./client.ts";
 import { Icon } from "./Icon.tsx";
@@ -9,24 +9,36 @@ import { Content, dose, restTime } from "./Plan.tsx";
 import { daysOf } from "./Program.tsx";
 import { Text } from "./Text.tsx";
 
+type Item = Planned | WeekItem;
+type Said = "confirmed" | "not_done" | null;
+
 /** A tick is for what could have taken place, and that no entry already tells. */
-export const tickable = (p: Planned, today: string) => p.start <= today && !p.told && p.silence !== "unknown";
+export const tickable = (p: Item, today: string) => p.start <= today && !p.told && p.silence !== "unknown" && p.state !== "cancelled";
 
 /** Says how a session went, and takes it back. */
 export function useSaid(reload: () => void) {
   const moved = useRef(new Map<number, { start: string; end: string }>());
   const [error, setError] = useState("");
-  const say = (p: Planned, today: string, said: "confirmed" | "not_done" | null) => {
+  const say = async (p: Item, today: string, said: Said) => {
     // Free within the week: ticked, it takes the day it was done.
     const free = p.start !== p.end && said === "confirmed";
-    if (free) moved.current.set(p.id, { start: p.start, end: p.end });
-    const days = free ? (p.end < today ? { start: p.end, end: p.end } : { start: today, end: today }) : said === null ? moved.current.get(p.id) : undefined;
-    return api("save", { method: "POST", body: { planned: [{ id: p.id, said, ...days }] } }).then(() => (setError(""), reload()), (e: Error) => setError(e.message));
+    const { start, end } = p;
+    const days = free ? (end < today ? { start: end, end } : { start: today, end: today }) : said === null && p.id !== null ? moved.current.get(p.id) : undefined;
+    // Straight from the program: it takes its place in the calendar now.
+    const item = p.id === null ? { title: p.title, type: p.type || p.title, silence: p.silence, start, end, said, ...days } : { id: p.id, said, ...(p.state === "cancelled" ? { why: null } : {}), ...days };
+    try {
+      const saved = await api<{ planned: number[] }>("save", { method: "POST", body: { planned: [item] } });
+      if (free) moved.current.set(saved.planned[0]!, { start, end });
+      setError("");
+      reload();
+    } catch (e) {
+      setError((e as Error).message);
+    }
   };
   return { say, error };
 }
 
-export function Tick({ planned, today, say }: { planned: Planned; today: string; say: ReturnType<typeof useSaid>["say"] }) {
+export function Tick({ planned, today, say }: { planned: Item; today: string; say: ReturnType<typeof useSaid>["say"] }) {
   const done = planned.state === "confirmed" || planned.state === "supposed";
   if (!tickable(planned, today)) return null;
   return (
@@ -36,7 +48,7 @@ export function Tick({ planned, today, say }: { planned: Planned; today: string;
   );
 }
 
-export function SayActions({ planned, today, say }: { planned: Planned; today: string; say: ReturnType<typeof useSaid>["say"] }) {
+export function SayActions({ planned, today, say }: { planned: Item; today: string; say: ReturnType<typeof useSaid>["say"] }) {
   if (!tickable(planned, today)) return null;
   const answer = (said: "confirmed" | "not_done") => (
     <button aria-pressed={planned.state === said} onClick={() => say(planned, today, planned.state === said ? null : said)}>{planned.state === said && <Icon name="check" />}{said === "confirmed" ? t.session.done : t.session.not_done}</button>
@@ -44,7 +56,10 @@ export function SayActions({ planned, today, say }: { planned: Planned; today: s
   return <div className="actions say">{answer("confirmed")}{answer("not_done")}</div>;
 }
 
-export function Session({ from, id, back }: { from: "program" | "planned"; id: string; back: "today" | "program" }) {
+/** The screen it was opened from. */
+export type Back = "today" | "program" | "next" | "agreed";
+
+export function Session({ from, id, back }: { from: "program" | "planned"; id: string; back: Back }) {
   const { data, error, reload } = useApi<SessionPage>(`session/${from}/${id}`);
   const { say, error: refused } = useSaid(reload);
   const head = data?.agreed;
@@ -52,7 +67,7 @@ export function Session({ from, id, back }: { from: "program" | "planned"; id: s
   let n = 0;
   return (
     <>
-      <a className="back" href={`#${back}`}><Icon name="back" />{t.tabs[back]}</a>
+      <a className="back" href={`#${back}`}><Icon name="back" />{back === "today" ? t.tabs.today : t.tabs.program}</a>
       {(error ?? refused) && <p className="alert">{error ?? refused}</p>}
       {!data && !error && <p className="empty">{t.loading}</p>}
       {data && (
@@ -63,6 +78,7 @@ export function Session({ from, id, back }: { from: "program" | "planned"; id: s
           </header>
           <p className="facts">{[data.duration, data.blocks.some((b) => b.steps.some((s) => s.options.some((o) => o.picture))) && t.session.size(data.blocks.reduce((sum, b) => sum + b.steps.length, 0)), (head?.optional || data.planned?.silence === "optional") && t.program.optional].filter(Boolean).map((x) => <span key={String(x)}>{x}</span>)}</p>
           {data.aim && <p className="lead">{data.aim}</p>}
+          {data.planned?.why && <p className="lead why">{[data.planned.state === "cancelled" && capital(t.states.cancelled), data.planned.why].filter(Boolean).join(" · ")}</p>}
           {data.planned && <SayActions planned={data.planned} today={data.today} say={say} />}
           {data.content && <section className="content"><Content content={data.content} /></section>}
           {data.blocks.map((b, i) => <BlockCard key={i} block={b} number={() => ++n} />)}

@@ -14,7 +14,7 @@
 
 <p align="center">
   <img src="assets/today.png" alt="Today: the session planned, the week and the watch" width="200" />
-  <img src="assets/program.png" alt="Program: your goals and what you and the coach agreed on" width="200" />
+  <img src="assets/program.png" alt="Program: this week as it really goes, the next one, and what you agreed on" width="200" />
   <img src="assets/trends.png" alt="Stats: how every figure moves, by activity, and the journal" width="200" />
   <img src="assets/me.png" alt="Me: the silhouette, the rank and the coach's check-up" width="200" />
 </p>

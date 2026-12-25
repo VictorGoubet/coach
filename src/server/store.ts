@@ -117,6 +117,10 @@ export interface Planned {
   /** From the session of the same name in the program. */
   aim: string | null;
   duration: string | null;
+  /** Why it is not as in the program, or what puts it on hold. */
+  why: string;
+  /** Its content is not the one of the program. */
+  adapted: boolean;
   measures: NamedValue[];
 }
 export interface Entry {
@@ -252,7 +256,7 @@ const ENTRY_QUERY = `
          ${valuesOf("entry_id", "e")}
   FROM entry e`;
 const PLANNED_QUERY = `
-  SELECT p.id, p.title, p.type, p.start_day AS "start", p.end_day AS "end", p.time, p.content, p.exercises, p.silence, p.said,
+  SELECT p.id, p.title, p.type, p.start_day AS "start", p.end_day AS "end", p.time, p.content, p.exercises, p.silence, p.said, p.why,
          (SELECT min(e.day) FROM entry e WHERE e.planned_id = p.id AND e.replaced_by IS NULL) AS told_on,
          ${valuesOf("planned_id", "p")}
   FROM planned p`;
@@ -453,17 +457,21 @@ export class Store {
   private async toPlanned(rows: PlannedRow[]): Promise<Planned[]> {
     const today = await this.today();
     const sessions = rows.length ? await agreedSessions(this) : [];
-    const pauses = rows.length ? (await this.events()).filter((e) => e.effect === "pause") : [];
-    const paused = (row: Pick<Planned, "silence" | "start" | "end">) => row.silence !== "unknown" && pauses.some((e) => e.start <= row.start && (e.end === null || e.end >= row.end));
+    const events = rows.length ? await this.events() : [];
     return rows.map(({ said, told_on, ...row }) => {
       const agreed = sessionNamed(sessions, row.title);
+      const own = row.content !== "" || row.exercises.length > 0;
+      const pause = row.silence === "unknown" ? undefined : pausing(events, row);
+      const state = said ?? (told_on ? "confirmed" : pause ? "paused" : row.end >= today ? "planned" : row.silence === "done" ? "supposed" : "unknown");
       return {
       ...row,
-      ...(row.content || row.exercises.length ? {} : { content: agreed?.content ?? "", exercises: agreed?.exercises ?? [] }),
+      ...(own ? {} : { content: agreed?.content ?? "", exercises: agreed?.exercises ?? [] }),
       aim: agreed?.aim ?? null,
       duration: agreed?.duration ?? null,
       told: told_on !== null,
-      state: said ?? (told_on ? "confirmed" : paused(row) ? "paused" : row.end >= today ? "planned" : row.silence === "done" ? "supposed" : "unknown"),
+      state,
+      why: row.why || (state === "paused" ? pause!.title : ""),
+      adapted: own && Boolean(agreed?.content || agreed?.exercises?.length) && !(row.content === (agreed?.content ?? "") && isDeepStrictEqual(row.exercises, agreed?.exercises ?? [])),
       };
     });
   }
@@ -1007,19 +1015,20 @@ export class Store {
       JSON.stringify(exercises),
       (input.silence ?? old?.silence)!,
       input.said === undefined ? (old?.said ?? null) : input.said,
+      (input.why === undefined ? old?.why : input.why) ?? "",
     ];
     if (id === undefined)
       id = await this.insert(
-        "INSERT INTO planned (title, type, start_day, end_day, time, content, exercises, silence, said, person_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO planned (title, type, start_day, end_day, time, content, exercises, silence, said, why, person_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         ...row, this.personId,
       );
     else
       await this.db.all(
-        "UPDATE planned SET title = ?, type = ?, start_day = ?, end_day = ?, time = ?, content = ?, exercises = ?, silence = ?, said = ? WHERE id = ?",
+        "UPDATE planned SET title = ?, type = ?, start_day = ?, end_day = ?, time = ?, content = ?, exercises = ?, silence = ?, said = ?, why = ? WHERE id = ?",
         ...row, id,
       );
     if (input.measures) await this.setValues("planned_id", id, input.measures);
-    await this.index("planned", id, end, type, [title, content, ...exercises.map(describeExercise)].filter(Boolean).join("\n"));
+    await this.index("planned", id, end, type, [title, row.at(-1), content, ...exercises.map(describeExercise)].filter(Boolean).join("\n"));
     return id;
   }
 
@@ -1530,6 +1539,10 @@ interface Detail {
   value: number;
   guessed: boolean | null;
 }
+/** What puts a session on hold: something in life that covers it whole. */
+export const pausing = (events: LifeEvent[], { start, end }: { start: string; end: string }) =>
+  events.find((e) => e.effect === "pause" && e.start <= start && (e.end === null || e.end >= end));
+
 interface OldPlanned {
   title: string;
   type: string;
@@ -1540,6 +1553,7 @@ interface OldPlanned {
   exercises: Exercise[];
   silence: string;
   said: string | null;
+  why: string;
 }
 
 async function inOrder<T, R>(items: T[], work: (item: T) => Promise<R>): Promise<R[]> {

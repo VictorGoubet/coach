@@ -5,6 +5,7 @@ import { essential, more } from "../src/server/context.ts";
 import { FIGURES } from "../src/server/names.ts";
 import { closePictures, pictureOf, readPicture } from "../src/server/pictures.ts";
 import { agreedSessions } from "../src/server/program.ts";
+import { page } from "../src/server/page.ts";
 import { sessionPage, week } from "../src/server/session.ts";
 import { fakeStore } from "./helpers.ts";
 
@@ -93,10 +94,10 @@ test("the week lists every session once, whatever its day", async () => {
   const { store, now } = await setup();
   await store.save({ planned: [{ title: "Piscine", type: "natation", start: "2026-12-22", silence: "done" }] });
   const { items } = await week(store);
-  assert.deepEqual(items.map((x) => [x.title, x.number, x.planned?.state ?? null, x.size]), [["Haut", 1, "planned", 4], ["Footing", 2, null, 0], ["Piscine", null, "supposed", 0]]);
-  assert.equal(items[0]!.planned!.told, false);
+  assert.deepEqual(items.map((x) => [x.title, x.number, x.id !== null, x.state, x.exercises.length]), [["Haut", 1, true, "planned", 4], ["Footing", 2, false, "planned", 0], ["Piscine", null, true, "supposed", 0]]);
+  assert.equal(items[0]!.told, false);
   await store.save({ planned: [{ id: now, said: "confirmed" }] });
-  assert.equal((await week(store)).items[0]!.planned!.state, "confirmed");
+  assert.equal((await week(store)).items[0]!.state, "confirmed");
 });
 
 test("what a watch gets wrong is suggested from the session, never assumed", async () => {
@@ -133,4 +134,51 @@ test("the coach is told when its word gets old", async () => {
   assert.doesNotMatch(await essential(store), /Your word on the Me screen/);
   on("2027-01-02");
   assert.match(await essential(store), /Your word on the Me screen dates from/);
+});
+
+test("what is left of the week can be done today, and goes back where it was", async () => {
+  const { store } = await fakeStore();
+  await store.save({ program: { why: "Start", title: "Week", sessions: [{ title: "Climb", type: "climbing", days: [3] }, { title: "Run", type: "running", or_days: [6, 7] }, { title: "Swim", type: "swimming", days: [1] }] } });
+  const { planned } = await store.save({ planned: [
+    { title: "Run", type: "running", start: "2026-12-21", end: "2026-12-27", silence: "done" },
+    { title: "Swim", type: "swimming", start: "2026-12-21", silence: "done", said: "confirmed" },
+  ] }) as { planned: number[] };
+  const open = async () => (await week(store)).items.filter((x) => x.open).map((x) => x.title);
+  assert.deepEqual(await open(), ["Climb", "Run"], "one never planned, one free within the week, not the one already done");
+  await store.save({ planned: [{ id: planned[0]!, start: "2026-12-24", end: "2026-12-24" }] }, "person");
+  assert.deepEqual(await open(), ["Climb"], "set for today, it is no longer a choice");
+  await store.save({ planned: [{ id: planned[0]!, start: "2026-12-21", end: "2026-12-27" }] }, "person");
+  const added = await store.save({ planned: [{ title: "Climb", type: "climbing", start: "2026-12-24", silence: "done" }] }, "person") as { planned: number[] };
+  assert.deepEqual(await open(), ["Run"]);
+  await store.forget({ planned: [added.planned[0]!] });
+  assert.deepEqual(await open(), ["Climb", "Run"]);
+});
+
+test("the program fills each week by itself, and a change stays in its own week", async () => {
+  const { store, on } = await fakeStore();
+  await store.save({ program: { title: "Week", sessions: [{ title: "Push", type: "gym", days: [1, 4] }, { title: "Legs", type: "gym", days: [5], exercises: [{ name: "squat", sets: 4 }] }] } });
+  const seen = async (from?: string) => (await week(store, from)).items.map((x) => [x.title, x.start.slice(8), x.state, x.usual?.slice(8) ?? "", x.why]);
+  assert.deepEqual(await seen(), [["Push", "21", "unknown", "", ""], ["Push", "24", "planned", "", ""], ["Legs", "25", "planned", "", ""]], "nothing is assumed of a past day nobody planned");
+  assert.match(await essential(store), /shows these sessions of the program this week[^\n]*Push[^\n]*Legs/);
+
+  await store.save({ planned: [
+    { title: "Push", type: "gym", start: "2026-12-24", silence: "done", said: "cancelled", why: "Sore foot" },
+    { title: "Legs", type: "gym", start: "2026-12-27", silence: "done", why: "Christmas" },
+  ] });
+  assert.deepEqual((await seen()).slice(0, 3), [["Push", "24", "cancelled", "", "Sore foot"], ["Push", "21", "unknown", "", ""], ["Legs", "27", "planned", "25", "Christmas"]]);
+  const { week: days, planned_tomorrow } = await page(store);
+  assert.deepEqual(days.map((d) => [d.planned.map((p) => p.state), d.moved.map((p) => p.title)]).slice(3), [[["cancelled"], []], [[], ["Legs"]], [[], []], [["planned"], []]]);
+  assert.deepEqual(planned_tomorrow, []);
+  assert.doesNotMatch(await essential(store), /shows these sessions/);
+  assert.deepEqual((await seen("2026-12-28")).map((x) => x.slice(1)), [["28", "planned", "", ""], ["31", "planned", "", ""], ["01", "planned", "", ""]], "the next week is as usual");
+
+  await store.save({ events: [{ title: "Flu", start: "2026-12-28", end: "2027-01-01", effect: "pause" }] });
+  assert.deepEqual((await seen("2026-12-28"))[0], ["Push", "28", "paused", "", "Flu"]);
+  await store.save({ program: { why: "Over", to: "2027-01-03" } });
+  assert.deepEqual(await seen("2027-01-04"), [], "a program that is over fills nothing");
+  on("2026-12-27");
+  const [legs] = (await week(store)).items.filter((x) => x.title === "Legs");
+  assert.equal(legs!.adapted, false);
+  await store.save({ adjust: [{ planned_id: legs!.id!, was: "squat", is: { sets: 2 } }] });
+  assert.equal((await week(store)).items.find((x) => x.title === "Legs")!.adapted, true);
 });
