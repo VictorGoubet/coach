@@ -58,6 +58,7 @@ Everything carries `person_id`. No table or field name is about sport.
 | `document` | Free type (portrait, constraints, goal, program, strategy, knowledge, summary…), text, active or not, period, review date; all versions are kept |
 | `photo` | Image, date, caption, linked entry |
 | `view` | Component of the page, position, validated JSON description |
+| `layout` | How a type of activity is shown: validated JSON description, one per type |
 | `source` | For each connected source: encrypted key and state of the reading. Never in the export |
 | `source_seen` | What has already arrived from a source, or what the person erased and must not come back |
 

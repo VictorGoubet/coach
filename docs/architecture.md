@@ -9,6 +9,7 @@ by the coach or by a source, with free names.
 | `src/server/store.ts` | Every read and write, silence rules included |
 | `src/server/stats.ts` | The computations |
 | `src/server/trends.ts` | Every measure over a period, summed up the way its own data allows |
+| `src/server/layout.ts` | What to show of an activity, from the layout of its type or without one |
 | `src/server/context.ts` | What the coach receives at the start of a session and with each message |
 | `src/server/sources/` | Where data comes from by itself |
 | `src/server/api.ts` | The routes, and who may use them |
@@ -39,6 +40,12 @@ erases does not come back.
 
 The Me screen, the history, the trends and the alerts follow by themselves. A figure of a new sort needs a name in
 `watch.measures`.
+
+## How an activity is shown
+The page knows a few blocks: large figures, list, table, bars, text. The coach chooses and orders them **once per type of
+activity** and the `layout` table keeps the choice, so showing an activity never calls a model. The context lists the types
+still to learn, with their measures. Until then, and for anything new, the plain layout groups the figures by subject and
+set. A new sort of block goes in `layoutSpec` (`schemas.ts`), `layout.ts` and `web/Activity.tsx`.
 
 ## Add a language
 Copy `src/languages/en.ts`, translate it, and add it to `src/languages/index.ts`. `npm run typecheck` says what is

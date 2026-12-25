@@ -72,6 +72,10 @@ export function quantity(value: number, unit: string): { text: string; unit: str
     if (whole >= 6000) return { text: amount(Math.round(whole / 60)), unit: "h" };
     return { text: t.watch.hours(Math.floor(whole / 60), String(whole % 60).padStart(2, "0")), unit: "" };
   }
+  if (unit.startsWith("min/")) {
+    const seconds = Math.round(value * 60);
+    return { text: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`, unit: unit.slice(3) };
+  }
   return { text: amount(value), unit: unit.startsWith("/") ? "" : unit };
 }
 const sport = (subject: string | null) => {
@@ -84,5 +88,8 @@ export const measureName = ({ key, name, subject }: { key?: WatchKey | null; nam
   capital([(short && key && t.watch.short[key]) || (key ? t.watch.measures[key] : name), key ? sport(subject) : subject].filter(Boolean).join(", "));
 /** Nobody needs the decimals of a large figure. */
 export const rounded = (value: number) => (Math.abs(value) >= 100 ? Math.round(value) : value);
-export const figures = (measures: { value: number; unit: string }[], most = 3) =>
-  measures.slice(0, most).map((m) => Object.values(quantity(m.unit === "min" ? Math.round(m.value) : rounded(m.value), m.unit)).filter(Boolean).join(" ")).join(" · ");
+/** 95 minutes and 1 h 35 say what they are. A number without a unit needs its name. */
+export function spoken({ name, value, unit }: { name?: string; value: number; unit: string }): string {
+  const shown = quantity(unit === "min" ? Math.round(value) : rounded(value), unit);
+  return [shown.text, shown.unit || (unit === "" ? name : "")].filter(Boolean).join(" ");
+}

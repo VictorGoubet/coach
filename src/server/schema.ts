@@ -147,6 +147,14 @@ CREATE TABLE IF NOT EXISTS view (
   spec JSONB NOT NULL
 );
 
+-- How a type of activity is shown, learnt once. An empty spec keeps the plain one.
+CREATE TABLE IF NOT EXISTS layout (
+  person_id INTEGER NOT NULL REFERENCES person(id),
+  type TEXT NOT NULL,
+  spec JSONB,
+  PRIMARY KEY (person_id, type)
+);
+
 CREATE TABLE IF NOT EXISTS search_index (
   kind TEXT NOT NULL,
   ref INTEGER NOT NULL,

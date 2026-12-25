@@ -3,8 +3,11 @@ import { isDeepStrictEqual } from "node:util";
 import type { z } from "zod";
 import { LANGUAGES, LANGUAGE_CODES, type Language, type WatchKey } from "../languages/index.ts";
 import type { Db, Value } from "./db.ts";
+import { type Figure, card, draw } from "./layout.ts";
 import {
   type ForgetInput,
+  type LayoutItem,
+  type LayoutSpec,
   type MeasureValueInput,
   type MessageInput,
   type Reduction,
@@ -46,6 +49,7 @@ export interface NamedValue {
   name: string;
   subject: string | null;
   unit: string;
+  daily: Reduction;
   value: number;
   low: number | null;
   high: number | null;
@@ -157,8 +161,10 @@ export interface WatchToday {
   values: { key: WatchKey | null; name: string; subject: string | null; unit: string; value: number; usual: number | null; unreliable: boolean }[];
 }
 
+/** With the figures its type of activity shows first. */
+export type Carded = Entry & { card: Figure[] };
 export interface Journal {
-  entries: Entry[];
+  entries: Carded[];
   types: { type: string; count: number }[];
 }
 
@@ -179,7 +185,7 @@ type LinkKind = "entry" | "planned" | "document";
 /** The figures attached to a row, in one query whatever the number of rows. */
 const valuesOf = (owner: "entry_id" | "planned_id", row: string) => `
   (SELECT coalesce(json_agg(json_build_object(
-     'measure_id', v.measure_id, 'name', m.name, 'subject', m.subject, 'unit', m.unit,
+     'measure_id', v.measure_id, 'name', m.name, 'subject', m.subject, 'unit', m.unit, 'daily', m.daily,
      'value', v.value, 'low', v.low, 'high', v.high, 'group', v.series) ORDER BY v.id), '[]'::json)
    FROM measure_value v JOIN measure m ON m.id = v.measure_id WHERE v.${owner} = ${row}.id) AS measures`;
 const ENTRY_QUERY = `
@@ -367,6 +373,9 @@ export class Store {
     await this.db.all("DELETE FROM measure WHERE id = ?", from);
     const names = [...b.aliases, ...a.aliases, b.subject === null ? a.name : (a.subject ?? a.name)];
     await this.db.all("UPDATE measure SET aliases = ? WHERE id = ?", JSON.stringify([...new Set(names)]), into);
+    if (!rows.some((m) => m !== a && m.name === a.name))
+      for (const [type, spec] of await this.layouts())
+        if (spec) await this.db.all("UPDATE layout SET spec = ? WHERE person_id = ? AND type = ?", JSON.stringify(renamed(spec, (n) => (n === a.name ? b.name : n))), this.personId, type);
     this.known = {};
   }
 
@@ -492,6 +501,28 @@ export class Store {
     return this.db.all("SELECT id, position, spec FROM view WHERE person_id = ? ORDER BY position, id", this.personId);
   }
 
+  /** By type of activity. Null when the plain one is right. */
+  async layouts(): Promise<Map<string, LayoutSpec | null>> {
+    const rows = await this.db.all<{ type: string; spec: LayoutSpec | null }>("SELECT type, spec FROM layout WHERE person_id = ? ORDER BY type", this.personId);
+    return new Map(rows.map((r) => [r.type, r.spec]));
+  }
+
+  async withCards(entries: Entry[]): Promise<Carded[]> {
+    const layouts = await this.layouts();
+    return entries.map((e) => ({ ...e, card: card(e.measures, layouts.get(normal(e.type))) }));
+  }
+
+  /** The types still shown the plain way, the most frequent first, with the measures there are to choose from. */
+  async typesToLearn(): Promise<{ type: string; count: number; measures: string[] }[]> {
+    const known = await this.layouts();
+    const rows = await this.db.all<{ type: string; count: number; measures: string[] | null }>(
+      `SELECT e.type, count(DISTINCT e.id)::int AS count, json_agg(DISTINCT m.name || CASE m.unit WHEN '' THEN '' ELSE ' (' || m.unit || ')' END) FILTER (WHERE m.id IS NOT NULL) AS measures
+       FROM entry e LEFT JOIN measure_value v ON v.entry_id = e.id LEFT JOIN measure m ON m.id = v.measure_id
+       WHERE e.person_id = ? AND e.replaced_by IS NULL AND e.auto IS DISTINCT FROM 'day' GROUP BY e.type ORDER BY count DESC, e.type`, this.personId,
+    );
+    return rows.flatMap((r) => (r.measures && !known.has(normal(r.type)) ? [{ ...r, measures: r.measures }] : []));
+  }
+
   async photos(): Promise<Photo[]> {
     return this.db.all(`${PHOTO_QUERY} WHERE person_id = ? ORDER BY day DESC, id DESC`, this.personId);
   }
@@ -499,8 +530,10 @@ export class Store {
   async show(kind: string, id: number): Promise<Record<string, unknown>> {
     if (kind === "entry") {
       await this.mustExist("entry", id, "Entry");
+      const entry = (await this.db.get<Entry>(`${ENTRY_QUERY} WHERE e.id = ?`, id))!;
       return {
-        ...(await this.db.get(`${ENTRY_QUERY} WHERE e.id = ?`, id)),
+        ...entry,
+        ...draw(entry, (await this.layouts()).get(normal(entry.type))),
         said: await this.linkedMessages("entry", id),
         photos: await this.db.all(`${PHOTO_QUERY} WHERE entry_id = ? ORDER BY id`, id),
       };
@@ -556,7 +589,7 @@ export class Store {
     const types = await this.db.all<Journal["types"][number]>(
       "SELECT type, count(*)::int AS count FROM search_index WHERE person_id = ? AND kind = 'entry' GROUP BY type ORDER BY count DESC, type", this.personId,
     );
-    return { entries, types };
+    return { entries: await this.withCards(entries), types };
   }
 
   private async index(kind: SearchKind, ref: number, day: string, type: string, text: string): Promise<void> {
@@ -606,6 +639,7 @@ export class Store {
       }
       await this.settleActivities(s.messages, s.nothing, entries);
       const views = await inOrder(s.views, (v) => this.saveView(v));
+      for (const l of s.layouts) await this.saveLayout(l);
       for (const id of s.remove_views) {
         await this.mustExist("view", id, "View");
         await db.all("DELETE FROM view WHERE id = ?", id);
@@ -636,10 +670,13 @@ export class Store {
       if (creates) await db.all("INSERT INTO save_log VALUES (?, ?, ?)", hash, this.now().toISOString(), JSON.stringify(saved));
       const missed: number[] = [];
       for (const e of s.entries) if (e.planned_id && (await this.saidMissed(e.planned_id))) missed.push(e.planned_id);
+      const layouts = await this.layouts();
+      const unlearnt = [...new Set(s.entries.filter((e) => e.measures.length && !layouts.has(normal(e.type))).map((e) => e.type))];
       return {
         ...saved,
         pending_messages: (await this.leftover()).map((m) => m.id),
         ...(missed.length ? { still_missed: missed } : {}),
+        ...(unlearnt.length ? { types_without_layout: unlearnt } : {}),
       };
     });
   }
@@ -723,6 +760,8 @@ export class Store {
     const kinds = await this.db.all<{ kind: string }>("SELECT DISTINCT data->>'kind' AS kind FROM entry WHERE auto IN ('activity', 'waiting')");
     for (const { kind } of kinds) {
       const type = subjectName(kind, language);
+      for (const other of LANGUAGE_CODES)
+        await this.db.all("INSERT INTO layout SELECT person_id, ?, spec FROM layout WHERE person_id = ? AND type = ? ON CONFLICT DO NOTHING", normal(type), this.personId, normal(subjectName(kind, other)));
       await this.db.all("UPDATE search_index SET type = ? WHERE kind = 'entry' AND ref IN (SELECT id FROM entry WHERE auto IN ('activity', 'waiting') AND data->>'kind' = ?)", type, kind);
       await this.db.all("UPDATE entry SET type = ? WHERE auto IN ('activity', 'waiting') AND data->>'kind' = ?", type, kind);
     }
@@ -848,6 +887,20 @@ export class Store {
     }
     const { last } = (await this.db.get<{ last: number }>("SELECT coalesce(max(position), 0) AS last FROM view WHERE person_id = ?", this.personId))!;
     return this.insert("INSERT INTO view (person_id, position, spec) VALUES (?, ?, ?)", this.personId, v.position ?? last + 1, JSON.stringify(v.spec));
+  }
+
+  /** Written with the names of the measures as they are, so that reading needs no guess. */
+  private async saveLayout({ type, spec }: Save["layouts"][number]): Promise<void> {
+    const measures = await this.measures();
+    const named = (name: string) => {
+      const known = measures.find((m) => normal(m.name) === normal(name)) ?? measures.find((m) => m.subject === null && m.aliases.some((a) => normal(a) === normal(name)));
+      if (!known) throw new UserError(`Layout of "${type}": no measure is called "${name}". Use the name alone, without its subject, or create it in measures.`);
+      return known.name;
+    };
+    await this.db.all(
+      "INSERT INTO layout (person_id, type, spec) VALUES (?, ?, ?) ON CONFLICT (person_id, type) DO UPDATE SET spec = excluded.spec",
+      this.personId, normal(type), spec && JSON.stringify(renamed(spec, named)),
+    );
   }
 
   // --- watch ---------------------------------------------------------------
@@ -1070,6 +1123,15 @@ export class Store {
       };
     });
   }
+}
+
+/** The same layout, with the name of each measure changed. */
+function renamed(spec: LayoutSpec, change: (name: string) => string): LayoutSpec {
+  const item = (i: LayoutItem): LayoutItem => (typeof i === "string" ? change(i) : { ...i, divide: change(i.divide), by: change(i.by) });
+  const blocks = spec.blocks.map((b): LayoutSpec["blocks"][number] =>
+    b.type === "text" ? b : b.type === "bars" ? { ...b, title: b.title ?? b.measure, measure: change(b.measure) } : b.type === "table" ? { ...b, measures: b.measures.map(change) } : { ...b, measures: b.measures.map(item) },
+  );
+  return { ...spec, ...(spec.card ? { card: spec.card.map(item) } : {}), blocks };
 }
 
 interface WatchName {

@@ -85,6 +85,7 @@ Everything is optional, and all of it goes through or none:
 | `documents` | What is true today: `kind`, `title`, `body` (Markdown), `load`, `from?`, `to?`, `review_on?`, `active?`. With `id`, only the given fields change and the older versions are kept, except with `purge_history` |
 | `coverage` | `day`, `domain`, `state`: `complete`, `partial` or `unknown` |
 | `views`, `remove_views` | The tracking page |
+| `layouts` | How a **type** of activity is shown: `type`, `spec` (see below) |
 | `photos` | `id`, `caption?`, `day?`, `entry_id?` |
 | `merge_measures` | `from`, `into`: numbers of two duplicate measures |
 
@@ -187,6 +188,29 @@ goal of the moment. `spec` takes one of these forms:
 
 `agg`: `sum`, `mean`, `min`, `max` or `last`. When you name a screen to them, use its name in their language: Today
 ("Suivi"), Trends ("Tendances"), History ("Historique"), Photos, Me ("Moi").
+
+### How an activity is shown
+Each **type** of activity has one layout, learnt once and used for all of them, past ones included. Never one per activity.
+The context lists the types you have not learnt yet, with their measures, and `save` names them in `types_without_layout`:
+write the layout in your next `save`, without mentioning it. Then leave it alone, unless they ask for something else or
+the way they note this activity changes.
+
+    "layouts": [{ "type": "course à pied", "spec": {
+      "card": ["distance", { "title": "allure", "divide": "durée", "by": "distance", "unit": "min/km" }],
+      "blocks": [
+        { "type": "figures", "measures": ["distance", "durée", { "title": "allure", "divide": "durée", "by": "distance", "unit": "min/km" }] },
+        { "type": "text" },
+        { "type": "list", "measures": ["dénivelé"] }
+      ] } }]
+
+- `card`: one to four figures, what someone of this sport looks at first. It sums the activity up in the lists.
+- `blocks`, from the most to the least useful: `figures` (large), `list`, `table` (`measures` as columns, one row per
+  subject and `group`: sets, laps, rounds, problems), `bars` (one `measure` compared from one row to the next), `text`
+  (what was said). What you leave out stays one tap away.
+- Measures go by their name alone, without the subject. One divided by another gives a pace, a speed or a rate, with
+  `times` to change the unit: a pace per 100 m from km is `times: 0.1`, `min/100 m`.
+- `spec: null`: the plain layout is enough. Use it for notes, or for what will hardly come back.
+- Use the same type for the same activity, or it will be learnt twice.
 
 ## Computing
     stats({ "name": "distance", "agg": "sum", "by": "week", "from": "2026-11-01" })

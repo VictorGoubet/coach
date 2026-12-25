@@ -1,7 +1,7 @@
 import { UserError, type ViewSpec } from "./schemas.ts";
 import { type SourceStatus, sourceStatus } from "./sources/index.ts";
 import { type StatsResult, stats } from "./stats.ts";
-import type { Entry, Planned, Store, WatchToday } from "./store.ts";
+import type { Carded, Entry, Planned, Store, WatchToday } from "./store.ts";
 import { addDays, weekStart } from "./time.ts";
 
 export type ResolvedView =
@@ -15,7 +15,7 @@ export type ResolvedView =
 export interface PageData {
   name: string;
   today: string;
-  week: { day: string; planned: Planned[]; entries: Entry[]; watch: WatchToday | null }[];
+  week: { day: string; planned: Planned[]; entries: Carded[]; watch: WatchToday | null }[];
   this_week: Planned[];
   planned_today: Planned[];
   planned_tomorrow: Planned[];
@@ -66,7 +66,7 @@ export async function page(store: Store): Promise<PageData> {
   const visible = (await store.planned(monday, addDays(monday, 7))).filter((p) => p.state !== "cancelled");
   const on = (day: string) => visible.filter((p) => p.start <= day && p.end >= day);
   const backup = await store.db.get<{ at: string | null }>("SELECT max(at) AS at FROM backup_run");
-  const [done, watch] = [await store.entries(monday, today), await store.watchFigures(monday, today)];
+  const [done, watch] = [await store.withCards(await store.entries(monday, today)), await store.watchFigures(monday, today)];
   const views: PageData["views"] = [];
   for (const v of await store.views())
     try {

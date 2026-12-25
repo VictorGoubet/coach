@@ -61,7 +61,7 @@ dl > div + div { border-top: 1px solid var(--line); }
 dl > div:last-child { padding-bottom: 0; }
 dt { min-width: 0; overflow-wrap: anywhere; }
 dd { color: var(--soft); text-align: right; flex: none; max-width: 55%; font-variant-numeric: tabular-nums; }
-main > section > dl > div:first-child { padding-top: 0; }
+section > dl > div:first-child { padding-top: 0; }
 dd small { display: block; font-size: 0.8125rem; }
 
 .rows { padding: 4px 18px; }
@@ -104,6 +104,28 @@ dd small { display: block; font-size: 0.8125rem; }
 .spark * { stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .spark line { stroke-width: 3; }
 .with-figures { position: relative; }
+
+/* An activity */
+.chosen { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(92px, 45%), 1fr)); gap: 16px 12px; }
+.chosen p { display: grid; align-content: start; min-width: 0; }
+.chosen span { color: var(--soft); font-size: 0.8125rem; line-height: 1.35; }
+.chosen b { font-size: 1.625rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.chosen small { font-size: 0.875rem; font-weight: 600; color: var(--soft); letter-spacing: 0; }
+.sets table { margin: 0; }
+.sets td, .sets thead th { text-align: right; padding: 9px 0 9px 12px; font-variant-numeric: tabular-nums; }
+.sets thead th { overflow-wrap: anywhere; padding-top: 0; }
+.sets td:first-child, .sets thead th:first-child { text-align: left; padding-left: 0; color: var(--soft); }
+.sets .subject th { color: var(--ink); font-size: 0.9375rem; padding: 16px 0 6px; border: 0; }
+.sets tbody:first-of-type .subject th { padding-top: 4px; }
+.sets .alone td:first-child { color: var(--ink); overflow-wrap: anywhere; }
+.sets tbody:last-child tr:last-child td { border-bottom: 0; padding-bottom: 0; }
+.lengths { display: grid; grid-template-columns: fit-content(40%) 1fr auto; gap: 10px 12px; align-items: center; font-size: 0.9375rem; }
+.lengths li { display: contents; }
+.lengths span { color: var(--soft); overflow-wrap: anywhere; }
+.lengths i { height: 14px; min-width: 3px; border-radius: 4px; background: var(--accent); }
+.lengths b { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.others summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin: 0 4px 6px; color: var(--soft); font-weight: 600; font-size: 0.9375rem; }
+.others[open] summary .icon { rotate: 90deg; }
 
 /* Figures and charts */
 .views { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
