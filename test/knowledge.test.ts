@@ -67,3 +67,10 @@ test("the energy of a day follows the weight and the sessions, and is left out w
   await save(store, { person: { body: false } });
   assert.equal(await burned(), undefined);
 });
+
+test("what the coach looked up is kept, and listed so that it is not looked up twice", async () => {
+  const { store } = await fakeStore();
+  await save(store, { documents: [{ kind: "research", title: "Is cold water useful after climbing?", body: "Probably not for strength.", load: "search" }] });
+  assert.match(await more(store), /What you researched[^#]*Is cold water useful after climbing\?/);
+  assert.equal((await store.search({ query: "cold water", limit: 5 }))[0]!.kind, "document");
+});

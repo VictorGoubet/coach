@@ -137,6 +137,7 @@ export const fr: Texts = {
     knowledge: "ce qui marche pour toi",
     summary: "résumé",
     portrait: "portrait",
+    research: "recherche",
     nutrition: "alimentation",
   },
 

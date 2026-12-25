@@ -12,11 +12,28 @@ const ROOT = [import.meta.dirname, join(import.meta.dirname, "../../..")].find((
 const read = (file: string) => readFileSync(join(ROOT ?? ".", file), "utf8");
 const text = (value: string) => [{ type: "text" as const, text: value }];
 
-/** One entry with `strength#deload`, a whole file with `playbook`, the list of what exists otherwise. */
+/** The entries that speak of these words, the closest first: their names and what they found, never their whole text. */
+function closest(files: string[], words: string[]): string[] {
+  const entries = files.filter((f) => !["README", "playbook"].includes(f)).flatMap((file) =>
+    read(`knowledge/${file}.md`).split(/^## /m).slice(1).map((part) => {
+      const [name = "", ...rest] = part.split("\n");
+      const [title, body] = [name.toLowerCase(), rest.join("\n").toLowerCase()];
+      const score = words.reduce((sum, w) => sum + (new RegExp(`\\b${w}`).test(title) ? 3 : new RegExp(`\\b${w}`).test(body) ? 1 : 0), 0);
+      return { score, line: `- \`${file}#${name}\`: ${rest.find((l) => l.trim())?.slice(0, 220)}` };
+    }));
+  const best = Math.max(...entries.map((e) => e.score));
+  return entries.filter((e) => e.score > 0 && e.score >= best / 2).sort((a, b) => b.score - a.score).slice(0, 8).map((e) => e.line);
+}
+
+/** One entry with `strength#deload`, a whole file with `playbook`, the entries that match with a few words. */
 export function knowledge(topic: string): string {
   const files = readdirSync(join(ROOT ?? ".", "knowledge")).map((file) => file.replace(/\.md$/, ""));
   const [file = "", entry] = topic.trim().split("#");
-  if (!files.includes(file)) throw new Refused(`Unknown file. There are: ${files.join(", ")}. Then \`file#entry\` for one entry.`);
+  if (!files.includes(file)) {
+    const found = closest(files, topic.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []);
+    if (found.length) return found.join("\n");
+    throw new Refused(`Nothing on that. The files are: ${files.join(", ")}. Try other words, in English, or \`file#entry\`. Not in there: look for a review on the web.`);
+  }
   const whole = read(`knowledge/${file}.md`);
   if (!entry) return whole;
   const found = whole.split(/^(?=## )/m).find((part) => part.startsWith(`## ${entry}\n`));
@@ -40,7 +57,7 @@ function offered(link: Link): Record<string, Tool> {
     },
     ...Object.fromEntries(Object.entries(toolsOf(link)).filter(([name]) => !LOCAL.has(name))),
     knowledge: {
-      description: "What the studies say, and the playbook. `playbook`, or `file#entry` for one entry, such as `strength#deload`. `README` says what is where.",
+      description: "What the studies say, and the playbook. `playbook`, or `file#entry` for one entry, such as `strength#deload`. A few words in English, such as `knee pain`, find the entries. `README` says what is where.",
       inputSchema: { type: "object", properties: { topic: { type: "string" } }, required: ["topic"] },
       run: async ({ topic }) => text(knowledge(String(topic ?? ""))),
     },

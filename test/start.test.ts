@@ -94,7 +94,11 @@ test("any app that speaks the protocol gets the coach, its brief, its knowledge 
 
   assert.match((await call("knowledge", { topic: "strength#deload" })).text, /^## deload\n\n\*\*Certainty/);
   assert.match((await call("knowledge", { topic: "playbook" })).text, /## 10\. Is the plan working/);
-  assert.deepEqual(await call("knowledge", { topic: "../package" }).then((r) => r.isError), true);
+  const found = (await call("knowledge", { topic: "jet lag after a flight" })).text;
+  assert.match(found, /^- `life#travel-and-jet-lag`: \*\*Certainty/);
+  assert.ok(found.length < 3000, "a list to choose from, not the texts");
+  assert.doesNotMatch((await call("knowledge", { topic: "../package" })).text, /"dependencies"/, "nothing outside the folder");
+  assert.equal((await call("knowledge", { topic: "zzzz" })).isError, true);
 });
 
 /** A folder just cloned, a Vercel that says yes to everything, and its address answered by a platform of ours. */

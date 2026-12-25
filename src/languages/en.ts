@@ -128,6 +128,7 @@ export const en = {
     knowledge: "what works for you",
     summary: "summary",
     portrait: "portrait",
+    research: "research",
     nutrition: "nutrition",
   },
 

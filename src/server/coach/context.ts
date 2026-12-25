@@ -293,7 +293,8 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
     !watch_exercises && "They do not trust the exercises their watch recognises: names, loads and sets by muscle from it are left out everywhere, only the time, the heart rate and the totals of sets and repetitions count. Never quote what it recognised, never ask them to confirm it. Use `as_planned` for what they did.",
     section("Watch, last 7 days", await watchWeek(store, today)),
     section("Next 2 weeks", (await store.planned(addDays(today, 1), addDays(today, 14))).filter(ahead).slice(0, 30).map(plannedLine)),
-    section("Other documents", documents.filter((d) => d.load === "search").slice(-15).map((d) => `- [document ${d.id}, ${oneLine(d.kind, 40)}] ${oneLine(d.title, 80)}`)),
+    section("What you researched for them, to open with `show` before you search the web again", documents.filter((d) => d.kind === "research").slice(-40).map((d) => `- [document ${d.id}] ${oneLine(d.title, 100)}`)),
+    section("Other documents", documents.filter((d) => d.load === "search" && d.kind !== "research").slice(-15).map((d) => `- [document ${d.id}, ${oneLine(d.kind, 40)}] ${oneLine(d.title, 80)}`)),
     section("Types of activity with a layout", [[...(await store.layouts()).keys()].join(", ")].filter(Boolean)),
     section("Views of the page", views.slice(0, 15).map((v) => `- [view ${v.id}] ${v.spec.type}: ${oneLine(v.spec.title, 80)}${empty.has(v.id) ? " (EMPTY: no figure for it, change or remove it)" : ""}`)),
     section(
