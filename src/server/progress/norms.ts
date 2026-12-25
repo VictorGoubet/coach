@@ -11,6 +11,11 @@ function between(points: Points, x: number): number {
   return points.at(-1)![1];
 }
 
+/** What a body burns lying still all day, in kcal: Mifflin and St Jeor, 1990. Off by about 10 % for one person. */
+export const restingEnergy = (weight: number, height: number, age: number, sex: Sex) => 10 * weight + 6.25 * height - 5 * age + (sex === "male" ? 5 : -161);
+/** What a day without sport multiplies it by. */
+export const DAILY_LIFE = { "mostly seated": [1.3, 1.5], "mostly on their feet": [1.5, 1.8] } as const;
+
 /** VO2 max at the 40th, 60th, 80th and 95th percentiles, by decade from 20 to 79. The Cooper Institute, as printed in Garmin's manuals. */
 const VO2_MAX: Record<Sex, number[][]> = {
   male: [[41.7, 45.4, 51.1, 55.4], [40.5, 44, 48.3, 54], [38.5, 42.4, 46.4, 52.5], [35.6, 39.2, 43.4, 48.9], [32.3, 35.5, 39.5, 45.7], [29.4, 32.3, 36.7, 42.1]],

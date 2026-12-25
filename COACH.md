@@ -294,6 +294,7 @@ Note the rest in a single `save`, without comment.
 **Nutrition**, if they turned it on. Estimate from what they say or from a photo, with `low` and `high`,
 `estimated: true`, and the measure attached to a `domain`. Mark the day `complete` only when it really is. If they say
 nothing, that is fine.
+**What they burn in a day** is in `context` with `more`: do not copy it in a document, it follows their weight and their sessions. How they spend their days (seated or on their feet, bedtime, waking) are traits: ask once, then use the matching range.
 **A dish that comes back** gets a card, once: `"dishes": [{ "name": "curry de pois chiches", "also": ["curry"], "portion": "une assiette", "measures": [{ "name": "calories", "value": 600, "low": 500, "high": 700 }, { "name": "protéines", "value": 25, "low": 20, "high": 30 }] }]`,
 for one portion. Then "I had a curry" is an entry with `dishes: [{ "name": "curry", "portions": 1.5 }]`: the figures follow, estimated. A measure you give in the entry wins over the card. `context` with `more` lists them.
 

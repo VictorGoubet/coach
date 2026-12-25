@@ -54,3 +54,16 @@ test("the figures to compare with it are worked out, not guessed", async () => {
   assert.match(longest!, /course à pied 14 km \(2026-12-05\)/);
   assert.match(await more(store), /Figures to compare with knowledge/);
 });
+
+test("the energy of a day follows the weight and the sessions, and is left out when the body is", async () => {
+  const { store } = await fakeStore();
+  await save(store, {
+    person: { born: "1996-01-10", sex: "male", height: 180 },
+    measures: [{ name: "poids", unit: "kg", daily: "mean" }, { name: "énergie en séance", unit: "kcal", daily: "sum" }],
+    entries: [{ type: "mesures", title: "Pesée", measures: [{ name: "poids", value: 80 }] }, { type: "course à pied", title: "Sortie", day: "2026-12-20", measures: [{ name: "énergie en séance", value: 2800 }] }],
+  });
+  const burned = async () => (await signals(store)).find((x) => x.startsWith("Energy"));
+  assert.match((await burned())!, /about 1780 at rest, so without sport 23\d0 to 2670 mostly seated, 2670 to 3200 mostly on their feet\. .*at most 100 a day/);
+  await save(store, { person: { body: false } });
+  assert.equal(await burned(), undefined);
+});

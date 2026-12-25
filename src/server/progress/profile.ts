@@ -93,7 +93,7 @@ const MARGIN = 5;
 
 const round = (n: number) => Math.round(n * 10) / 10;
 
-function ageOn(born: string, today: string): number {
+export function ageOn(born: string, today: string): number {
   return Number(today.slice(0, 4)) - Number(born.slice(0, 4)) - (today.slice(5) < born.slice(5) ? 1 : 0);
 }
 
