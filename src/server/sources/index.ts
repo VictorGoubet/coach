@@ -10,7 +10,7 @@ const CONNECTORS: Connector[] = [garmin];
 
 const MINUTE = 60_000;
 const EVERY_MS = 10 * MINUTE;
-const FORCED_EVERY_MS = MINUTE;
+const SOON_MS = MINUTE;
 /** A watch may be uploaded days later, and yesterday is only complete today. */
 const RECENT_DAYS = 7;
 /** How many days are asked for at once. */
@@ -202,12 +202,12 @@ class Source {
     return { recent, all };
   }
 
-  /** One sync at a time, even when several copies of the server run. */
+  /** One sync at a time, even when several copies of the server run. Often while the past is still coming in. */
   private claim(force: boolean): Promise<Row | undefined> {
     return this.use((db) =>
       db.get<Row>(
-        `UPDATE source SET tried_at = ? WHERE name = ? AND (tried_at IS NULL OR tried_at <= ?) AND (paused_until IS NULL OR paused_until <= ?) RETURNING *`,
-        this.at(), this.connector.name, this.at(-(force ? FORCED_EVERY_MS : EVERY_MS)), this.at(),
+        `UPDATE source SET tried_at = ? WHERE name = ? AND (tried_at IS NULL OR tried_at <= CASE WHEN ? OR (error IS NULL AND NOT (history_done AND activities_done)) THEN ? ELSE ? END) AND (paused_until IS NULL OR paused_until <= ?) RETURNING *`,
+        this.at(), this.connector.name, force, this.at(-SOON_MS), this.at(-EVERY_MS), this.at(),
       ),
     );
   }
