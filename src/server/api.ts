@@ -105,7 +105,10 @@ export function createApp(database: Database, credentials: Credentials, options:
     if (c.get("author") !== "person") throw new UserError("The person connects it themselves, on their page, in the settings.", 401);
     return c.json(await sources.get(c.req.param("source")).connect((await c.req.json<{ key?: unknown }>()).key));
   });
-  app.delete("/api/sources/:source", async (c) => c.json(await sources.get(c.req.param("source")).disconnect()));
+  app.delete("/api/sources/:source", async (c) => {
+    if (c.get("author") !== "person") throw new UserError("The person disconnects it themselves, on their page, in the settings.", 401);
+    return c.json(await sources.get(c.req.param("source")).disconnect());
+  });
   app.get("/api/sources/:source/:what", async (c) => c.json(await sources.get(c.req.param("source")).read(c.req.param("what"), c.req.query())));
 
   /** The coach always starts from what the watch knows now. */

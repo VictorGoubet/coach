@@ -2,6 +2,7 @@ import { createGunzip, createGzip } from "node:zlib";
 import { Readable } from "node:stream";
 import { buffer } from "node:stream/consumers";
 import type { Database, Value } from "./db.ts";
+import { cleanImage } from "./image.ts";
 import { indexable } from "./store.ts";
 
 /** In an order that respects the links between tables. Sign-ins and failures are not the person's data. */
@@ -92,7 +93,7 @@ export async function restoreArchive(database: Database, archive: Buffer): Promi
           if (table === "photo") {
             const file = files.get(`photos/${row.id}.${String(row.mime).split("/")[1]}`);
             if (!file) continue; // The daily copies leave photos out.
-            extra.bytes = file;
+            extra.bytes = cleanImage(file)?.bytes ?? file;
             photos++;
           }
           // An entry may be replaced by a later one, which does not exist yet.

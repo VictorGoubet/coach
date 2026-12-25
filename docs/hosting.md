@@ -42,7 +42,7 @@ gh repo create coach --private --source . --push
 Open `https://<project>.vercel.app`: the page asks for the password. The tables are created automatically.
 
 The free database holds 1 GB, which means years of text and about 1,000 photos added from the page, which makes
-them smaller. A photo from the discussion is kept as it is, 4 MB at most. Offers checked on 24 December 2026:
+them smaller. A photo from the discussion keeps its size, 4 MB at most. Offers checked on 24 December 2026:
 https://vercel.com/docs/plans/hobby and https://neon.com/pricing.
 
 ## 3B. Your own machine
@@ -56,7 +56,7 @@ docker build -t coach .
 ```
 
 ```bash
-docker run -d --name coach --restart unless-stopped -p 127.0.0.1:8080:8080 -v coach-data:/data --env-file .env coach
+docker run -d --name coach --restart unless-stopped -p 127.0.0.1:8080:8080 -v coach-data:/data --env-file .env -e COACH_CLIENT_IP_HEADER=X-Forwarded-For coach
 ```
 
 The coach runs in the cloud: it needs a **public HTTPS** address. The simplest is Tailscale Funnel, free and
@@ -67,7 +67,11 @@ tailscale funnel --bg 8080
 ```
 
 The address shown, `https://<machine>.<network>.ts.net`, is the address of the page. A Cloudflare tunnel also
-works, with a domain name. Do not open a port on your home router.
+works, with a domain name: use `CF-Connecting-IP` instead of `X-Forwarded-For` in the command above. Do not open a port
+on your home router.
+
+That header carries the visitor's address, written by Tailscale. Without it all visitors look the same, and a stranger
+who tries passwords would keep you from signing in for 15 minutes.
 
 To update: `git pull`, run `docker build` again, `docker rm -f coach`, then the same `docker run` command. The
 data is in the `coach-data` volume.
@@ -105,12 +109,14 @@ The `[scheduled task]` prefix is required: without it, this text would be kept a
 ## 7. Backup copies
 The repository contains a GitHub workflow that makes an encrypted copy every night and keeps it for 30 days, with
 the photos on Sundays. To turn it on, in the `coach` repository on GitHub: "Settings", "Secrets and variables",
-"Actions", and create three secrets:
-- `COACH_URL` and `COACH_TOKEN`, as above;
-- `BACKUP_PASSWORD`, 12 characters or more. **Keep it in the password manager too**: without it, the copies are
+"Actions":
+- in the "Variables" tab, `COACH_URL`, the address of the page;
+- in the "Secrets" tab, `COACH_TOKEN`, as above;
+- in the "Secrets" tab, `BACKUP_PASSWORD`, 12 characters or more. **Keep it in the password manager too**: without it, the copies are
   unreadable, for everyone.
 
-Start a first copy: "Actions" tab, "Backup", "Run workflow". The date then appears in the settings, and the coach
+Until then the runs are marked "skipped", and the settings of the page say "Last backup: none". Start a first copy:
+"Actions" tab, "Backup", "Run workflow". The date then appears in the settings, and the coach
 warns you if the copies stop for more than 3 days. Free GitHub keeps 500 MB: with many photos, download a copy
 from time to time instead, from the settings, "Download everything" ("Tout télécharger").
 
@@ -137,6 +143,18 @@ docker run --rm -v coach-data:/data -v "$PWD/coach.tar.gz:/tmp/coach.tar.gz:ro" 
 ```
 
 This is also the way to move from A to B, or the other way round. The watch has to be connected again.
+
+## 8. Keep it safe
+Coach is only as safe as the accounts that hold it. Once is enough:
+- **Two-factor sign-in** on GitHub, Vercel, Neon and Claude. Whoever enters one of them can read everything.
+- **You alone on the repository**: "Settings", "Collaborators". What is pushed to `main` goes online with access to your
+  data.
+- **A password made by the password manager**, not one you use elsewhere.
+- **Vercel**: in the project, "Settings", "Deployment Protection", keep "Vercel Authentication" on. It closes the other
+  addresses of the project.
+- **Claude**: in the privacy settings, choose whether your conversations may improve the models. See
+  [ai-access.md](ai-access.md).
+- **Backups on**, section 7: they are the only way back from something erased by mistake.
 
 ## If the phone is lost
 Change `COACH_PASSWORD` and redeploy: all browsers are signed out. Changing `COACH_TOKEN` replaces the coach's

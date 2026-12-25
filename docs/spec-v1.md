@@ -155,8 +155,10 @@ View components: curve, bars, key figure, calendar, list, text.
 
 ## 10. Security
 - HTTPS everywhere. Nothing can be read without logging in, photos included.
-- The Garmin key is pasted on the page, never in the discussion, and the coach has no access to it.
-- Page: long password, `HttpOnly` cookie, limited attempts.
+- The Garmin key is pasted on the page, never in the discussion, and the coach has no access to it. Only the page connects or disconnects a source.
+- Page: long password, `HttpOnly` cookie, attempts limited even when they are sent all at once.
+- Photos lose the place, the date and the device they carry before they are stored.
+- Erasing asks the person first, in the session.
 - `bin/coach`: separate token that can be revoked, kept in the "network secrets" of the Claude environment, never
   in a repository.
 - Encrypted daily backup outside the server. Full export: JSON and photos.

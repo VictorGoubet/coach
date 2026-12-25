@@ -30,6 +30,10 @@ Sources:
 - https://code.claude.com/docs/en/agent-sdk/overview
 - https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan
 
+## What Anthropic keeps
+On a personal plan, Claude Code included, a privacy setting decides whether conversations may train the models: kept
+5 years if so, 30 days otherwise. Checked on 2026-12-25: https://code.claude.com/docs/en/data-usage
+
 ## Subscription provided by an employer
 Not recommended here, even if it is technically possible:
 - the account and its data are managed by the company. Its Primary Owner can export the conversations.

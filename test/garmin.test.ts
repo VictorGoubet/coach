@@ -363,6 +363,7 @@ test("the coach reads anything else on demand, thinned out and in clear units", 
   assert.equal((await send("GET", "sources/garmin/settings")).status, 400);
   assert.equal((await send("GET", "sources/garmin/hydration?from=2026-01-01")).status, 400);
   assert.equal((await send("GET", "sources/garmin/cycle")).status, 404);
+  assert.equal((await send("DELETE", "sources/garmin")).status, 401, "the coach cannot");
   await send("DELETE", "sources/garmin", undefined, "person");
   assert.equal((await send("GET", "sources/garmin/sleep")).status, 409);
 });
