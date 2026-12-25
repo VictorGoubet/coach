@@ -76,6 +76,17 @@ test("exercises are named in the person's language, known before or not", async 
   assert.equal(compose("banana_thing", "row", subjects), "tirage horizontal (banana thing)");
 });
 
+test("one exercise the source writes in two ways is counted once", async () => {
+  const { store } = await fakeStore();
+  const lift = () => gym("1", "2026-12-20", did("tricep_extension", "triceps_extension", "muscle_triceps", 3, 30, 20));
+  const measures = ["extension triceps", "tricep extension"].map((subject) => ({ name: "séries par exercice", subject, unit: "", daily: "sum" as const }));
+  const values = (sets: number[]) => sets.map((value, i) => ({ name: "séries par exercice", subject: measures[i]!.subject, value }));
+  await store.save({ measures, entries: [{ type: "gym", title: "Told twice", day: "2026-12-20", measures: values([3, 3]) }, { type: "gym", title: "Two of them", day: "2026-12-21", measures: values([2, 4]) }] });
+  await store.saveActivities("garmin", [{ ...lift(), day: "2026-12-22" }], false);
+  assert.equal((await store.measures()).filter((m) => m.name === "séries par exercice").length, 1);
+  assert.equal((await stats(store, { name: "séries par exercice", subject: "extension triceps", agg: "sum" })).value, 3 + 2 + 4 + 3);
+});
+
 test("the coach reads each exercise once, not once per figure", async () => {
   const { store } = await setup();
   assert.equal((await more(store)).match(/rowing assis à la poulie, squat/g)?.length, 1);

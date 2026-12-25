@@ -1224,6 +1224,14 @@ export class Store {
   /** An exercise takes its name in the language of its measure, unless someone gave it another, and keeps its muscle. */
   private async settleDetail(known: MeasureRow, v: WatchValue, names: WatchName[]): Promise<void> {
     if (!DETAILS.includes(v.key)) return;
+    // A source may write one exercise in two ways, which are one in the person's language.
+    const words = new Set(this.wordsFor(v, names).map(normal));
+    const twin = (await this.measures()).find((m) => m.id !== known.id && m.name === known.name && m.unit === known.unit && m.subject !== null && words.has(normal(m.subject)));
+    if (twin) {
+      await this.db.all("DELETE FROM measure_value v USING measure_value kept WHERE v.measure_id = ? AND kept.measure_id = ? AND kept.entry_id = v.entry_id AND kept.value = v.value", twin.id, known.id);
+      await this.mergeMeasure(twin.id, known.id);
+      known = (await this.measures()).find((m) => m.id === known.id)!;
+    }
     const wanted = (names.find((n) => normal(n.name) === normal(known.name)) ?? names[0]!).subject ?? null;
     const theirs = known.subject !== null && known.subject !== wanted && this.wordsFor(v, names).some((n) => normal(n) === normal(known.subject!));
     const part = known.part ?? v.part ?? null;
