@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { createApp } from "../src/server/api.ts";
 import { restoreArchive } from "../src/server/archive.ts";
 import { stats } from "../src/server/stats.ts";
@@ -443,6 +444,20 @@ test("a database from before keeps its connection and what was erased", async ()
   await settled();
   assert.deepEqual((await send("GET", "journal")).json.entries.map((e: { title: string }) => e.title), ["Session 5"]);
   assert.ok(await t.store.db.get("SELECT 1 FROM source_seen WHERE uid = 'measure-poids'"));
+});
+
+test("a copy made before 1.3 still knows what was erased", async () => {
+  const table = gunzipSync(Buffer.from(await (await app.request("/api/export", { headers: { Authorization: `Bearer ${TOKEN}` } })).arrayBuffer()));
+  const size = parseInt(table.toString("ascii", 124, 136), 8);
+  const dump = JSON.parse(table.toString("utf8", 512, 512 + size));
+  delete dump.source_seen;
+  dump.garmin_seen = [{ uid: "garmin-measure-poids" }, { uid: "garmin-activity-4" }];
+  const old = Buffer.from(JSON.stringify(dump));
+  const header = Buffer.from(table.subarray(0, 512));
+  header.write(`${old.length.toString(8).padStart(11, "0")}\0`, 124, "ascii");
+  const other = await fakeStore();
+  await restoreArchive(other.database, gzipSync(Buffer.concat([header, old, Buffer.alloc(1536 - (old.length % 512))])));
+  assert.deepEqual((await other.store.db.all<{ uid: string }>("SELECT uid FROM source_seen ORDER BY uid")).map((r) => r.uid), ["garmin-activity-4", "measure-poids"]);
 });
 
 test("another source is one more connector: its activities and days come in beside the first", async () => {

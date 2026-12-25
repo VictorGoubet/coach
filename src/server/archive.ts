@@ -77,6 +77,8 @@ export async function restoreArchive(database: Database, archive: Buffer): Promi
     at += BLOCK + size + padding(size).length;
   }
   const dump = JSON.parse(files.get("coach.json")!.toString()) as Record<string, Record<string, unknown>[]>;
+  // Copies made before 1.3 keep what was erased under another name.
+  dump.source_seen ??= (dump.garmin_seen ?? []).map((r) => ({ uid: String(r.uid).replace(/^garmin-measure-/, "measure-") }));
   return database.use((db) =>
     db.transaction(async () => {
       if (await db.get("SELECT 1 FROM message UNION ALL SELECT 1 FROM entry UNION ALL SELECT 1 FROM document UNION ALL SELECT 1 FROM planned LIMIT 1"))

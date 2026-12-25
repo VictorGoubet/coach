@@ -44,11 +44,17 @@ export function Today() {
   const { data, error, reload } = useApi<PageData>("page");
   const [chosen, setChosen] = useState<string | null>(null);
   const freshness = (sources: SourceStatus[]) => sources.map((s) => s.last_ok).join();
+  const filling = data?.sources.some((s) => s.history_from) ?? false;
   const synced = data?.sources.some((s) => s.connected) ? freshness(data.sources) : undefined;
   useEffect(() => {
-    // The page shows what it knows at once, then again if a source has more.
-    if (synced !== undefined) api<SourceStatus[]>("sources/sync", { method: "POST" }).then((s) => freshness(s) !== synced && reload(), () => {});
-  }, [synced, reload]);
+    if (synced === undefined) return;
+    // The page shows what it knows at once, then again if a source has more, and goes on while the past is coming in.
+    const sync = () => api<SourceStatus[]>("sources/sync", { method: "POST" }).then((s) => freshness(s) !== synced && reload(), () => {});
+    void sync();
+    if (!filling) return;
+    const timer = setInterval(sync, 65_000);
+    return () => clearInterval(timer);
+  }, [synced, filling, reload]);
   if (!data) return <p className="empty">{error ?? t.loading}</p>;
   const shown = data.week.find((d) => d.day === chosen) ?? data.week.find((d) => d.day === data.today)!;
   // What answers a planned item already shows with it.
