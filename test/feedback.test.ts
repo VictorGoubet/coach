@@ -58,26 +58,26 @@ test("a dish fills the day, portion by portion, as a range", async () => {
 });
 
 test("a pain keeps one level a day, with its place and side", async () => {
-  const saved = await t.store.save({ events: [{ title: "Pied douloureux", start: "2026-12-20", end: null, effect: "adapt", pain: { place: "talon", side: "left", level: 6, day: "2026-12-20" } }] });
+  const saved = await t.store.save({ events: [{ title: "Mollet douloureux", start: "2026-12-20", end: null, effect: "adapt", pain: { place: "mollet", side: "right", level: 6, day: "2026-12-20" } }] });
   const id = t.ids(saved, "events")[0]!;
   await t.store.save({ events: [{ id, pain: { level: 4 } }] });
   await t.store.save({ events: [{ id, pain: { level: 3 } }] });
-  assert.deepEqual((await t.store.events())[0]!.pain, { place: "talon", side: "left", levels: [{ day: "2026-12-20", level: 6 }, { day: TODAY, level: 3 }] });
-  assert.match(await essential(t.store), /Hurts: talon, left side, out of 10: 6 on .*3 on /);
+  assert.deepEqual((await t.store.events())[0]!.pain, { place: "mollet", side: "right", levels: [{ day: "2026-12-20", level: 6 }, { day: TODAY, level: 3 }] });
+  assert.match(await essential(t.store), /Hurts: mollet, right side, out of 10: 6 on .*3 on /);
   await assert.rejects(t.store.save({ events: [{ title: "Mal", effect: "none", pain: { level: 3 } }] }), /where it hurts/);
 });
 
 test("a session that depends on something is counted as nothing until it is known which one it was", async () => {
   await t.store.save({ measures: [{ name: "distance", unit: "km", daily: "sum" }] });
   const saved = await t.store.save({ planned: [{ title: "Footing", type: "course", start: "2026-12-23", silence: "done", choices: [
-    { if: "le pied va bien", title: "10 km", measures: [{ name: "distance", value: 10 }] },
+    { if: "le mollet va bien", title: "10 km", measures: [{ name: "distance", value: 10 }] },
     { if: "il tire un peu", title: "5 km", content: "Doucement", measures: [{ name: "distance", value: 5 }] },
     { if: "il fait mal", title: "Repos", rest: true },
   ] }] });
   const id = t.ids(saved, "planned")[0]!;
   const one = async () => (await t.store.planned("2026-12-23", "2026-12-23"))[0]!;
   assert.equal((await one()).state, "unknown");
-  assert.match(await essential(t.store), /depends on: 1, le pied va bien/);
+  assert.match(await essential(t.store), /depends on: 1, le mollet va bien/);
   await t.store.save({ planned: [{ id, choose: 2 }] });
   assert.deepEqual([(await one()).state, (await one()).content, (await one()).chosen, (await one()).measures[0]!.value], ["supposed", "Doucement", 2, 5]);
   await t.store.save({ planned: [{ id, choose: 3 }] });
@@ -109,16 +109,16 @@ test("one passage of a document changes, only when it is found once", async () =
 
 test("an event without an end names only the sessions of the next days", async () => {
   await t.store.save({ planned: Array.from({ length: 24 }, (_, i) => ({ title: `Séance ${i}`, type: "sport", start: addDays(TODAY, i), silence: "done" as const })) });
-  const saved = await t.store.save({ events: [{ title: "Pied", start: "2026-12-10", end: null, effect: "adapt" }] });
+  const saved = await t.store.save({ events: [{ title: "Mollet", start: "2026-12-10", end: null, effect: "adapt" }] });
   assert.equal((saved.sessions_during as object[]).length, 10);
 });
 
 test("the coach reads what was said of the item, the page keeps every word", async () => {
-  const run = await t.say(`${"Rien de particulier au bureau aujourd'hui. ".repeat(12)}Le footing de ce matin était dur, talon sensible. ${"Et sinon on part en vacances bientôt. ".repeat(8)}`);
+  const run = await t.say(`${"Rien de particulier au bureau aujourd'hui. ".repeat(12)}Le footing de ce matin était dur, mollet sensible. ${"Et sinon on part en vacances bientôt. ".repeat(8)}`);
   const other = await t.say("Tu peux me rappeler mon menu de la semaine ?");
-  const id = t.ids(await t.store.save({ messages: [run, other], entries: [{ type: "course", title: "Footing", text: "Talon sensible" }] }), "entries")[0]!;
+  const id = t.ids(await t.store.save({ messages: [run, other], entries: [{ type: "course", title: "Footing", text: "Mollet sensible" }] }), "entries")[0]!;
   const brief = await t.store.show("entry", id, true) as { said: { id: number; text: string }[]; other_messages: number[] };
-  assert.deepEqual([brief.said.map((m) => m.text), brief.other_messages], [["Le footing de ce matin était dur, talon sensible."], [other]]);
+  assert.deepEqual([brief.said.map((m) => m.text), brief.other_messages], [["Le footing de ce matin était dur, mollet sensible."], [other]]);
   assert.equal(((await t.store.show("entry", id)).said as object[]).length, 2);
 });
 
@@ -187,7 +187,7 @@ test("the person is asked how it went once, at the end of the day, on the browse
   assert.equal(received.length, 1);
 
   await t.store.save({ events: [
-    { title: "Pied", start: "2026-12-20", end: null, effect: "adapt", ask_on: TODAY, ask: "Comment va ton pied ?" },
+    { title: "Mollet", start: "2026-12-20", end: null, effect: "adapt", ask_on: TODAY, ask: "Comment va ton mollet ?" },
     { title: "Mariage", start: "2026-12-23", effect: "none", ask_on: TODAY },
     { title: "Vieux", start: "2026-12-01", effect: "none", ask_on: "2026-12-10" },
   ] });
@@ -197,7 +197,7 @@ test("the person is asked how it went once, at the end of the day, on the browse
   t.on(TODAY, "17:00");
   await Promise.all([wake(), wake()]);
   await wake();
-  assert.deepEqual(received.slice(1), ["Comment va ton pied ?"]);
+  assert.deepEqual(received.slice(1), ["Comment va ton mollet ?"]);
   t.on("2026-12-25", "17:00");
   await wake();
   assert.match(received[2]!, /^Mariage/);

@@ -1,6 +1,6 @@
 # Time and silence
 
-## Requested by Victor
+## The rules
 - The coach knows what day it is, and what is planned today and tomorrow.
 - **If nothing is said, the sessions were done.**
 - **For nutrition, without information, it is unknown.**

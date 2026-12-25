@@ -11,7 +11,7 @@ Checked on 2026-12-24 in the official documentation. To check again before build
 | Change model | Yes | Claude only | Tools that support MCP |
 | Weak point | Variable cost | For yourself only, depends on a rule that can change | Experience split in two; the page is separate |
 
-**Victor's choice: the coach runs in Claude Code**, a variant of C with hooks added.
+**Chosen: the coach runs in Claude Code**, a variant of C with hooks added.
 Details in [claude-code.md](claude-code.md).
 A stays open for later: the same tools would serve our own app with an API key.
 
@@ -45,4 +45,4 @@ Not recommended here, even if it is technically possible:
 Source: https://support.claude.com/en/articles/13346720-export-your-organization-s-data
 
 ## Voice
-Dictation with the microphone, decided by Victor: the text arrives like a normal message, nothing to build.
+Dictation with the microphone: the text arrives like a normal message, nothing to build.

@@ -59,10 +59,10 @@ test("the coach sees what comes, what goes on and what to ask", async () => {
 
 test("feelings are kept with their day, and several low ones make a signal", async () => {
   const low = (start: string, title: string) => ({ title, start, effect: "none" as const, feeling: "low" as const });
-  await t.store.save({ events: [low("2026-12-15", "Pas en forme"), low("2026-12-22", "Fatigue"), { title: "Peu d'énergie", start: "2026-12-25", effect: "lighter", feeling: "low", note: "Train à 19 h 40" }] });
+  await t.store.save({ events: [low("2026-12-15", "Pas en forme"), low("2026-12-22", "Fatigue"), { title: "Peu d'énergie", start: "2026-12-25", effect: "lighter", feeling: "low", note: "Garde de nuit" }] });
   const before = await essential(t.store);
   assert.match(before, /How they felt[^#]*Pas en forme[^#]*Fatigue/);
-  assert.match(before, /In their life[^#]*Peu d'énergie.*tomorrow\. Feels low\. lighter sessions\. Train à 19 h 40/);
+  assert.match(before, /In their life[^#]*Peu d'énergie.*tomorrow\. Feels low\. lighter sessions\. Garde de nuit/);
   assert.doesNotMatch(before, /Felt low/);
   await t.store.save({ events: [low("2026-12-24", "Pas dormi")] });
   assert.match(await essential(t.store), /Felt low 3 times/);

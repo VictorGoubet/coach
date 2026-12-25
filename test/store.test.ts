@@ -142,11 +142,11 @@ test("a correction replaces the entry and keeps its links", async () => {
 
 test("documents keep their versions and who wrote them", async () => {
   const { store, ids } = await fakeStore();
-  const [id] = ids(await store.save({ documents: [{ kind: "constraints", title: "Constraints", body: "3 × 10 km", load: "always" }] }), "documents");
-  await store.save({ documents: [{ id: id!, body: "2 × 10 km" }] }, "person");
+  const [id] = ids(await store.save({ documents: [{ kind: "constraints", title: "Constraints", body: "4 × 2 km", load: "always" }] }), "documents");
+  await store.save({ documents: [{ id: id!, body: "3 × 2 km" }] }, "person");
   await store.save({ documents: [{ id: id!, review_on: "2027-01-10" }] });
   const doc = (await store.documents())[0]!;
-  assert.deepEqual([doc.body, doc.author, doc.review_on], ["2 × 10 km", "person", "2027-01-10"]);
+  assert.deepEqual([doc.body, doc.author, doc.review_on], ["3 × 2 km", "person", "2027-01-10"]);
   assert.equal(((await store.show("document", id!)).versions as unknown[]).length, 2);
 });
 
@@ -220,12 +220,12 @@ test("a session cannot be missed and counted at once", async () => {
 
 test("the coach cannot write over the person's own correction without reading it", async () => {
   const { store, ids } = await fakeStore();
-  const [id] = ids(await store.save({ documents: [{ kind: "constraints", title: "Constraints", body: "3 × 10 km", load: "always" }] }), "documents");
-  await store.save({ documents: [{ id: id!, body: "2 × 10 km" }] }, "person");
-  await assert.rejects(() => store.save({ documents: [{ id: id!, body: "3 × 10 km, 2 strength" }] }), /"read_version": 2[\s\S]*2 × 10 km/);
-  await store.save({ documents: [{ id: id!, body: "2 × 10 km, 2 strength", read_version: 2 }] });
-  await store.save({ documents: [{ id: id!, body: "2 × 10 km, 1 strength" }] });
-  assert.equal((await store.documents())[0]!.body, "2 × 10 km, 1 strength");
+  const [id] = ids(await store.save({ documents: [{ kind: "constraints", title: "Constraints", body: "4 × 2 km", load: "always" }] }), "documents");
+  await store.save({ documents: [{ id: id!, body: "3 × 2 km" }] }, "person");
+  await assert.rejects(() => store.save({ documents: [{ id: id!, body: "4 × 2 km, 2 strength" }] }), /"read_version": 2[\s\S]*3 × 2 km/);
+  await store.save({ documents: [{ id: id!, body: "3 × 2 km, 2 strength", read_version: 2 }] });
+  await store.save({ documents: [{ id: id!, body: "3 × 2 km, 1 strength" }] });
+  assert.equal((await store.documents())[0]!.body, "3 × 2 km, 1 strength");
 });
 
 test("a mistake names the field to fix", async () => {

@@ -16,7 +16,7 @@ same server. The session calls the API through `bin/coach`, without dependencies
 - No table name, field or rule is about sport. Interface in French, code in English (since 1.2: everything in English, page in the language of your choice).
 - Without information: `silence` decides (`done` or `unknown`). "Assumed" is never stored.
 - Output of a hook < 9,000 characters. No access without authentication, photos included.
-- **No commit** (Victor's request). Execution: directly in this session.
+- **No commit** (requested). Execution: directly in this session.
 
 ## Choices set by this plan
 - **A single write command, `save`**: JSON on standard input, one transaction. It groups `note`, `plan`, `doc`,
@@ -49,7 +49,7 @@ same server. The session calls the API through `bin/coach`, without dependencies
 
 ### 3. Calculations: `src/server/stats.ts`, `test/stats.test.ts`
 - [x] `stats(store, query)`: `value`, `confirmed`, `supposed`, range, days used and left out
-- [x] Tests: 3 × 10 km without saying anything = 30 km assumed; breakfast alone left out; trend
+- [x] Tests: planned outings without saying anything = their distance assumed; breakfast alone left out; trend
 
 ### 4. Context: `src/server/context.ts`, `test/context.test.ts`
 - [x] `essential(store)`, `more(store, limit)`, `turn(store)`

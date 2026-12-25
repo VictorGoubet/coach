@@ -10,7 +10,7 @@
       │                 │
       └─ Tracking page ◄┘
 
-Decided by Victor: everything happens in Claude Code, with all its features. Claude calls the tools by itself,
+Everything happens in Claude Code, with all its features. Claude calls the tools by itself,
 and the session guarantees that nothing is forgotten.
 
 ## The principle against forgetting (proposed)
@@ -19,7 +19,7 @@ Claude decides **what** to note and how to interpret it. The code guarantees tha
 | Moment | Hook | What happens for certain |
 |---|---|---|
 | The session starts, resumes or has just been compacted | `SessionStart` | Date, coach context, today's and tomorrow's program are loaded |
-| Victor sends a message | `UserPromptSubmit` | His exact words are saved, marked "to process". The date and time are given to Claude again |
+| The person sends a message | `UserPromptSubmit` | Their exact words are saved, marked "to process". The date and time are given to Claude again |
 | Claude wants to finish its answer | `Stop` | If a message is still "to process", it must first note it or mark it "nothing to keep" |
 | The conversation is about to be summarized | `PreCompact` | Instruction on what the summary must keep |
 
@@ -28,7 +28,7 @@ Claude decides **what** to note and how to interpret it. The code guarantees tha
 - A scheduled task picks up whatever is still "to process".
 - Platform unreachable: the hook tells Claude, who warns the person. It never pretends to have noted
   something.
-- Messages from scheduled tasks also go through `UserPromptSubmit`: tell them apart from what Victor said.
+- Messages from scheduled tasks also go through `UserPromptSubmit`: tell them apart from what the person said.
 - Sessions are disposable: opening a new one loses nothing.
 
 ## Tools

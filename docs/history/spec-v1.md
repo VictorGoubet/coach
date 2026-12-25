@@ -1,6 +1,6 @@
 # Specification v1
 
-Status: **approved by Victor on 2026-12-24.** Updated the same day for 1.1: Garmin watch, free hosting,
+Status: **approved on 2026-12-24.** Updated the same day for 1.1: Garmin watch, free hosting,
 Postgres database, dictation instead of calls. The other notes give the context.
 
 ## 1. Purpose
@@ -24,10 +24,10 @@ still attached to a person.
 |---|---|---|
 | Our app with an API key | No | Discussion, voice and photos to build, AI paid per use |
 | Claude app (chat) and connector | No | Nothing guarantees that Claude reads and notes every time |
-| **Claude Code, hooks and platform** | **Yes, Victor's choice** | Voice and photos already there, and the hooks guarantee the memory |
+| **Claude Code, hooks and platform** | **Yes** | Voice and photos already there, and the hooks guarantee the memory |
 
 ## 4. The parts
-A single repository, Victor's choice. A development session must not note anything in the journal: it is opened
+A single repository. A development session must not note anything in the journal: it is opened
 in an environment without `COACH_URL`, where the hooks and tools stay silent.
 
 **The platform.** A server (Node, TypeScript, Hono) and the tracking page (React, Vite, can be installed on the
@@ -119,8 +119,7 @@ applies to them too.
 The instructions given to Claude are in English, and the coach speaks the person's language.
 - Setup: listen first, ask again only for what is missing, have the person read the portrait.
 - Speak the language of the person's sport, and follow what matters in that one.
-- Respect the written constraints. For Victor: 3 × 10 km and 2 × 1 h of strength training, fixed volume; content
-  can be changed for the 2 strength sessions and 1 run.
+- Respect the written constraints. If the volume is fixed, only the content changes.
 - Suggest, explain, accept a refusal. Never blame.
 - During a session: short answers, one suggestion at a time.
 - Nutrition: ranges, never false precision. Active only if the person wants it.

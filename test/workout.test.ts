@@ -12,7 +12,7 @@ import { fakeStore } from "./helpers.ts";
 const PUSH = [
   { name: "développé couché", sets: 4, reps: [8, 12] as [number, number], load: 60, rest: 90, gear: "barre" },
   { name: "pec fly", sets: 3, reps: 10, circuit: "A" },
-  { name: "rowing coudes ouverts", sets: 3, reps: 10, circuit: "A", rest: 120 },
+  { name: "rowing sur banc", sets: 3, reps: 10, circuit: "A", rest: 120 },
   { name: "presse à cuisses", sets: 4, reps: 10, load: 140, or: [{ name: "leg curl", load: 80 }, "squat"], pick: 2, more: { tempo: "3-1-1" } },
 ];
 const program = { title: "Force", sessions: [{ title: "Haut", type: "musculation", days: [4], duration: "1 h", aim: "Pecs", exercises: PUSH }, { title: "Footing", type: "course à pied", or_days: [6, 7] }] };
@@ -31,7 +31,7 @@ test("a session opens with everything needed in front of the machine", async () 
   await store.save({
     measures: [{ name: "charge", subject: "développé couché", unit: "kg", daily: "max" }],
     entries: [["2026-12-10", 62.5], ["2026-12-17", 57.5]].map(([day, value]) => ({ type: "musculation", title: "Haut", day: String(day), measures: [{ name: "charge", subject: "développé couché", value: Number(value), group: 1 }] })),
-    exercise_cards: [{ name: "rowing coudes ouverts", gear: "haltères", per_hand: true, picture: "dumbbell incline row", muscles: ["dos"], more: { banc: "cran 3" } }],
+    exercise_cards: [{ name: "rowing sur banc", gear: "haltères", per_hand: true, picture: "dumbbell incline row", muscles: ["dos"], more: { banc: "cran 3" } }],
   });
   const { blocks, aim, duration } = await sessionPage(store, "planned", now);
   assert.deepEqual([aim, duration, blocks.map((b) => b.steps.length)], ["Pecs", "1 h", [1, 2, 1]]);
@@ -65,7 +65,7 @@ test("the card of an exercise keeps the person's name, compares only the same ge
 test("one exercise changes for a day, or in the program and the sessions to come", async () => {
   const { store, now, later, names } = await setup();
   await store.save({ adjust: [{ planned_id: now, was: "développé couché", is: { name: "pompes" } }, { planned_id: now, was: "pec fly", is: null }, { planned_id: now, is: { name: "gainage", reps: 60, unit: "s" }, after: "pompes" }] });
-  assert.deepEqual(await names(now), ["pompes", "gainage", "rowing coudes ouverts", "presse à cuisses"]);
+  assert.deepEqual(await names(now), ["pompes", "gainage", "rowing sur banc", "presse à cuisses"]);
   const [day] = await store.plannedById([now]);
   assert.deepEqual(day!.exercises[0], { name: "pompes", sets: 4, reps: [8, 12], rest: 90 }, "the load and the gear were those of the other one");
   assert.equal((await names(later))[0], "développé couché");

@@ -1,6 +1,6 @@
 # Memory over years
 
-## Role of the platform (approved by Victor)
+## Role of the platform
 Store and manage long-term memory well: goals, stats, strategies, history of sessions over years.
 This is what Claude alone cannot hold, limited by its context and its memory.
 And a beautiful tracking page that shows all of it.

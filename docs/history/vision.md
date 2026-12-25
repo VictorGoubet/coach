@@ -17,12 +17,6 @@ uses them to show beautiful tracking.
 7. **Phone first.**
 8. **Interchangeable model**, Claude first. It must accept images.
 
-## First user: Victor
-- 3 × 10 km of running and 2 × 1 h of strength training per week.
-- Fixed volume: do not add any.
-- Can be changed: the content of the 2 strength sessions and of **one** of the 3 runs.
-- Physical goal: to be defined during setup.
-
 ## What would be a failure (proposed)
 - Having to fill in forms.
 - A coach that forgets, or that asks again a question already answered.
