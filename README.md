@@ -25,19 +25,21 @@
 
 <p align="center">
   <img src="assets/today.png" alt="Today: the session planned, the week and the watch" width="200" />
-  <img src="assets/trends.png" alt="Trends: every measure and how it moves" width="200" />
-  <img src="assets/history.png" alt="History: everything that happened" width="200" />
+  <img src="assets/program.png" alt="Program: what you and the coach agreed on" width="200" />
+  <img src="assets/trends.png" alt="Stats: every measure and how it moves" width="200" />
   <img src="assets/me.png" alt="Me: the silhouette, the rank and the coach's check-up" width="200" />
 </p>
 
 <p align="center"><sub>Made-up data</sub></p>
 
 The coach is Claude, in Claude Code. You talk to it from your phone, typing or dictating, with photos if you like.
-It plans, adapts, and files what you say in a memory made to last for years. A web page shows the plan, the trends
-and the whole history.
+It plans, adapts, and files what you say in a memory made to last for years. A web page puts it in order: the program
+you agreed on, the day, the figures and the whole history.
 
 - **Any sport**: none is written in the code. Bouldering, swimming, judo or wheelchair racing, the coach creates the
   measures it needs.
+- **Talk freely**: your habits, your body, your odd program, in any order. The coach sorts it, and what fits no box gets its
+  own.
 - **Where you are**: a silhouette in 3D shaped by your figures, a rank for your age and sex from Peasant to Æthernal, your
   goals, and what the coach makes of it.
 - **Nothing to fill in**: a planned session you say nothing about is done, and food you say nothing about is unknown.

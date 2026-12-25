@@ -82,6 +82,36 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 3px; }
 .about input[type="number"] { width: 84px; text-align: right; }
 input[type="checkbox"] { width: 24px; height: 24px; accent-color: var(--accent); flex: none; }
 
+.latest { display: flex; align-items: center; gap: 12px; background: var(--card); border-radius: 22px; padding: 12px 16px; margin-bottom: 12px; min-height: 68px; }
+.latest img { width: 40px; height: 52px; object-fit: cover; border-radius: 10px; background: var(--fill); }
+.latest img + img { margin-left: -26px; box-shadow: 0 0 0 2px var(--card); }
+.latest > span { flex: 1; display: grid; }
+.latest b { font-weight: 600; }
+.latest .icon:last-child { width: 18px; height: 18px; color: var(--soft); opacity: 0.6; }
+.traits h3 { padding-top: 14px; margin: 0; }
+.traits h3 + details { border: 0; }
+.traits summary b, .sessions b { overflow-wrap: anywhere; }
+
+/* The program */
+.phases { margin-top: 20px; }
+.phases ol { display: flex; gap: 5px; margin: 0 0 6px; }
+.phases li { flex: 1; }
+.phases button { display: block; width: 100%; padding: 12px 0; border-radius: 6px; }
+.phases button::before { content: ""; display: block; height: 6px; border-radius: 3px; background: #48484b; }
+.phases .past::before { background: var(--supposed); }
+.phases .now::before { background: var(--accent); }
+.phases [aria-pressed="true"]::before { outline: 1.5px solid var(--ink); outline-offset: 2px; }
+.phases .text { margin-top: 6px !important; font-size: 0.9375rem; }
+.busy { display: grid; grid-template-columns: repeat(7, 1fr); justify-items: center; padding: 14px 0; }
+.busy span { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; color: var(--soft); font-size: 0.8125rem; font-weight: 600; }
+.busy .on { background: var(--accent); color: #fff; }
+.sessions .line > span { display: grid; padding: 13px 0; color: inherit; }
+.sessions .line b { font-weight: 600; }
+.sessions .note { color: var(--soft); }
+.aim { color: var(--soft); font-size: 0.9375rem; margin-top: 14px; }
+.aim b { color: var(--ink); }
+.changes p { gap: 2px; overflow-wrap: anywhere; }
+
 /* The week */
 .week { display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 14px; }
 .week button { display: grid; justify-items: center; gap: 4px; padding: 4px 0; min-height: 76px; border-radius: 14px; }

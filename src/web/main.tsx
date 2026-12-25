@@ -6,15 +6,17 @@ import { History } from "./History.tsx";
 import { Icon } from "./Icon.tsx";
 import { setLanguage, t } from "./language.ts";
 import { Me } from "./Me.tsx";
+import { Program } from "./Program.tsx";
 import { Photos } from "./Photos.tsx";
 import { Settings } from "./Settings.tsx";
 import "./style.css";
 import { Today } from "./Today.tsx";
 import { Trends } from "./Trends.tsx";
 
-const TABS = ["today", "trends", "history", "photos", "me"] as const;
-/** The settings open from Me, without a tab of their own. */
-const SCREENS = [...TABS, "settings"] as const;
+const TABS = ["today", "program", "trends", "history", "me"] as const;
+/** These open from Me, without a tab of their own. */
+const UNDER_ME = ["photos", "settings"] as const;
+const SCREENS = [...TABS, ...UNDER_ME] as const;
 const currentScreen = () => SCREENS.find((name) => name === location.hash.slice(1)) ?? "today";
 
 function App() {
@@ -47,6 +49,7 @@ function Pages({ onSignOut }: { onSignOut: () => void }) {
     <>
       <main key={tab}>
         {tab === "today" && <Today />}
+        {tab === "program" && <Program />}
         {tab === "trends" && <Trends />}
         {tab === "history" && <History />}
         {tab === "photos" && <Photos />}
@@ -55,7 +58,7 @@ function Pages({ onSignOut }: { onSignOut: () => void }) {
       </main>
       <nav>
         {TABS.map((name) => (
-          <a key={name} href={`#${name}`} aria-current={name === (tab === "settings" ? "me" : tab) ? "page" : undefined}><Icon name={name} />{t.tabs[name]}</a>
+          <a key={name} href={`#${name}`} aria-current={name === (UNDER_ME.some((u) => u === tab) ? "me" : tab) ? "page" : undefined}><Icon name={name} />{t.tabs[name]}</a>
         ))}
       </nav>
     </>

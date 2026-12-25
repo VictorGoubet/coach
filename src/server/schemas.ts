@@ -140,6 +140,51 @@ export const measureSchema = z.strictObject({
   domain: label.nullable().optional(),
 });
 
+/** Everything but the title is optional: a program can be a strict week, a loose rhythm, or something nobody thought of. */
+const programFields = {
+  title: label,
+  summary: z.string().max(1000).nullable().optional(),
+  from: day.nullable().optional(),
+  to: day.nullable().optional(),
+  sessions: z
+    .array(
+      z.strictObject({
+        title: label,
+        type: label.optional(),
+        /** Free words, when days of the week do not say it. */
+        when: label.optional(),
+        days: z.array(z.number().int().min(1).max(7)).min(1).max(7).optional(),
+        duration: label.optional(),
+        group: label.optional(),
+        aim: z.string().max(1000).optional(),
+        content: text.optional(),
+      }),
+    )
+    .max(60)
+    .nullable()
+    .optional(),
+  phases: z.array(z.strictObject({ title: label, from: day.optional(), to: day.optional(), text: z.string().max(2000).optional() })).max(24).nullable().optional(),
+  blocks: z
+    .array(
+      z.discriminatedUnion("type", [
+        z.strictObject({ type: z.literal("text"), title: label, body: text }),
+        z.strictObject({ type: z.literal("list"), title: label, items: z.array(z.string().max(500)).min(1).max(50) }),
+        z.strictObject({ type: z.literal("table"), title: label, columns: z.array(z.string().max(60)).min(1).max(8), rows: z.array(z.array(z.string().max(200)).max(8)).min(1).max(60) }),
+      ]),
+    )
+    .max(20)
+    .nullable()
+    .optional(),
+};
+const programInput = z.strictObject({
+  ...z.object(programFields).partial().shape,
+  why: z.string().trim().max(500).optional(),
+  purge_history: z.boolean().optional(),
+});
+export type ProgramInput = z.output<typeof programInput>;
+type Given<T> = { [K in keyof T]: NonNullable<T[K]> | Extract<undefined, T[K]> };
+export type ProgramSpec = Given<z.output<z.ZodObject<typeof programFields>>>;
+
 export const saveSchema = z.strictObject({
   messages: z.array(id).default([]),
   nothing: z.array(id).default([]),
@@ -200,6 +245,10 @@ export const saveSchema = z.strictObject({
   remove_views: z.array(id).default([]),
   targets: z
     .array(z.strictObject({ ...measureKey, value: z.number().nullable(), per: z.enum(["week", "month"]).nullable().optional(), by: day.nullable().optional() }))
+    .default([]),
+  program: programInput.optional(),
+  traits: z
+    .array(z.strictObject({ name: label, value: z.string().trim().min(1).max(2000).nullable(), topic: label.optional(), was: z.string().optional() }))
     .default([]),
   layouts: z.array(z.strictObject({ type: label, spec: layoutSpec.nullable() })).default([]),
   photos: z

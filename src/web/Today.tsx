@@ -5,17 +5,11 @@ import type { Carded, Planned } from "../server/store.ts";
 import { addDays, weekStart } from "../server/time.ts";
 import { Basis, Chart } from "./Chart.tsx";
 import { amount, api, capital, dayMonth, spoken, useApi, weekday, weekdayDay, weekdayLetter } from "./client.ts";
+import { Plan } from "./Plan.tsx";
 import { Dot, Legend, Ring } from "./State.tsx";
 import { t } from "./language.ts";
 import { Text } from "./Text.tsx";
 import { WatchCard } from "./Watch.tsx";
-
-/** "- Bench press: 4 × 8" reads best as a name and what to do, side by side. */
-function Plan({ content }: { content: string }) {
-  const rows = content.split("\n").filter((l) => l.trim()).map((l) => l.match(/^\s*[-*]\s+(.{1,60}?)\s*:\s+(.+)$/));
-  if (!rows.length || !rows.every((r) => r !== null)) return <Text>{content}</Text>;
-  return <dl>{rows.map((r, i) => <div key={i}><dt>{r[1]!.replaceAll("**", "")}</dt><dd>{r[2]!.replaceAll("**", "")}</dd></div>)}</dl>;
-}
 
 function Session({ planned }: { planned: Planned }) {
   return (

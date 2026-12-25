@@ -188,6 +188,8 @@ const TOOLS = {
       remove_views: list("Views to remove", ids),
       layouts: list("How each type of activity is shown", items),
       targets: list("Where measures should get", items),
+      program: { type: "object", description: "What was agreed: the parts that change, and why" },
+      traits: list("What is true of the person and is not a figure to follow", items),
       photos: list("Caption, day or entry of a photo", items),
       merge_measures: list("Duplicate measures", items),
     }),
@@ -224,11 +226,11 @@ const TOOLS = {
     run: async ({ kind, id }) => text(await get(`show/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`)),
   },
   list: {
-    ...object("Gives the full list of documents, measures followed, pending messages or photos. `pending` leaves out the messages of the last ten minutes: the conversation they were said in handles them.", {
-      what: { type: "string", enum: ["documents", "measures", "pending", "photos"] },
+    ...object("Gives the full list of documents, measures followed, pending messages, photos, traits, or the program. `pending` leaves out the messages of the last ten minutes: the conversation they were said in handles them.", {
+      what: { type: "string", enum: ["documents", "measures", "pending", "photos", "program", "traits"] },
     }, ["what"]),
     run: async ({ what }) => {
-      if (!["documents", "measures", "pending", "photos"].includes(what)) throw new Refused("unknown list");
+      if (!["documents", "measures", "pending", "photos", "program", "traits"].includes(what)) throw new Refused("unknown list");
       return text(await get(what));
     },
   },
@@ -280,7 +282,7 @@ const RPC = {
   initialize: ({ protocolVersion }) => ({
     protocolVersion,
     capabilities: { tools: {} },
-    serverInfo: { name: "coach", version: "1.5.0" },
+    serverInfo: { name: "coach", version: "1.6.0" },
   }),
   ping: () => ({}),
   "tools/list": () => ({

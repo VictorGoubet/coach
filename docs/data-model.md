@@ -2,11 +2,13 @@
 
 Central idea: **the code knows shapes, never sport.** No "exercise", "run" or "meal" table.
 
-## Four building blocks
+## Building blocks
 | Block | Role | Example |
 |---|---|---|
 | **Journal** | What happened. We add, we correct with a new entry, we do not erase unless asked. | "Run, 10 km, 52 min, heavy legs" |
-| **Living documents** | What is true today, rewritten by the agent, with versions. | Portrait, constraints, goals, program |
+| **Living documents** | What is true today, rewritten by the agent, with versions. | Portrait, constraints, goals |
+| **Program** | What was agreed, in optional parts, with the reason of each change. | Fixed week, weeks A and B, phases of a preparation |
+| **Traits** | Facts nobody planned a box for, under free names. | Left-handed, climbs since 2015, works nights |
 | **Measures** | Register of the quantities tracked, created by the agent as it goes. | Weight (kg), waist (cm), pace (min/km) |
 | **Views** | What the agent chooses to show, described as data. | "Weight curve over 12 weeks" |
 

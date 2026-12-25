@@ -1,5 +1,6 @@
 import { LANGUAGES } from "../languages/index.ts";
 import { type Profile, profile } from "./profile.ts";
+import { describeProgram, program } from "./program.ts";
 import { sourceStatus } from "./sources/index.ts";
 import type { Doc, Entry, Message, NamedValue, Planned, PlannedState, Store } from "./store.ts";
 import { addDays, diffDays, longDay, localDay, localTime, weekStart } from "./time.ts";
@@ -201,6 +202,7 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
   const measures = await store.measures();
   const views = await store.views();
   const lists = join([
+    section("Traits", (await store.traits()).slice(0, 40).map((x) => `- ${x.topic && `${oneLine(x.topic, 40)} / `}${oneLine(x.name, 60)}: ${oneLine(x.value, 160)}${x.author === "person" ? " (written by the person)" : ""}`)),
     section("Check-up", checkUp(await profile(store))),
     section("Last 7 days, program", (await store.planned(addDays(today, -7), addDays(today, -1))).slice(0, 20).map(plannedLine)),
     section("Last 7 days, journal", (await store.entries(addDays(today, -7), today, undefined, 25)).map(entryLine)),
@@ -215,8 +217,13 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
     ),
   ]);
   const cutLists = cut(lists, Math.floor(limit * 0.6));
-  const docs = renderDocuments(documents.filter((d) => d.load === "session"), limit - cutLists.length - 60);
-  return cut(join(["# Coach context, continued", docs, cutLists]), limit);
+  const agreed = await program(store);
+  const room = limit - cutLists.length - 60;
+  const whole = agreed ? describeProgram(agreed) : "";
+  const shown = cut(whole, Math.floor(room * 0.6));
+  const theirs = section("Program agreed", [shown, shown.length < whole.length ? "(more: list program)" : ""].filter(Boolean));
+  const docs = renderDocuments(documents.filter((d) => d.load === "session"), room - theirs.length - 2);
+  return cut(join(["# Coach context, continued", theirs, docs, cutLists]), limit);
 }
 
 /** Repeated with every message: a conversation can stay open for days. */
