@@ -108,6 +108,7 @@ export const en = {
     this_morning: "Your watch this morning",
     yesterday: "Your watch yesterday",
     usually: (value: string) => `Usually ${value}`,
+    unreliable: "Unreliable without the night",
     hours: (hours: number, minutes: string) => `${hours} h ${minutes}`,
     just_now: "just now",
     minutes_ago: (n: number) => `${n} min ago`,

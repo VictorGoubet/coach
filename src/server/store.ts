@@ -134,10 +134,13 @@ export interface WatchDay {
   sources: Record<string, { values: WatchValue[]; text: string }>;
 }
 /** The latest day a watch filled, next to what is usual for this person. */
+/** Without one of these, the watch was not worn at night: its resting heart rate comes from the day and is often far too high. */
+const NIGHT: (WatchKey | null)[] = ["sleep", "sleep_score", "hrv"];
+
 export interface WatchToday {
   day: string;
   text: string;
-  values: { key: WatchKey | null; name: string; subject: string | null; unit: string; value: number; usual: number | null }[];
+  values: { key: WatchKey | null; name: string; subject: string | null; unit: string; value: number; usual: number | null; unreliable: boolean }[];
 }
 
 export interface Forgotten {
@@ -409,17 +412,20 @@ export class Store {
     const today = await this.today();
     const [latest] = await this.watchDays(addDays(today, -1), today);
     if (!latest?.measures.length) return null;
-    const usual = await this.db.all<{ measure_id: number; mean: number }>(
-      `SELECT v.measure_id, avg(v.value) AS mean FROM measure_value v JOIN entry e ON e.id = v.entry_id
-       WHERE e.person_id = ? AND e.uid IS NOT NULL AND e.replaced_by IS NULL AND e.day BETWEEN ? AND ? GROUP BY v.measure_id HAVING count(*) >= 7`,
-      this.personId, addDays(latest.day, -28), addDays(latest.day, -1),
-    );
     const measures = await this.measures();
+    const keys = new Map(measures.map((m) => [m.id, watchKey(m)]));
+    const night = (e: Entry) => e.measures.some((m) => NIGHT.includes(keys.get(m.measure_id) ?? null));
+    const unreliable = (e: Entry, id: number) => keys.get(id) === "resting_heart_rate" && !night(e);
+    const before = await this.watchDays(addDays(latest.day, -28), addDays(latest.day, -1));
+    const usual = (id: number) => {
+      const values = before.filter((e) => !unreliable(e, id)).flatMap((e) => e.measures.filter((m) => m.measure_id === id).map((m) => m.value));
+      return values.length >= 7 ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
+    };
     return {
       day: latest.day,
       text: latest.text,
       values: latest.measures.map(({ measure_id, name, subject, unit, value }) => ({
-        key: watchKey(measures.find((m) => m.id === measure_id)!), name, subject, unit, value, usual: usual.find((u) => u.measure_id === measure_id)?.mean ?? null,
+        key: keys.get(measure_id) ?? null, name, subject, unit, value, usual: usual(measure_id), unreliable: unreliable(latest, measure_id),
       })),
     };
   }

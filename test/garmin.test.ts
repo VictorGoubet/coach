@@ -207,6 +207,26 @@ test("nights and days become figures, updated in place and kept out of the journ
   assert.equal((await t.store.watchDays("2026-12-24", "2026-12-24")).length, 1);
 });
 
+test("a resting heart rate without a night is shown as unreliable and stays out of the usual", async () => {
+  const day = (i: number) => `2026-12-${String(i).padStart(2, "0")}`;
+  for (let i = 10; i <= 24; i++) {
+    const worn = i < 18;
+    g.days.push({ calendarDate: day(i), heartRate: { restingValue: worn ? 50 : 100 } });
+    if (worn) g.sleep.push({ calendarDate: day(i), sleepTimeSeconds: 27000 });
+  }
+  await connect();
+  await settled();
+  const heart = async () => (await t.store.watchToday())!.values.find((v) => v.key === "resting_heart_rate")!;
+  assert.deepEqual([(await heart()).value, (await heart()).usual, (await heart()).unreliable], [100, 50, true]);
+  assert.match((await send("GET", "context")).text, /100 bpm \(unreliable: no night recorded\)/);
+
+  g.sleep.push({ calendarDate: day(24), sleepTimeSeconds: 27000 });
+  later(11);
+  await send("GET", "context");
+  await settled();
+  assert.equal((await heart()).unreliable, false);
+});
+
 test("a figure or a day the person erased stays away, until they connect again", async () => {
   g.weight = [{ calendarDate: "2026-12-24", weight: 71.2, timestampGMT: 1 }];
   g.sleep = [{ calendarDate: "2026-12-23", sleepTimeSeconds: 27000 }];
