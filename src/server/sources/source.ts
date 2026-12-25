@@ -22,7 +22,7 @@ export interface Reader {
   /** Latest first, a page at a time. Without `from`, everything. */
   activities(from: string | undefined, to: string, timezone: string): AsyncIterable<Activity[]>;
   /** What the coach asks for by itself. */
-  read(what: string, input: Record<string, string | undefined>, today: string, timezone: string): Promise<unknown>;
+  read(what: string, input: Record<string, string | undefined>, today: string, timezone: string, /** False when the person does not trust the exercises recognised. */ exercises: boolean): Promise<unknown>;
 }
 
 export interface Http {

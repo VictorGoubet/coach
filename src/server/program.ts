@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { known } from "./cards.ts";
 import { describeExercise } from "./exercises.ts";
 import { type Option, optionsOf, same } from "./names.ts";
 import { type Adjustment, type Changed, type Exercise, type ProgramInput, type ProgramSpec, UserError, parseExercises } from "./schemas.ts";
@@ -33,7 +34,23 @@ async function keepPast(store: Store, before: AgreedSession[], after: AgreedSess
 export async function program(store: Store): Promise<Program | null> {
   const versions = await store.db.all<{ spec: ProgramSpec; why: string; at: string }>("SELECT spec, why, at FROM program WHERE person_id = ? ORDER BY id DESC", store.personId);
   const [last] = versions;
-  return last ? { ...last.spec, updated_at: last.at, changes: versions.filter((v) => v.why).map(({ at, why }) => ({ at, why })) } : null;
+  return last ? { ...last.spec, updated_at: last.at, changes: versions.filter((v, i) => v.why && v.why !== versions[i + 1]?.why).map(({ at, why }) => ({ at, why })) } : null;
+}
+
+/** The exercises of a session as they do them now: what they lifted since the program gave its load, when it is more. */
+export async function asLately(store: Store, title: string, day: string): Promise<Exercise[]> {
+  const versions = (await store.db.all<{ spec: ProgramSpec; at: string }>("SELECT spec, at FROM program WHERE person_id = ? ORDER BY id DESC", store.personId)).map((v) => ({ at: v.at.slice(0, 10), exercises: sessionNamed(v.spec.sessions, title)?.exercises ?? [] }));
+  const loadIn = (exercises: Exercise[], name: string) => exercises.flatMap(optionsOf).find((o) => same(o.name, name))?.load;
+  const step = await known(store);
+  const lifted = <T extends Option>(o: T): T => {
+    if (o.load === undefined) return o;
+    const changed = versions.findIndex((v) => !isDeepStrictEqual(loadIn(v.exercises, o.name), o.load));
+    const since = versions.at(changed < 0 ? -1 : changed - 1)!.at;
+    const { loads, last } = step(o);
+    const now = last?.guessed ? undefined : loads.findLast((l) => l.day > since && l.day <= day)?.load;
+    return now !== undefined && now > (typeof o.load === "number" ? o.load : o.load[1]) ? { ...o, load: now } : o;
+  };
+  return (versions[0]?.exercises ?? []).map((e) => ({ ...lifted(e), ...(e.or ? { or: e.or.map((o) => (typeof o === "string" ? o : lifted(o))) } : {}) }));
 }
 
 /** Only the given parts change, and null removes one. Every change keeps its reason. */
@@ -134,6 +151,7 @@ export async function adjust(store: Store, changes: Adjustment[]): Promise<numbe
     if (change.planned_id !== undefined) {
       const [item] = await store.plannedById([change.planned_id]);
       if (!item) throw new UserError(`Planned item ${change.planned_id} does not exist.`, 404);
+      if (item.choices.length && item.chosen === null) throw new UserError(`Adjust: "${item.title}" has several ways to go. Choose one first, or change its \`choices\`.`);
       await write(item.id, must(adjusted(item.exercises, change)));
       continue;
     }
@@ -171,7 +189,7 @@ export async function unplanned(store: Store): Promise<string | undefined> {
   const today = await store.today();
   if (!agreed?.sessions?.length || (agreed.to && agreed.to < today)) return undefined;
   if ((await store.planned(addDays(today, 1), addDays(today, 14))).some(ahead)) return undefined;
-  return "The program is agreed but none of its sessions is planned for the next two weeks, so their page is empty: create the planned items now, 3 to 4 weeks ahead. When the day is free, give a start and an end.";
+  return "The program is agreed but none of its sessions is planned for the next two weeks, so nothing can be moved, adapted or counted: create the planned items now, 3 to 4 weeks ahead. When the day is free, give a start and an end.";
 }
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];

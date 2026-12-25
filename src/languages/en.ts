@@ -153,6 +153,10 @@ export const en = {
   },
   direction: {
     title: "Towards your goal",
+    toward: (goal: string) => `Your goal: ${goal}`,
+    not_measured: "no figure measures it",
+    too_few: "not measured often enough yet",
+    beside: "Also followed, tied to no goal",
     verdicts: {
       forward: { title: "You are moving forward", text: "Your figures are going the right way. Keep the plan as it is." },
       holding: { title: "You are holding steady", text: "Enough to keep what you have, not quite enough to build." },
@@ -347,10 +351,11 @@ export const en = {
     share: "Share",
     share_title: "To share",
     share_note: "The image is made on your device and only leaves it if you share it. Your weight and body fat are never written on it.",
-    parts: { silhouette: "Silhouette", rank: "Rank", figures: "Figures", clear: "No background" },
+    parts: { silhouette: "Silhouette", rank: "Rank", figures: "Scores", clear: "No background" },
     save: "Save the image",
     preview: "Preview of the image to share",
-    story: { sessions: "sessions in 4 wk", time: "sport in 4 wk", regularity: "active weeks", vo2: "VO2 max" },
+    story: { endurance: "Endurance", activity: "Activity", regularity: "Regularity", body: "Physique" },
+    leading: (share: number) => `Endurance: top ${share}% for this age and sex`,
     how: "How it is worked out",
     explain:
       "The average of what is known of you, next to people of your age and sex or to published health guidelines. What is missing does not count against you. Regularity counts the weeks with two active days or more, over the last 12. It is a game, not medical advice.",

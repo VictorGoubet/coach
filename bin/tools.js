@@ -49,6 +49,7 @@ export const toolsOf = ({ request, get, post, session, readFile }) => ({
       remove_views: list("Views to remove", ids),
       layouts: list("How each type of activity is shown", items),
       targets: list("Where measures should get", items),
+      goals: list("What they want, the whole list, the most important first, each with the measures that tell whether it comes", items),
       program: { type: "object", description: "What was agreed: the parts that change, and why" },
       traits: list("What is true of the person and is not a figure to follow", items),
       photos: list("Caption, day or entry of a photo", items),
@@ -58,7 +59,7 @@ export const toolsOf = ({ request, get, post, session, readFile }) => ({
   },
   stats: {
     ...object(
-      "Computes on a measure: sum, mean, minimum, maximum, last value, trend.",
+      "Computes on a measure: sum, mean, minimum, maximum or last value, over a period or by day, week or month.",
       {
         name: string("Name of the measure"),
         subject: string("Subject of the measure, if it has one"),
@@ -124,18 +125,27 @@ export const toolsOf = ({ request, get, post, session, readFile }) => ({
       text(await (await request("POST", `photos?${new URLSearchParams(rest)}`, readFile(file), SLOW_MS)).text()),
   },
   see_photo: {
-    ...object("Shows a photo of the person, with `id`, or with `exercise` the picture of an exercise on their page, then up to four others close to it, each under its name. To keep one of these, give its name in `picture` with `exercise_cards`.", {
-      id: ids, exercise: string("The exercise, as they call it"), like: string("What to look for in the collection, in English, when none is right: cable hip abduction"),
+    ...object("Shows a photo of the person, with `id`. With `exercises`, the picture their page has for each, start then end of the movement. With `exercise`, the same for one, then up to four others close to it, each under its name: to keep one, give its name in `picture` with `exercise_cards`.", {
+      id: ids, exercises: list("To check pictures: the exercises, as they call them, six at most", { type: "string" }), exercise: string("To choose another picture: the exercise, as they call it"), like: string("What to look for in the collection, in English, when none is right: cable hip abduction"),
     }),
-    run: async ({ id, exercise, like }) => {
+    run: async ({ id, exercise, exercises, like }) => {
       const image = async (route) => {
         const response = await request("GET", route, undefined, SLOW_MS);
         return { type: "image", data: Buffer.from(await response.arrayBuffer()).toString("base64"), mimeType: response.headers.get("content-type") };
       };
+      const picture = (name, frame) => image(`pictures/${encodeURIComponent(name)}/${frame}`);
+      const both = async (name) => Promise.all([picture(name, 0), picture(name, 1)]);
+      if (exercises?.length) {
+        const found = await Promise.all(exercises.slice(0, 6).map(async (name) => {
+          const { chosen } = JSON.parse(await get(`pictures?${new URLSearchParams({ name })}`));
+          return chosen ? [...text(`${name}: ${chosen}, start then end`), ...(await both(chosen))] : text(`${name}: no picture`);
+        }));
+        return [...found.flat(), ...(exercises.length > 6 ? text(`Not shown, six at a time: ${exercises.slice(6).join(", ")}`) : [])];
+      }
       if (!exercise) return [await image(`photos/${encodeURIComponent(id)}/file`)];
       const { chosen, others } = JSON.parse(await get(`pictures?${new URLSearchParams({ name: exercise, ...(like ? { like } : {}) })}`));
       if (!chosen && !others.length) return text("No picture comes close. Try `like` with other English words.");
-      const seen = await Promise.all([chosen, ...others].filter(Boolean).map(async (name) => [...text(`${name}${name === chosen ? ", the one they see" : ""}`), await image(`pictures/${encodeURIComponent(name)}/0`)]));
+      const seen = await Promise.all([chosen, ...others].filter(Boolean).map(async (name) => (name === chosen ? [...text(`${name}, the one they see, start then end`), ...(await both(name))] : [...text(name), await picture(name, 0)])));
       return [...(chosen ? [] : text("They see no picture for it. Close ones:")), ...seen.flat()];
     },
   },

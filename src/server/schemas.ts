@@ -422,6 +422,10 @@ export const saveSchema = z.strictObject({
   targets: z
     .array(z.strictObject({ ...measureKey, value: z.number().nullable(), max: z.number().nullable().optional(), per: z.enum(["day", "week", "month"]).nullable().optional(), by: day.nullable().optional() }))
     .default([]),
+  goals: z
+    .array(z.strictObject({ title: label, measures: z.array(z.strictObject({ ...measureKey, better: z.enum(["up", "down"]).optional() })).max(8).default([]), strength: z.boolean().default(false) }))
+    .max(8)
+    .optional(),
   program: programInput.optional(),
   traits: z
     .array(z.strictObject({ name: label, value: z.string().trim().min(1).max(2000).nullable(), topic: label.optional(), was: z.string().optional() }))

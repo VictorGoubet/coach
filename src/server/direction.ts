@@ -4,7 +4,7 @@ import { optionsOf } from "./names.ts";
 import { OF_THE_BODY, currentValue, discretion } from "./profile.ts";
 import { agreedSessions } from "./program.ts";
 import { stats } from "./stats.ts";
-import { type MeasureRow, type Store, type Target, watchKey } from "./store.ts";
+import { type MeasureRow, type Person, type Store, type Target, watchKey } from "./store.ts";
 import { addDays, diffDays } from "./time.ts";
 
 /** Whether the work was done, and whether it did anything: one does not go without the other. */
@@ -32,12 +32,24 @@ export type Result = { way: Way; guessed: boolean } & (
   | { kind: "measure"; key: WatchKey | null; name: string; subject: string | null; unit: string; from: number; to: number; goal: number | null; reached: boolean }
   | { kind: "strength"; up: string[]; flat: string[]; down: string[] }
 );
+export interface GoalResult {
+  title: string;
+  /** Null as long as nothing measured tells. */
+  way: Way | null;
+  results: Result[];
+  /** What should tell, by name. Empty when nothing was linked to it. */
+  followed: string[];
+}
 export interface Direction {
+  /** For the first goal, or for all the targets while no goal was named. */
   verdict: Verdict;
   /** From -1, going back, to 1, going forward. Holding is the middle third. */
   position: number;
   work: Work | null;
   results: Result[];
+  goals: GoalResult[];
+  /** Measured, but tied to nothing they want: the verdict leaves them out. */
+  beside: Result[];
   /** Only recognised by a watch and never confirmed: nothing is concluded from them. */
   unsure: string[];
 }
@@ -71,8 +83,10 @@ export function move(points: Point[], least = 0): { from: number; to: number; wa
   const at = (x: number) => my + slope * (x - mx);
   const scatter = Math.sqrt(points.reduce((a, p, i) => a + (p.value - at(xs[i]!)) ** 2, 0) / (points.length - 2));
   const [from, to] = [at(0), at(xs.at(-1)!)];
+  // What is said is what was measured, over a week when it is measured often.
+  const around = (x: number) => round(mean(points.filter((_, i) => Math.abs(xs[i]! - x) < 7).map((p) => p.value)));
   const real = Math.abs(to - from) > Math.max(1.5 * scatter, Math.abs(my) * 0.01, least);
-  return { from: round(from), to: round(to), way: real ? (to > from ? 1 : -1) : 0 };
+  return { from: around(0), to: around(xs.at(-1)!), way: real ? (to > from ? 1 : -1) : 0 };
 }
 
 async function pointsOf(store: Store, m: MeasureRow): Promise<{ points: Point[]; guessed: boolean }> {
@@ -122,20 +136,49 @@ async function strength(store: Store): Promise<{ result: Result | null; unsure: 
   return { result: { kind: "strength", way: share >= EDGE ? 1 : share <= -EDGE ? -1 : 0, guessed: false, up, flat, down }, unsure };
 }
 
-async function resultsOf(store: Store): Promise<Pick<Direction, "results" | "unsure">> {
-  const { quiet } = discretion(await store.person(), await store.today());
-  const targets = (await store.targets()).filter((x) => x.per === null && !(quiet && OF_THE_BODY.includes(watchKey(x.measure))));
-  const found: (Result | null)[] = [];
-  for (const x of targets) found.push(await toward(store, x));
-  const { result, unsure } = await strength(store);
-  found.push(result);
-  const vo2 = (await store.measures()).find((m) => watchKey(m) === "vo2_max");
-  if (vo2 && !targets.some((x) => x.measure.id === vo2.id)) {
-    const { points, guessed } = await pointsOf(store, vo2);
-    const moved = move(points);
-    if (moved) found.push({ kind: "measure", key: "vo2_max", name: vo2.name, subject: vo2.subject, unit: vo2.unit, guessed, ...moved, goal: null, reached: false });
+/** Without a figure to reach, only the side counts. */
+async function trend(store: Store, m: MeasureRow, better: "up" | "down"): Promise<Result | null> {
+  const { points, guessed } = await pointsOf(store, m);
+  const moved = move(points, LEAST[watchKey(m)!]);
+  return moved && { kind: "measure", key: watchKey(m), name: m.name, subject: m.subject, unit: m.unit, guessed, goal: null, reached: false, ...moved, way: (better === "up" ? moved.way : -moved.way || 0) as Way };
+}
+
+const meanWay = (results: Result[]) => results.reduce((sum, x) => sum + x.way, 0) / results.length;
+const sideOf = (mean: number): Way => (mean > EDGE ? 1 : mean < -EDGE ? -1 : 0);
+
+async function resultsOf(store: Store): Promise<Pick<Direction, "results" | "goals" | "beside" | "unsure"> & { strong: boolean }> {
+  const person = await store.person();
+  const { quiet } = discretion(person, await store.today());
+  const measures = (await store.measures()).filter((m) => !(quiet && OF_THE_BODY.includes(watchKey(m))));
+  const targets = (await store.targets()).filter((x) => x.per === null);
+  const seen = new Set<number>();
+  const resultOf = async (m: MeasureRow, better: Person["goals"][number]["measures"][number]["better"]) => {
+    seen.add(m.id);
+    const target = targets.find((x) => x.measure.id === m.id);
+    return target ? toward(store, target) : better && trend(store, m, better);
+  };
+  const { result: loads, unsure } = await strength(store);
+  const goals: GoalResult[] = [];
+  let strong = false;
+  for (const g of person.goals) {
+    const linked = g.measures.flatMap((x) => { const m = measures.find((y) => y.id === x.id); return m ? [{ m, better: x.better }] : []; });
+    if (g.measures.length && !linked.length && !g.strength) continue;
+    if (!goals.length) strong = g.strength;
+    const found: (Result | null)[] = [];
+    for (const { m, better } of linked) found.push(await resultOf(m, better));
+    if (g.strength) found.push(loads);
+    const results = found.filter((x) => x !== null);
+    goals.push({ title: g.title, way: results.length ? sideOf(meanWay(results)) : null, results, followed: [...linked.map(({ m }) => (m.subject ? `${m.name} / ${m.subject}` : m.name)), ...(g.strength ? ["the loads of the program"] : [])] });
   }
-  return { results: found.filter((x) => x !== null), unsure };
+  const left: (Result | null)[] = [];
+  for (const { measure } of targets) if (!seen.has(measure.id) && measures.some((m) => m.id === measure.id)) left.push(await resultOf(measure, null));
+  if (!person.goals.some((g) => g.strength)) left.push(loads);
+  const others = left.filter((x) => x !== null);
+  const vo2 = measures.find((m) => watchKey(m) === "vo2_max" && !seen.has(m.id));
+  const beside = [vo2 ? await trend(store, vo2, "up") : null].filter((x) => x !== null);
+  return goals.length
+    ? { results: goals[0]!.results, goals, beside: [...others, ...beside], unsure, strong }
+    : { results: others, goals, beside, unsure, strong: true };
 }
 
 async function workOf(store: Store): Promise<Work | null> {
@@ -160,7 +203,7 @@ function levelOf({ done, expected }: Work): number {
 
 export function judge(work: Work | null, results: Result[]): { verdict: Verdict; position: number } | null {
   const w = work && levelOf(work);
-  const r = results.length ? results.reduce((a, x) => a + x.way, 0) / results.length : null;
+  const r = results.length ? meanWay(results) : null;
   if (r === null) {
     if (w === null) return null;
     return w >= EDGE ? { verdict: "unmeasured", position: EDGE } : { verdict: w <= -EDGE ? "little" : "holding", position: w };
@@ -177,15 +220,16 @@ export function judge(work: Work | null, results: Result[]): { verdict: Verdict;
 export async function direction(store: Store): Promise<Direction | null> {
   const today = await store.today();
   const from = addDays(today, -WORK_DAYS);
-  const [work, { results, unsure }] = [await workOf(store), await resultsOf(store)];
+  const work = await workOf(store);
+  const { strong, ...told } = await resultsOf(store);
   const paused = (await store.events()).filter((e) => e.effect === "pause").flatMap((e) => {
     const [first, last] = [e.start > from ? e.start : from, e.end === null || e.end > today ? today : e.end];
     return first <= last ? Array.from({ length: diffDays(first, last) + 1 }, (_, i) => addDays(first, i)) : [];
   });
-  if (new Set(paused).size * 2 >= WORK_DAYS) return { verdict: "paused", position: 0, work, results, unsure };
-  const found = judge(work, results);
-  if (unsure.length && (!found || found.verdict === "unmeasured")) return { verdict: "unsure", position: 0, work, results, unsure };
-  return found && { ...found, position: Math.round(found.position * 100) / 100, work, results, unsure };
+  if (new Set(paused).size * 2 >= WORK_DAYS) return { verdict: "paused", position: 0, work, ...told };
+  const found = judge(work, told.results);
+  if (strong && told.unsure.length && (!found || found.verdict === "unmeasured")) return { verdict: "unsure", position: 0, work, ...told };
+  return found && { ...found, position: Math.round(found.position * 100) / 100, work, ...told };
 }
 
 const WAYS: Record<Way, string> = { 1: "going the right way", 0: "not moving", [-1]: "going the wrong way" };
@@ -200,18 +244,21 @@ const TO_DO: Record<Verdict, string> = {
   paused: "Most of the last weeks were a pause: judge nothing, prepare the return (playbook section 5).",
 };
 
+const inWords = (x: Result) =>
+  x.kind === "strength"
+    ? `strength ${WAYS[x.way]} (${[["up", x.up], ["same", x.flat], ["down", x.down]].filter(([, n]) => n!.length).map(([w, n]) => `${w}: ${(n as string[]).slice(0, 6).join(", ")}`).join("; ")})`
+    : `${x.name}${x.subject ? ` / ${x.subject}` : ""} ${x.reached ? "at the goal, so agree on what comes next" : WAYS[x.way]} (${x.reached ? "" : `${x.from} to `}${x.to} ${x.unit}`.trimEnd() + `${x.guessed ? ", partly estimated" : ""})`;
+
 /** The same thing in words, for the coach. */
-export function describeDirection({ verdict, work, results, unsure }: Direction): string[] {
+export function describeDirection({ verdict, work, results, goals, beside, unsure }: Direction): string[] {
   const did = work && `Work over ${WORK_DAYS / 7} weeks: ${work.done} ${work.basis === "plan" ? `of ${work.expected} planned sessions` : `active days, usually ${work.expected}`}${work.supposed ? `, ${work.supposed} only assumed` : ""}.`;
-  const said = results.map((x) =>
-    x.kind === "strength"
-      ? `strength ${WAYS[x.way]} (${[["up", x.up], ["same", x.flat], ["down", x.down]].filter(([, n]) => n!.length).map(([w, n]) => `${w}: ${(n as string[]).slice(0, 6).join(", ")}`).join("; ")})`
-      : `${x.name}${x.subject ? ` / ${x.subject}` : ""} ${x.reached ? "at the goal" : WAYS[x.way]} (${x.from} to ${x.to} ${x.unit}`.trimEnd() + ")",
-  );
+  const all = (found: Result[]) => found.map(inWords).join("; ");
   return [
-    `${verdict.toUpperCase()}. ${TO_DO[verdict]}`,
+    `${verdict.toUpperCase()}${goals[0] ? ` for their first goal, "${goals[0].title}"` : ""}. ${TO_DO[verdict]}`,
     ...(did ? [did] : []),
-    ...(said.length ? [`Results over ${RESULT_DAYS / 7} weeks: ${said.join("; ")}.${results.some((x) => x.guessed) ? " Partly estimated." : ""}`] : []),
+    ...goals.map((g, i) => `Goal ${i + 1}, "${g.title}": ${g.results.length ? `${all(g.results)}.` : g.followed.length ? `UNMEASURED so far: ${g.followed.join(", ")} must be noted ${FEWEST_POINTS} times over ${FEWEST_DAYS} days.` : "UNMEASURED, nothing is linked to it. Agree on a figure, then link it with `goals`."}`),
+    ...(!goals.length && results.length ? [`Results over ${RESULT_DAYS / 7} weeks: ${all(results)}.`] : []),
+    ...(beside.length ? [`Measured, but tied to no goal, so it says nothing of where they want to go: ${all(beside)}.`] : []),
     ...(unsure.length ? [`Not enough sure figures for ${unsure.slice(0, 6).join(", ")}: only the watch saw them, so they are left out. Say so, and have them confirmed.`] : []),
   ];
 }

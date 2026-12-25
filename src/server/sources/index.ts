@@ -285,14 +285,15 @@ class Source {
 
   async read(what: string, input: Record<string, string | undefined>): Promise<unknown> {
     const { name, label } = this.connector;
-    const { key, today, timezone } = await this.use(async (db, store) => ({
+    const { key, today, timezone, exercises } = await this.use(async (db, store) => ({
       key: (await db.get<Row>("SELECT key FROM source WHERE name = ?", name))?.key,
       today: await store.today(),
       timezone: (await store.person()).timezone,
+      exercises: (await store.person()).watch_exercises,
     }));
     if (!key) throw new UserError(`${label} is not connected. The person can connect it on their page, in the settings.`, 409);
     try {
-      return await this.open(this.unlock(key)).read(what, input, today, timezone);
+      return await this.open(this.unlock(key)).read(what, input, today, timezone, exercises);
     } catch (error) {
       if (error instanceof UserError) throw error;
       if (error instanceof RefusedKey) throw new UserError(`${label} refuses the key: it has expired or was deleted. The person must give a new one on their page, in the settings.`, 409);

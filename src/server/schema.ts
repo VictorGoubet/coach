@@ -19,6 +19,7 @@ ALTER TABLE person ADD COLUMN IF NOT EXISTS shape JSONB;
 ALTER TABLE person ADD COLUMN IF NOT EXISTS watch TEXT NOT NULL DEFAULT 'always' CHECK (watch IN ('always', 'sport'));
 -- Whether the exercises a watch recognises by itself are worth something for this person.
 ALTER TABLE person ADD COLUMN IF NOT EXISTS watch_exercises BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE person ADD COLUMN IF NOT EXISTS goals JSONB NOT NULL DEFAULT '[]';
 INSERT INTO person (id) VALUES (1) ON CONFLICT DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS message (

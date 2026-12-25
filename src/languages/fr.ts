@@ -162,6 +162,10 @@ export const fr: Texts = {
   },
   direction: {
     title: "Vers ton objectif",
+    toward: (goal) => `Ton objectif : ${goal}`,
+    not_measured: "aucun chiffre ne le mesure",
+    too_few: "pas encore assez de mesures",
+    beside: "Aussi suivi, sans lien avec un objectif",
     verdicts: {
       forward: { title: "Tu avances", text: "Tes chiffres vont dans le bon sens. On garde le plan." },
       holding: { title: "Tu te maintiens", text: "Assez pour garder ce que tu as, pas tout à fait assez pour progresser." },
@@ -355,10 +359,11 @@ export const fr: Texts = {
     share: "Partager",
     share_title: "À partager",
     share_note: "L'image est faite sur ton appareil et ne part que si tu la partages. Ton poids et ta masse grasse n'y sont jamais écrits.",
-    parts: { silhouette: "Silhouette", rank: "Rang", figures: "Chiffres", clear: "Fond transparent" },
+    parts: { silhouette: "Silhouette", rank: "Rang", figures: "Notes", clear: "Fond transparent" },
     save: "Enregistrer l'image",
     preview: "Aperçu de l'image à partager",
-    story: { sessions: "séances en 4 sem.", time: "sport en 4 sem.", regularity: "semaines actives", vo2: "VO2 max" },
+    story: { endurance: "Endurance", activity: "Activité", regularity: "Régularité", body: "Physique" },
+    leading: (share) => `Endurance : top ${share} % à âge et sexe égaux`,
     how: "Comment c'est calculé",
     explain:
       "La moyenne de ce qu'on sait de toi, comparée aux gens de ton âge et de ton sexe ou aux repères de santé publiés. Ce qui manque ne compte pas contre toi. La régularité compte les semaines à deux jours actifs ou plus, sur les 12 dernières. C'est un jeu, pas un avis médical.",
