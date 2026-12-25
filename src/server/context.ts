@@ -2,6 +2,7 @@ import { LANGUAGES } from "../languages/index.ts";
 import { describeExercise } from "./exercises.ts";
 import { type Profile, profile } from "./profile.ts";
 import { describeProgram, program, unplanned } from "./program.ts";
+import { signals } from "./signals.ts";
 import { sourceStatus } from "./sources/index.ts";
 import { type Person, DETAILS, type Doc, type Entry, type MeasureRow, type Message, type NamedValue, type Planned, type PlannedState, type Store, watchKey } from "./store.ts";
 import { addDays, diffDays, longDay, localDay, localTime, weekStart } from "./time.ts";
@@ -232,6 +233,7 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
   const lists = join([
     section("Traits", (await store.traits()).slice(0, 40).map((x) => `- ${x.topic && `${oneLine(x.topic, 40)} / `}${oneLine(x.name, 60)}: ${oneLine(x.value, 160)}${x.author === "person" ? " (written by the person)" : ""}`)),
     section("Check-up", checkUp(await profile(store), (await store.person()).language)),
+    section("Figures to compare with knowledge/", (await signals(store)).map((x) => `- ${x}`)),
     section("Last 7 days, program", (await store.planned(addDays(today, -7), addDays(today, -1))).slice(0, 20).map(plannedLine)),
     section("Last 7 days, journal", (await store.entries(addDays(today, -7), today, undefined, 25)).map(entryLine)),
     (await store.person()).watch === "sport" && "The watch is only worn for sport: its sleep, resting heart rate, steps, stress and energy are left out everywhere. Do not ask why they are missing.",

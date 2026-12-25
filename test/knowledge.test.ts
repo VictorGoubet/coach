@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { test } from "node:test";
+import { more } from "../src/server/context.ts";
+import { FIGURES } from "../src/server/names.ts";
+import { signals } from "../src/server/signals.ts";
+import { fakeStore } from "./helpers.ts";
+
+const HOME = new URL("../knowledge/", import.meta.url);
+const read = (name: string) => readFileSync(new URL(name, HOME), "utf8");
+const FILES = readdirSync(HOME).filter((f) => f.endsWith(".md"));
+const THEMES = FILES.filter((f) => !["README.md", "playbook.md"].includes(f));
+
+test("every finding has a certainty, a dose, limits and a paper to check", () => {
+  for (const file of THEMES) {
+    assert.ok(read("README.md").includes(`(${file})`), file);
+    for (const entry of read(file).split(/^## /m).slice(1))
+      for (const part of [/\*\*Certainty: (strong|moderate|weak)\.\*\*/, /\*\*Do:\*\* \S/, /\*\*For whom:\*\* \S/, /\*\*Careful:\*\* \S/, /pubmed\.ncbi\.nlm\.nih\.gov\/\d+\//])
+        assert.match(entry, part, `${file}: ${entry.split("\n")[0]}`);
+  }
+});
+
+test("the playbook only points to findings that exist", () => {
+  const known = new Set(THEMES.flatMap((f) => [...read(f).matchAll(/^## (.+)$/gm)].map((m) => `${f.replace(".md", "")}#${m[1]}`)));
+  const used = [...read("playbook.md").matchAll(/`([a-z]+#[a-z0-9-]+)`/g)].map((m) => m[1]!);
+  assert.ok(used.length > 30);
+  assert.deepEqual(used.filter((u) => !known.has(u)), []);
+});
+
+test("the figures to compare with it are worked out, not guessed", async () => {
+  const { store } = await fakeStore();
+  assert.deepEqual(await signals(store), []);
+  await store.save({
+    measures: [
+      { name: "charge", subject: "développé couché", unit: "kg", daily: "max" }, { name: "répétitions", subject: "développé couché", unit: "", daily: "sum" }, { name: "distance", unit: "km", daily: "sum" },
+    ],
+    exercise_cards: [{ name: "développé couché", muscles: ["pectoraux", "triceps"] }],
+    program: { title: "Force", sessions: [
+      { title: "Haut", days: [1, 4], exercises: [{ name: "développé couché", sets: [3, 5], reps: [8, 12], load: 60 }, { name: "machine inconnue", sets: 3 }] },
+      { title: "Bonus", optional: true, exercises: [{ name: "développé couché", sets: 10 }] },
+    ] },
+    entries: [
+      { type: "musculation", title: "Haut", day: "2026-12-21", measures: [1, 2, 3].flatMap((group) => [{ name: "charge", subject: "développé couché", value: 60, group }, { name: "répétitions", subject: "développé couché", value: 12, group }]) },
+      ...[["2026-11-10", 30], ["2026-12-05", 14], ["2026-12-20", 10]].map(([day, value]) => ({ type: "course à pied", title: "Sortie", day: String(day), measures: [{ name: "distance", value: Number(value) }] })),
+    ],
+  });
+  await store.saveActivities("garmin", [{ id: "1", kind: "strength_training", name: "", day: "2026-12-15", text: "gym", values: [{ ...FIGURES.muscle, subject: "muscle_chest", value: 12 }] }], false);
+  const [done, planned, ready, longest] = await signals(store);
+  assert.match(done!, /over 2 weeks.*pectoraux 6/);
+  assert.match(planned!, /pectoraux 8, triceps 4; 6 of exercises whose muscle is unknown/);
+  assert.match(ready!, /développé couché \(12 at 60 kg on 2026-12-21\)/);
+  assert.match(longest!, /course à pied 14 km \(2026-12-05\)/);
+  assert.match(await more(store), /Figures to compare with knowledge/);
+});
