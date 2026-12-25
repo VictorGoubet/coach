@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { describeExercise } from "./exercises.ts";
 import type { ProgramInput, ProgramSpec } from "./schemas.ts";
 import { UserError } from "./schemas.ts";
 import type { Store } from "./store.ts";
@@ -55,7 +56,7 @@ export function describeProgram(p: Program): string {
     p.summary,
     ...(p.phases ?? []).map((x) => `- Phase ${x.title}${x.from ? `, from ${x.from}` : ""}${x.to ? `, to ${x.to}` : ""}${x.text ? `: ${x.text}` : ""}`),
     ...(p.sessions ?? []).map((x) =>
-      [`- ${[x.group, x.title].filter(Boolean).join(" / ")} (${[x.when, x.days && named(x.days), x.or_days && `can be ${named(x.or_days)}`, x.times && `${x.times} times a week`, x.duration].filter(Boolean).join(", ") || "any time"})`, x.aim && `  Why: ${x.aim}`, x.content?.replace(/^/gm, "  ")].filter(Boolean).join("\n"),
+      [`- ${[x.group, x.title].filter(Boolean).join(" / ")} (${[x.optional && "optional", x.when, x.days && named(x.days), x.or_days && `can be ${named(x.or_days)}`, x.times && `${x.times} times a week`, x.duration].filter(Boolean).join(", ") || "any time"})`, x.aim && `  Why: ${x.aim}`, x.content?.replace(/^/gm, "  "), ...(x.exercises ?? []).map((e) => `  ${describeExercise(e)}`)].filter(Boolean).join("\n"),
     ),
     ...(p.blocks ?? []).map((b) => `- ${b.title}: ${b.type === "text" ? b.body : b.type === "list" ? b.items.join("; ") : [b.columns, ...b.rows].map((r) => r.join(" | ")).join("; ")}`),
     ...p.changes.slice(0, 3).map((c) => `- Changed on ${c.at.slice(0, 10)}: ${c.why}`),

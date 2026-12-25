@@ -85,6 +85,7 @@ function Family({ trends, onOpen }: { trends: Trend[]; onOpen: (trend: Trend) =>
   return (
     <section className="family">
       <h3>{measureName({ ...top, subject: null })}</h3>
+      {trends.some((x) => x.guessed) && <p className="note">{t.watch.guessed}</p>}
       {(all ? sorted : sorted.slice(0, LISTED)).map((x) => (
         <button key={x.id} onClick={() => onOpen(x)}>
           <span>{x.subject === null ? t.all : capital(subjectName(x))}</span>
@@ -157,7 +158,7 @@ function Detail({ trend, type, days, periods, back, onClose }: { trend: Trend; t
       {!data && !error && <p className="empty">{t.loading}</p>}
       {data && (
         <>
-          {data.value !== null && <section className="figures"><Figure trend={data} /></section>}
+          {data.value !== null && <section className="figures"><Figure trend={data} />{data.guessed && <span className="note">{t.watch.guessed}</span>}</section>}
           <section className="with-figures"><Chart key={days} type={data.agg === "sum" ? "bars" : "line"} by={data.by} stats={data.stats} /></section>
         </>
       )}

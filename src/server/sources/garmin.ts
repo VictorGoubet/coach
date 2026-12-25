@@ -1,3 +1,4 @@
+import { type ExerciseFigure, FIGURES } from "../exercises.ts";
 import { UserError } from "../schemas.ts";
 import type { Activity, WatchDay, WatchSource, WatchValue } from "../store.ts";
 import { addDays, isDay, longDay } from "../time.ts";
@@ -112,7 +113,6 @@ const SOURCES: Record<string, { path: (from: string, to: string) => string; read
 /** What the coach may read on demand, for any day. Only these addresses, and only to read. */
 const READS: Record<string, { needs: "day" | "range" | "id" | "nothing"; path: (q: { day: string; from: string; to: string; id: string }) => string }> = {
   activity: { needs: "id", path: (q) => `/activity-service/activity/${q.id}` },
-  workouts: { needs: "id", path: (q) => `/activity-service/activity/${q.id}/workouts` },
   day: { needs: "day", path: (q) => `/usersummary-service/v2/dailysummaries?startDate=${q.day}&endDate=${q.day}` },
   sleep: { needs: "day", path: (q) => `/sleep-service/sleep/dailySleep?date=${q.day}` },
   hrv: { needs: "day", path: (q) => `/hrv-service/hrv/${q.day}` },
@@ -153,18 +153,26 @@ function exerciseValues(a: Json): WatchValue[] {
   const known = list(a.summarizedExerciseSets).filter((s) => typeof s.category === "string" && s.category !== "UNKNOWN");
   const total = (sets: Json[], field: string) => positive(sets.reduce((sum, s) => sum + (positive(s[field]) ?? 0), 0));
   const muscle = (s: Json) => (String(s.subCategory).includes("REVERSE_FLYE") ? "shoulders" : MUSCLES[s.category]);
+  const figure = (name: ExerciseFigure, subject: string, value: number | undefined, more: Partial<WatchValue> = {}): WatchValue => ({ ...FIGURES[name], subject, value, ...more });
   return [
-    ...[...Map.groupBy(known, (s) => String(s.subCategory || s.category).toLowerCase())].flatMap(([subject, sets]): WatchValue[] => [
-      { key: "exercise_sets", subject, unit: "", daily: "sum", value: total(sets, "sets") },
-      { key: "exercise_reps", subject, unit: "", daily: "sum", value: total(sets, "reps") },
-      { key: "exercise_load", subject, unit: "kg", daily: "max", value: positive(Math.max(...sets.map((s) => positive(s.maxWeight) ?? 0)), 1000) },
-    ]),
-    ...[...Map.groupBy(known.filter(muscle), (s) => `muscle_${muscle(s)}`)].map(([subject, sets]): WatchValue => ({
-      key: "muscle_sets", subject, unit: "", daily: "sum", description: "Each exercise counts for the muscle it works most", value: total(sets, "sets"),
-    })),
+    ...[...Map.groupBy(known, (s) => String(s.subCategory || s.category).toLowerCase())].flatMap(([subject, sets]): WatchValue[] => {
+      const more = { of: String(sets[0]!.category).toLowerCase() };
+      return [
+        figure("sets", subject, total(sets, "sets"), { ...more, part: muscle(sets[0]!) ? `muscle_${muscle(sets[0]!)}` : "" }),
+        figure("reps", subject, total(sets, "reps"), more),
+        figure("load", subject, positive(Math.max(...sets.map((s) => positive(s.maxWeight) ?? 0)), 1000), more),
+      ];
+    }),
+    ...[...Map.groupBy(known.filter(muscle), (s) => `muscle_${muscle(s)}`)].map(([subject, sets]) =>
+      figure("muscle", subject, total(sets, "sets"), { description: "Each exercise counts for the muscle it works most" })),
   ];
 }
 const kind = (a: Json) => String(a.activityType?.typeKey ?? "other").replace(/_v\d+$/, "");
+/** A type and the ones under it. Garmin refuses a type that has a parent, so the choice is made here. */
+function ofType(activities: Json[], type: string): Json[] {
+  const parents = new Set(activities.filter((a) => kind(a) === type).map((a) => a.activityType?.typeId));
+  return activities.filter((a) => kind(a) === type || (a.activityType?.parentTypeId !== undefined && parents.has(a.activityType.parentTypeId)));
+}
 
 class GarminReader implements Reader {
   private readonly key: string;
@@ -245,11 +253,11 @@ class GarminReader implements Reader {
     return [...days.values()].sort((a, b) => a.day.localeCompare(b.day));
   }
 
-  private async *pages(from = FIRST_DAY, to: string, type?: string): AsyncGenerator<Json[]> {
+  private async *pages(from = FIRST_DAY, to: string): AsyncGenerator<Json[]> {
     for (let start = 0; ; start += PAGE) {
       const page = list(
         await this.get(`/activitylist-service/activities/search/activities?${new URLSearchParams({
-          start: String(start), limit: String(PAGE), startDate: from, endDate: to, excludeChildren: "true", ...(type ? { activityType: type } : {}),
+          start: String(start), limit: String(PAGE), startDate: from, endDate: to, excludeChildren: "true",
         })}`),
       );
       yield page.filter((a) => a.activityId);
@@ -269,16 +277,29 @@ class GarminReader implements Reader {
       });
   }
 
+  /** Garmin only keeps the exercises in its list of activities, and `workouts` is empty unless a planned one was followed. */
+  private async workouts(id: string): Promise<Json> {
+    const [activity, followed] = await Promise.all([this.get(READS.activity!.path({ id, day: "", from: "", to: "" })), this.get(`/activity-service/activity/${id}/workouts`).catch(() => null)]);
+    const day = String((activity as Json | null)?.summaryDTO?.startTimeLocal ?? "").slice(0, 10);
+    const listed = isDay(day) ? (await collect(this.pages(day, day))).find((a) => String(a.activityId) === id) : undefined;
+    return { workout_followed: followed, summarizedExerciseSets: listed?.summarizedExerciseSets };
+  }
+
   async read(what: string, input: Record<string, string | undefined>, today: string, timezone: string): Promise<unknown> {
     const known = Object.hasOwn(READS, what) ? READS[what]! : undefined;
-    if (what !== "activities" && !known) throw new UserError(`Unknown reading. Choose among: activities, ${Object.keys(READS).join(", ")}.`);
+    if (!["activities", "workouts"].includes(what) && !known) throw new UserError(`Unknown reading. Choose among: activities, workouts, ${Object.keys(READS).join(", ")}.`);
     const { day = today, to = today, from = addDays(to, -6), id = "", type } = input;
     for (const value of [day, from, to]) if (!isDay(value)) throw new UserError("Expected a date written YYYY-MM-DD.");
-    if (known?.needs === "id" && !/^\d{1,19}$/.test(id)) throw new UserError("Give the id of the activity, as Garmin writes it.");
+    if ((what === "workouts" || known?.needs === "id") && !/^\d{1,19}$/.test(id)) throw new UserError("Give the id of the activity, as Garmin writes it.");
     if (type !== undefined && !/^\w{1,60}$/.test(type)) throw new UserError("Invalid type of activity.");
     if (from > to) throw new UserError("The period ends before it starts.");
     if (known?.needs === "range" && from < addDays(to, 1 - RANGE_DAYS)) throw new UserError(`${RANGE_DAYS} days at most at a time. For longer, use stats.`);
-    if (!known) return { from, to, ...describeActivities(await collect(this.pages(from, to, type))) };
+    if (what === "workouts") return readAny(await this.workouts(id), timezone) ?? "The watch recognised no exercise in this activity, and no planned workout was followed.";
+    if (!known) {
+      const all = await collect(this.pages(from, to));
+      const found = type === undefined ? all : ofType(all, type.toLowerCase());
+      return { from, to, ...describeActivities(found), ...(found.length || !all.length ? {} : { types_there_are: [...new Set(all.map(kind))] }) };
+    }
     return readAny(await this.get(known.path({ day, from, to, id })), timezone) ?? `Garmin has nothing ${known.needs === "day" ? `for ${longDay(day)}` : "for this request"}.`;
   }
 }

@@ -1,6 +1,7 @@
 #!/usr/bin/env -S NODE_USE_ENV_PROXY=1 node --disable-warning=UNDICI-EHPA
 // The only link between a Claude Code session and the platform: used by the hooks and by the coach.
 // No dependency on purpose: a fresh container must be able to run it right away.
+import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -89,8 +90,23 @@ function waitingList(messages) {
   return `${messages.length} message(s) still to handle in the memory:\n${lines.join("\n")}${cut ? "\nFull texts: list with pending." : ""}`;
 }
 
+/** A cloud session keeps the copy of the day it was opened. The platform moves on: bring the tools up to it. */
+function catchUp() {
+  if (process.env.CLAUDE_CODE_REMOTE !== "true") return;
+  const git = (...args) => execFileSync("git", args, { cwd: path.dirname(WORK), encoding: "utf8", timeout: 8_000, stdio: ["ignore", "pipe", "ignore"] }).trim();
+  try {
+    const before = git("rev-parse", "HEAD");
+    git("fetch", "--quiet", "origin", "main");
+    git("merge", "--quiet", "--ff-only", "FETCH_HEAD");
+    if (git("rev-parse", "HEAD") !== before) console.log("Your tools and your instructions have just been updated: read CLAUDE.md again before you go on.\n");
+  } catch {
+    // Offline, or a copy with changes of its own: the tools at hand still work.
+  }
+}
+
 const HOOKS = {
   async "session-start"() {
+    catchUp();
     try {
       await flushQueue();
       console.log(await get("context"));
@@ -183,6 +199,7 @@ const TOOLS = {
       entries: list("What happened", items),
       planned: list("What is planned, or changes to it", items),
       documents: list("What is true today", items),
+      exercises: list("Exercises a watch got wrong, or missed, in an entry", items),
       coverage: list("Complete or partial days of a domain", items),
       views: list("Tracking page", items),
       remove_views: list("Views to remove", ids),
@@ -227,24 +244,24 @@ const TOOLS = {
     run: async ({ kind, id }) => text(await get(`show/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`)),
   },
   list: {
-    ...object("Gives the full list of documents, measures followed, pending messages, photos, traits, or the program. `pending` leaves out the messages of the last ten minutes: the conversation they were said in handles them.", {
+    ...object("Gives the full list of documents, measures followed (subject: number), pending messages, photos, traits, or the program. `pending` leaves out the messages of the last ten minutes: the conversation they were said in handles them.", {
       what: { type: "string", enum: ["documents", "measures", "pending", "photos", "program", "traits"] },
     }, ["what"]),
     run: async ({ what }) => {
       if (!["documents", "measures", "pending", "photos", "program", "traits"].includes(what)) throw new Refused("unknown list");
-      return text(await get(what));
+      return text(await get(what === "measures" ? "measures?by=name" : what));
     },
   },
   garmin: {
     ...object(
       "Reads the Garmin watch live, whatever the sport. Daily data (recent activities, sleep, HRV, weight...) already comes in by itself: use this to dig deeper. " +
         "`sync` fetches right away what has just arrived. `activities` gives the list and the totals by type and by month (from, to, type). " +
-        "`activity` and `workouts` detail one activity (id). `day`, `sleep`, `hrv`, `heart_rate`, `spo2`, `food`, `fitness_age`, `cycle` take `day`. " +
+        "`activity` details one activity (id), `workouts` its exercises and the workout followed, if any. `day`, `sleep`, `hrv`, `heart_rate`, `spo2`, `food`, `fitness_age`, `cycle` take `day`. " +
         "`body_battery`, `hydration`, `weight` take from and to, 28 days at most. `zones`: heart rate zones.",
       {
         what: { type: "string", enum: ["sync", "activities", "activity", "workouts", "day", "sleep", "hrv", "heart_rate", "spo2", "food", "fitness_age", "cycle", "body_battery", "hydration", "weight", "zones"] },
         day: string("YYYY-MM-DD, today if left out"), from: string("YYYY-MM-DD"), to: string("YYYY-MM-DD"),
-        id: string("Garmin number of the activity"), type: string("Type of activity as Garmin writes it"),
+        id: string("Garmin number of the activity"), type: string("Type of activity as Garmin writes it: running, strength_training"),
       },
       ["what"],
     ),
@@ -282,8 +299,8 @@ const TOOLS = {
 const RPC = {
   initialize: ({ protocolVersion }) => ({
     protocolVersion,
-    capabilities: { tools: {} },
-    serverInfo: { name: "coach", version: "1.9.1" },
+    capabilities: { tools: { listChanged: true } },
+    serverInfo: { name: "coach", version: "1.10.0" },
   }),
   ping: () => ({}),
   "tools/list": () => ({
@@ -304,6 +321,9 @@ const RPC = {
 
 function serveMcp() {
   const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+  const written = () => fs.statSync(import.meta.filename, { throwIfNoEntry: false })?.mtimeMs;
+  const started = written();
+  fs.watchFile(import.meta.filename, { interval: 2_000, persistent: false }, () => send({ method: "notifications/tools/list_changed" }));
   createInterface({ input: process.stdin }).on("line", async (line) => {
     let request;
     try {
@@ -312,6 +332,12 @@ function serveMcp() {
       return;
     }
     if (request?.id === undefined) return;
+    // This file was updated since: the new one answers, on the same output.
+    if (written() !== started) {
+      const renewed = spawn(import.meta.filename, ["mcp"], { stdio: ["pipe", "inherit", "inherit"] });
+      renewed.on("error", ({ message }) => send({ id: request.id, error: { code: -32603, message } }));
+      return renewed.stdin.end(`${line}\n`);
+    }
     if (!Object.hasOwn(RPC, request.method))
       return send({ id: request.id, error: { code: -32601, message: "Method not found" } });
     send({ id: request.id, result: await RPC[request.method](request.params ?? {}) });

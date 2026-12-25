@@ -49,9 +49,12 @@ CREATE TABLE IF NOT EXISTS planned (
   end_day ${DAY} NOT NULL,
   time ${DAY},
   content TEXT NOT NULL,
-  silence TEXT NOT NULL CHECK (silence IN ('done', 'unknown')),
+  silence TEXT NOT NULL,
   said TEXT CHECK (said IN ('confirmed', 'not_done', 'cancelled'))
 );
+ALTER TABLE planned DROP CONSTRAINT IF EXISTS planned_silence_check;
+ALTER TABLE planned ADD CONSTRAINT planned_silence_check CHECK (silence IN ('done', 'optional', 'unknown'));
+ALTER TABLE planned ADD COLUMN IF NOT EXISTS exercises JSONB NOT NULL DEFAULT '[]';
 CREATE INDEX IF NOT EXISTS planned_days ON planned(person_id, end_day);
 
 CREATE TABLE IF NOT EXISTS entry (
@@ -89,6 +92,8 @@ CREATE TABLE IF NOT EXISTS measure (
   daily TEXT NOT NULL CHECK (daily IN ('sum', 'mean', 'min', 'max', 'last')),
   domain TEXT
 );
+-- What the subject belongs to: the muscle of an exercise. Empty when it has none, null when nobody said.
+ALTER TABLE measure ADD COLUMN IF NOT EXISTS part TEXT;
 
 CREATE TABLE IF NOT EXISTS measure_value (
   id ${ID},
@@ -101,6 +106,8 @@ CREATE TABLE IF NOT EXISTS measure_value (
   series INTEGER,
   CHECK ((entry_id IS NULL) <> (planned_id IS NULL))
 );
+-- A source recognised it by itself and may be wrong. False once the person said what it was.
+ALTER TABLE measure_value ADD COLUMN IF NOT EXISTS guessed BOOLEAN;
 CREATE INDEX IF NOT EXISTS value_measure ON measure_value(measure_id);
 CREATE INDEX IF NOT EXISTS value_entry ON measure_value(entry_id);
 CREATE INDEX IF NOT EXISTS value_planned ON measure_value(planned_id);
@@ -237,10 +244,11 @@ CREATE TABLE IF NOT EXISTS source (
   activities_done BOOLEAN NOT NULL DEFAULT false,
   error TEXT CHECK (error IN ('refused', 'unavailable'))
 );
--- A history read before activities had their details is read once more.
-ALTER TABLE source ADD COLUMN IF NOT EXISTS details BOOLEAN NOT NULL DEFAULT false;
-UPDATE source SET details = true, activities_done = false WHERE NOT details;
-ALTER TABLE source ALTER COLUMN details SET DEFAULT true;
+-- A history of activities read by an earlier version, which kept less of it, is read once more.
+ALTER TABLE source ADD COLUMN IF NOT EXISTS reading INTEGER NOT NULL DEFAULT 0;
+UPDATE source SET reading = 2, activities_done = false WHERE reading < 2;
+ALTER TABLE source ALTER COLUMN reading SET DEFAULT 2;
+ALTER TABLE source DROP COLUMN IF EXISTS details;
 
 -- What came from a source once, or was erased, and must not come again. Only names and numbers of items.
 CREATE TABLE IF NOT EXISTS source_seen (

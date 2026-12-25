@@ -2,6 +2,15 @@ import type { Texts } from "./en.ts";
 
 const s = (n: number) => (n > 1 ? "s" : "");
 
+/** What makes a variant of an exercise, in the order it is said. */
+const VARIANTS: [RegExp, string][] = [
+  [/incline/, "en incliné"], [/decline/, "en décliné"], [/seated/, "en position assise"], [/standing/, "debout"], [/lying/, "en position allongée"], [/kneeling/, "à genoux"],
+  [/bent_over/, "buste penché"], [/reverse/, "en inversé"], [/alternating/, "en alternance"], [/walking/, "en marchant"], [/bulgarian/, "bulgare"], [/sumo/, "sumo"],
+  [/single_arm|one_arm/, "à un bras"], [/single_leg|one_leg/, "sur une jambe"], [/close_grip|narrow_grip/, "prise serrée"], [/wide_grip/, "prise large"],
+  [/barbell/, "à la barre"], [/dumbbell/, "haltères"], [/kettlebell/, "kettlebell"], [/cable/, "à la poulie"], [/smith_machine/, "à la Smith"], [/(?<!smith_)machine/, "à la machine"],
+  [/banded|band/, "à l'élastique"], [/suspended|trx/, "en suspension"], [/swiss_ball|stability_ball/, "sur ballon"], [/weighted/, "avec lest"], [/assisted/, "avec assistance"],
+];
+
 export const fr: Texts = {
   locale: "fr-FR",
   name: "Français",
@@ -121,6 +130,12 @@ export const fr: Texts = {
     now: "en ce moment",
     why: "Pourquoi :",
     changes: "Ce qui a changé",
+    optional: "Facultative",
+    sets: (n) => `${n} série${n === "1" ? "" : "s"}`,
+    reps: "répétitions",
+    planned_and_done: "Prévu et fait",
+    planned: (what) => `Prévu : ${what}`,
+    not_noted: "pas noté",
     to_change: "Pour changer quelque chose, parle à ton coach. Seul ce que vous avez validé ensemble est affiché ici.",
   },
   traits: {
@@ -314,7 +329,7 @@ export const fr: Texts = {
       lat_pulldown: "tirage vertical",
       chin_up: "traction en supination",
       hyperextension: "extension lombaire",
-      shrug: "shrug",
+      shrug: "haussement d'épaules",
       shoulder_press: "développé épaules",
       lateral_raise: "élévation latérale",
       curl: "curl",
@@ -344,15 +359,15 @@ export const fr: Texts = {
       bench_dip: "dips sur banc",
       clean: "épaulé",
       dumbbell_flye: "écarté haltères",
-      dumbbell_kickback: "kickback haltère",
+      dumbbell_kickback: "extension triceps en arrière",
       barbell_bench_press: "développé couché à la barre",
       dumbbell_bench_press: "développé couché haltères",
       incline_dumbbell_bench_press: "développé incliné haltères",
       barbell_back_squat: "squat arrière",
       barbell_front_squat: "squat avant",
       goblet_squat: "goblet squat",
-      barbell_shrug: "shrug à la barre",
-      dumbbell_shrug: "shrug haltères",
+      barbell_shrug: "haussement d'épaules à la barre",
+      dumbbell_shrug: "haussement d'épaules haltères",
       dumbbell_shoulder_press: "développé épaules haltères",
       overhead_barbell_press: "développé militaire",
       muscle_chest: "pectoraux",
@@ -368,7 +383,47 @@ export const fr: Texts = {
       muscle_calves: "mollets",
       muscle_abs: "abdos",
       other: "autre",
+      olympic_lift: "haltérophilie",
+      hip_swing: "balancier de hanches",
+      hip_stability: "stabilité des hanches",
+      shoulder_stability: "stabilité des épaules",
+      core: "gainage",
+      chop: "bûcheron",
+      carry: "marche chargée",
+      dip: "dips",
+      hip_thrust: "hip thrust",
+      leg_extensions: "leg extension",
+      step_up: "montée sur banc",
+      kettlebell_swing: "swing kettlebell",
+      burpee: "burpee",
+      box_jump: "saut sur caisse",
+      indoor_row: "rameur",
+      jump_rope: "corde à sauter",
+      jumping_jack: "jumping jack",
+      mountain_climber: "mountain climber",
+      stretch: "étirement",
+      stretch_childs_pose: "posture de l'enfant",
+      plyo: "pliométrie",
+      total_body: "corps entier",
+      warm_up: "échauffement",
+      cardio: "cardio",
+      run: "course",
     },
+    /** The most precise words known for it, then what makes it a variant. */
+    compose: (kind, family, subjects) => {
+      const singular = (k: string) => k.replace(/s(?=_|$)/g, "");
+      const known = new Map(Object.keys(subjects).filter((k) => !k.startsWith("muscle")).map((k) => [singular(k), k]));
+      const words = singular(kind).split("_");
+      const parts = words.flatMap((_, i) => words.slice(i).map((_, n) => words.slice(i, words.length - n).join("_")));
+      const base = parts.filter((p) => known.has(p)).sort((a, b) => b.split("_").length - a.split("_").length)[0];
+      const rest = base ? singular(kind).replace(base, "") : "";
+      const name = subjects[base ? known.get(base)! : family] ?? "";
+      if (!base) return name ? `${name} (${kind.replaceAll("_", " ")})` : kind.replaceAll("_", " ");
+      const variants = VARIANTS.filter(([word]) => word.test(rest));
+      const unsaid = variants.reduce((left, [word]) => left.replace(word, ""), rest).split("_").filter((w) => w && !/^(with|on|the|and|grip)$/.test(w)).join(" ");
+      return [name, ...variants.map(([, said]) => said).filter((said) => !name.includes(said)), ...(unsaid ? [`(${unsaid})`] : [])].join(" ");
+    },
+    guessed: "Exercices reconnus par ta montre, qui se trompe souvent. Dis à ton coach ce que c'était vraiment.",
   },
 
   sources: {

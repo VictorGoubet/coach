@@ -63,7 +63,7 @@ const combine = (items: Pick<Contribution, "value" | "low" | "high" | "estimated
 async function contributions(store: Store, measureId: number, from: string, to: string, type?: string): Promise<Contribution[]> {
   type Row = { day: string; value: number; low: number | null; high: number | null; estimated?: boolean };
   const told = await store.db.all<Row>(
-    `SELECT e.day, v.value, v.low, v.high, e.estimated FROM measure_value v JOIN entry e ON e.id = v.entry_id
+    `SELECT e.day, v.value, v.low, v.high, e.estimated OR coalesce(v.guessed, false) AS estimated FROM measure_value v JOIN entry e ON e.id = v.entry_id
      WHERE v.measure_id = ? AND e.replaced_by IS NULL AND e.auto IS DISTINCT FROM 'waiting' AND ${await store.trusted()} AND e.day BETWEEN ? AND ? ${type === undefined ? "" : "AND e.type = ?"} ORDER BY e.day, e.time NULLS FIRST, e.id, v.id`,
     measureId, from, to, ...(type === undefined ? [] : [type]),
   );

@@ -51,10 +51,10 @@ Everything carries `person_id`. No table or field name is about sport.
 | `person` | Name, time zone (Europe/Paris to start with, confirmed at setup), language (`fr` by default), and whether the watch is worn all day or only for sport |
 | `message` | Exact words, date, session, origin (`person`, `scheduled` or `watch`), state (`pending`, `handled`, `nothing`) |
 | `entry` | Journal: free type, title, start and end, text, `data` JSON, estimated or not, original messages, linked planned item, replaced entry, filled by a source or not |
-| `measure` | Register: name, optional subject ("load" / "squat"), unit, description, synonyms |
-| `measure_value` | Entry **or planned item**, measure, value, optional range, group number (the set), date |
+| `measure` | Register: name, optional subject ("load" / "squat"), unit, description, synonyms, and what the subject belongs to (the muscle of an exercise) |
+| `measure_value` | Entry **or planned item**, measure, value, optional range, group number (the set), date, and whether a source recognised it by itself |
 | `day_coverage` | For a day and a free domain ("nutrition"): complete or partial. Nothing means unknown |
-| `planned` | Title, free type, start and end of the period, content, stated state (`confirmed`, `not_done`, `cancelled` or nothing), meaning of silence (`done` or `unknown`) |
+| `planned` | Title, free type, start and end of the period, content, exercises (sets, repetitions, load, alternatives), stated state (`confirmed`, `not_done`, `cancelled` or nothing), meaning of silence (`done`, `optional` or `unknown`) |
 | `document` | Free type (portrait, constraints, goal, strategy, knowledge, summary…), text, active or not, period, review date; all versions are kept |
 | `photo` | Image, date, caption, linked entry |
 | `view` | Component of the page, position, validated JSON description |
@@ -73,7 +73,7 @@ the discussions in Claude is deleted in Claude: the coach reminds the person of 
 ## 6. Time and silence
 Full rules in [time.md](time.md).
 - The state of a planned item is computed when reading: if nothing is said and the period is over, `silence`
-  decides. A session is `done`, nutrition is `unknown`.
+  decides. A session is `done`, nutrition is `unknown`. An `optional` session is unknown too, and counts once confirmed.
 - Answers always distinguish "assumed" and "confirmed".
 - An assumed session counts with its **planned** volume (10 km, 1 h). Totals give both parts.
 - After more than 7 days without any message, the rule does not change, but the coach asks a single question
@@ -85,7 +85,7 @@ Full rules in [time.md](time.md).
 ## 7. The session
 | Hook | Action |
 |---|---|
-| `SessionStart` (startup, resume, clear, compact) | Shows `coach context`: date and time, active documents, today, tomorrow, week, last 7 days, last summaries, pending messages |
+| `SessionStart` (startup, resume, clear, compact) | In the cloud, brings the copy of the repository up to date. Shows `coach context`: date and time, active documents, today, tomorrow, week, last 7 days, last summaries, pending messages |
 | `UserPromptSubmit` | Saves the message, then shows date, time and today's session |
 | `Stop` | If a message is still pending in this session, blocks **once** and asks to process it. With `stop_hook_active`, lets it finish |
 | `PreCompact` | Instruction: keep the state of the session in progress and the decisions not noted |

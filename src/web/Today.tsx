@@ -10,12 +10,15 @@ import { t } from "./language.ts";
 import { Views } from "./Views.tsx";
 import { WatchCard } from "./Watch.tsx";
 
+/** Nobody waits for an optional session: until it is done, it is only possible. */
+const said = ({ silence, state }: Planned) => (silence === "optional" && (state === "planned" || state === "unknown") ? t.program.optional : capital(t.states[state]));
+
 function Session({ planned }: { planned: Planned }) {
   return (
     <article>
-      <p className="state"><Dot state={planned.state} /> {[capital(t.states[planned.state]), planned.time].filter(Boolean).join(" · ")}</p>
+      <p className="state"><Dot state={planned.state} /> {[said(planned), planned.time].filter(Boolean).join(" · ")}</p>
       <h2>{planned.title}</h2>
-      {planned.content && <Plan content={planned.content} />}
+      <Plan content={planned.content} exercises={planned.exercises} />
     </article>
   );
 }
@@ -54,8 +57,8 @@ export function Today() {
   const extra = shown.entries.filter((e) => !shown.planned.some((p) => p.id === e.planned_id));
   const watch = shown.watch ?? (shown.day === data.today ? data.watch : null);
   const week = data.week.flatMap((d) => d.planned).concat(data.this_week);
-  // Meals and the like have no "done": only what silence confirms makes the week's count.
-  const sessions = week.filter((p) => p.silence === "done");
+  // Meals have no "done", and an optional session only counts once done.
+  const sessions = week.filter((p) => p.silence === "done" || (p.silence === "optional" && p.state === "confirmed"));
   const [told, supposed] = (["confirmed", "supposed"] as const).map((s) => sessions.filter((p) => p.state === s).length) as [number, number];
   return (
     <>
@@ -92,7 +95,7 @@ export function Today() {
           </div>
         )}
         {data.this_week.map((p) => (
-          <div key={p.id}><Dot state={p.state} /><p><b>{p.title}</b><span className="note">{capital(t.states[p.state])}{p.state === "planned" && `, ${t.any_time_until(weekday(p.end))}`}</span></p></div>
+          <div key={p.id}><Dot state={p.state} /><p><b>{p.title}</b><span className="note">{said(p)}{p.state === "planned" && `, ${t.any_time_until(weekday(p.end))}`}</span></p></div>
         ))}
         {shown.day === data.today && (
           <div><p><span className="note">{t.tomorrow}</span><b>{data.planned_tomorrow.map((p) => p.title).join(", ") || t.nothing_planned}</b></p></div>

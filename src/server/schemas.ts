@@ -29,6 +29,37 @@ const measureValue = z
 const reduction = z.enum(["sum", "mean", "min", "max", "last"]);
 const bucket = z.enum(["total", "day", "week", "month"]);
 
+const span = z.union([z.number().positive(), z.tuple([z.number().positive(), z.number().positive()]).refine(([a, b]) => a <= b, "the range goes from the smaller to the larger")], "expected a number, or [from, to]");
+/** What to do of one thing, in any sport: sets of squats, hangs on a board, lengths of a drill. */
+const exercise = z.strictObject({
+  name: label,
+  /** Any of these does as well. */
+  or: z.array(label).min(1).max(6).optional(),
+  sets: span.optional(),
+  reps: span.optional(),
+  /** What `reps` counts when it is not repetitions: "s", "m". */
+  unit: z.string().min(1).max(20).optional(),
+  /** In kilograms. */
+  load: span.optional(),
+  /** How hard, in free words: a grade, a pace, what is left in the tank. */
+  effort: label.optional(),
+  note: z.string().max(500).optional(),
+});
+const exercises = z.array(exercise).max(40);
+export type Exercise = z.output<typeof exercise>;
+
+const correction = z.strictObject({
+  entry_id: id.optional(),
+  was: label.optional(),
+  /** Null when it did not take place. */
+  is: label.nullable().optional(),
+  muscle: label.nullable().optional(),
+  sets: z.number().positive().optional(),
+  reps: z.number().positive().optional(),
+  load: z.number().positive().optional(),
+});
+export type Correction = z.output<typeof correction>;
+
 const plannedFields = {
   title: label,
   type: label,
@@ -36,7 +67,8 @@ const plannedFields = {
   end: day.optional(),
   time: time.nullable().optional(),
   content: text.optional(),
-  silence: z.enum(["done", "unknown"]),
+  exercises: exercises.optional(),
+  silence: z.enum(["done", "optional", "unknown"]),
   said: z.enum(["confirmed", "not_done", "cancelled"]).nullable().optional(),
   measures: z.array(measureValue).optional(),
 };
@@ -163,6 +195,9 @@ const programFields = {
         group: label.optional(),
         aim: z.string().max(1000).optional(),
         content: text.optional(),
+        exercises: exercises.optional(),
+        /** Done now and then: nothing is expected. */
+        optional: z.boolean().optional(),
       }),
     )
     .max(60)
@@ -243,6 +278,7 @@ export const saveSchema = z.strictObject({
       either<typeof documentChange | typeof documentNew>((v) => ("id" in v ? documentChange : documentNew)),
     )
     .default([]),
+  exercises: z.array(correction).default([]),
   coverage: z
     .array(z.strictObject({ day, domain: label, state: z.enum(["complete", "partial", "unknown"]) }))
     .default([]),
