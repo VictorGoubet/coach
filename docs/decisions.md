@@ -50,6 +50,6 @@
   not loaded there. Open `coach` alone.
 - The Garmin connection was tested with a fake server built from Garmin's documentation, and with the real
   server for the refusal of a fake key. Not yet with a real account.
-- The application is online on Vercel and Neon since 2026-12-25: the server answers and reaches its database. Still to
-  be tried there: signing in on the page, and a cloud session with `COACH_URL` and the network secret.
+- The application is online on Vercel and Neon since 2026-12-25: the server answers, reaches its database, and
+  signing in on the page works. Still to be tried: a cloud session with `COACH_URL` and the network secret.
 - Safari on iPhone has not been tried.
