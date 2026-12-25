@@ -246,8 +246,8 @@ CREATE TABLE IF NOT EXISTS source (
 );
 -- A history of activities read by an earlier version, which kept less of it, is read once more.
 ALTER TABLE source ADD COLUMN IF NOT EXISTS reading INTEGER NOT NULL DEFAULT 0;
-UPDATE source SET reading = 2, activities_done = false WHERE reading < 2;
-ALTER TABLE source ALTER COLUMN reading SET DEFAULT 2;
+UPDATE source SET reading = 3, activities_done = false WHERE reading < 3;
+ALTER TABLE source ALTER COLUMN reading SET DEFAULT 3;
 ALTER TABLE source DROP COLUMN IF EXISTS details;
 
 -- What came from a source once, or was erased, and must not come again. Only names and numbers of items.
