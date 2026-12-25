@@ -191,7 +191,7 @@ export const en = {
     disconnect: "Disconnect",
     disconnect_question: "Stop reading this source? What is already recorded stays.",
     invitation: "Your activities, sleep and recovery will come in by themselves, whatever your sport.",
-    history: (day: string) => `Your past is coming in little by little. Read back to ${day} so far.`,
+    history: (month: string) => `Your past is coming in little by little. Read back to ${month} so far.`,
     waiting_for_coach: "Your coach will complete it",
     /** How to get a key, step by step: the first one links to the page of the source. */
     steps: {
