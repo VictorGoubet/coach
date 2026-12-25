@@ -16,25 +16,24 @@ A folder linked to a coach **is** the coach: its messages go into the memory. To
 ## What is where
 | | |
 |---|---|
-| `src/server/store.ts` | Every read and write, silence rules included |
-| `src/server/stats.ts` | The computations |
-| `src/server/trends.ts` | Every measure over a period, summed up the way its own data allows |
-| `src/server/reminders.ts` | What to ask on the phone, and when. The host wakes `/api/remind` up, which anyone may call: it only ever sends what is due |
-| `src/server/layout.ts` | What to show of an activity, from the layout of its type or without one |
-| `src/server/context.ts` | What the coach receives at the start of a session and with each message |
+| `src/server/data/` | The base: the tables, the types, what a request may hold, and the store, which reads. The tables are applied at each start, so they must accept an older database |
+| `src/server/memory/` | What is kept: `save.ts` runs one request as one transaction, with one file per subject (entries, planned, events, documents, dishes), and what erases |
+| `src/server/training/` | The program, the sessions, the exercises and their cards |
+| `src/server/progress/` | What the figures say: totals, trends, the way to the goal, the check-up |
+| `src/server/coach/` | What the coach receives: the context, the first conversation, and the same tools for apps, at `/mcp` |
+| `src/server/page/` | What the page receives: the views, and how an activity is shown |
 | `src/server/sources/` | Where data comes from by itself |
-| `src/server/api.ts` | The routes, and who may use them |
-| `src/server/schema.ts` | The tables. Applied at each start, so it must accept an older database |
+| `src/server/reminders/` | What to ask on the phone, and when. The host wakes `/api/remind` up, which anyone may call: it only ever sends what is due |
+| `src/server/http/` | The routes, and who may use them |
+| `src/server/index.ts`, `vercel.ts` | The two ways to start: any machine, or Vercel |
+| `src/web/` | The page: one file per screen in `screens/`, what they are made of in `parts/` and `ui/`, the rest in `lib/` |
 | `src/languages/` | The words of the page, one file per language |
-| `src/web/` | The page |
 | `COACH.md`, `knowledge/` | The coach's way of being, and what its advice rests on |
 | `AGENTS.md` | What an agent opening this folder should do. `CLAUDE.md` loads both files for Claude Code |
-| `src/server/mcp.ts` | The same tools for apps, over HTTP, at `/mcp` |
-| `src/server/start.ts` | How far the first conversation went |
-| `bin/tools.js`, `bin/setup.js` | The coach's tools, and the installation |
+| `bin/` | The link between a session and the server, the coach's tools and the installation, without dependencies |
+| `scripts/` | The build for Vercel, and putting a copy back |
 | `.claude/`, `.mcp.json`, `.cursor/`, `.codex/` | The hooks and tools that load the memory and check that everything is noted |
-| `bin/coach` | The link between a session and the server, without dependencies. Node 22.21 or later |
-| `test/` | The tests |
+| `test/` | The tests, by subject |
 
 ## Sources
 `sources/index.ts` does what all sources share: the encrypted key, one reading at a time, at most every ten minutes, the
@@ -49,7 +48,7 @@ waits for the coach, so that nothing counts twice. What the coach writes about i
 erases does not come back.
 
 What a source recognised by itself is marked `guessed` until the person confirms it. For who does not trust it
-(`person.watch_exercises`), every reading leaves it out: `BELIEVED` in `store.ts` is that condition.
+(`person.watch_exercises`), every reading leaves it out: `BELIEVED` in `data/store.ts` is that condition.
 
 ### Add a source
 1. Write a `Connector` (`sources/source.ts`) in its own file. `garmin.ts` is the example.
@@ -63,14 +62,14 @@ The settings, the history, the trends and the alerts follow by themselves. A fig
 The page knows a few blocks: large figures, list, table, bars, text. The coach chooses and orders them **once per type of
 activity** and the `layout` table keeps the choice, so showing an activity never calls a model. The context lists the types
 still to learn, with their measures. Until then, and for anything new, the plain layout groups the figures by subject and
-set. A new sort of block goes in `layoutSpec` (`schemas.ts`), `layout.ts` and `web/Activity.tsx`.
+set. A new sort of block goes in `layoutSpec` (`data/schemas.ts`), `page/layout.ts` and `web/parts/Activity.tsx`.
 
 ## The check-up on Me
-`norms.ts` holds the published norms with their sources, `profile.ts` what is worked out from them. The rank is the mean of
+`progress/norms.ts` holds the published norms with their sources, `progress/profile.ts` what is worked out from them. The rank is the mean of
 the axes that are known, at least three, so it never calls a model. `LADDER` sets the points
-and the number of known axes each rank asks for, their names are in the language files and their colours in `web/Rank.tsx`. The coach gives what a formula cannot: the text (a
+and the number of known axes each rank asks for, their names are in the language files and their colours in `web/screens/Rank.tsx`. The coach gives what a formula cannot: the text (a
 document of kind `assessment`), the targets, a share of fat seen in photos, and the proportions of the silhouette.
-`web/Silhouette.tsx` draws the body in a WebGL shader, without a library: a lean core sized by lean mass, and around it a
+`web/parts/Silhouette.tsx` draws the body in a WebGL shader, without a library: a lean core sized by lean mass, and around it a
 layer whose volume is the kilos of fat. Nothing about the body is sent for someone under 18 or who turned it off.
 
 ## Add a language

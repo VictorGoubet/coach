@@ -5,11 +5,15 @@
 <h1 align="center">Coach</h1>
 
 <p align="center">
-  <strong>A personal sports and nutrition coach that remembers everything, for any sport</strong>
+  <strong>An AI sports and nutrition coach that remembers everything, for any sport</strong>
 </p>
 
 <p align="center">
   <em>You talk, it notes, the page shows. Your data stays yours</em>
+</p>
+
+<p align="center">
+  <a href="https://github.com/VictorGoubet/coach/actions/workflows/ci.yml"><img src="https://github.com/VictorGoubet/coach/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
 </p>
 
 <p align="center">
@@ -21,7 +25,13 @@
 
 <p align="center"><sub>Made-up data</sub></p>
 
-You talk to it as to a friend, typing or dictating, in the agent you already use. It plans, adapts, and remembers for years. Your page shows the rest: what now, where you are going, what happened, and who you are.
+A chat forgets you, and an app makes you fill in forms. Coach does neither: talk to it as to a friend, in Claude Code or any agent that speaks MCP.
+
+> **You**: did my push day, bench at 65 this time. Shoulder pulls a bit. Oh, and I'm away for a wedding from the 12th to the 15th
+>
+> **Coach**: Noted, 65 is a first. I took the overhead press out on Thursday and we'll see how the shoulder is. For the wedding, one short session on the 11th, then nothing until the 16th.
+
+The session, the load, the pain and the trip are saved, the coming weeks change, and your page shows it all.
 
 ## Quick start
 
@@ -69,4 +79,5 @@ Node, TypeScript, Hono, React and Postgres, on Vercel and Neon or any machine wi
 | [Time and silence](docs/time.md) | Today, tomorrow, and what saying nothing means |
 | [Knowledge](knowledge/README.md) | What the advice rests on |
 | [Architecture](docs/architecture.md) | The code, its modules, how to develop and extend it |
+| [Contributing](.github/CONTRIBUTING.md) | Report a problem, suggest a change |
 | [Design notes](docs/history/) | How it was thought out: vision, decisions, first specification |
