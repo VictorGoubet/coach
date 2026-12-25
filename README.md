@@ -15,9 +15,9 @@
 Coach is an app connected to the AI agent you already use, such as Claude Code or Codex. It follows your training and your nutrition, and adapts to your daily life. You talk to it as you would to a human coach, and see your plan and your progress on a private web page.
 
 <p align="center">
-  <img src="docs/images/today.png" alt="Today's session, and how the goal is going" width="250" />
-  <img src="docs/images/program.png" alt="The week, with one session moved because of a late day at work" width="250" />
-  <img src="docs/images/progress.png" alt="Progress on the bench press over three months" width="250" />
+  <img src="docs/images/today.png" alt="Today's session, and how the goal is going" width="32%" />
+  <img src="docs/images/program.png" alt="The week, with one session moved because of a late day at work" width="32%" />
+  <img src="docs/images/progress.png" alt="Progress on the bench press over three months" width="32%" />
 </p>
 
 ## Why not just a chat?
