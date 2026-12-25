@@ -84,13 +84,13 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 3px; }
 .climb .note { font-weight: 400; }
 .story { display: block; width: min(100%, 300px); aspect-ratio: 9 / 16; margin: 0 auto 14px; border-radius: 22px; background: repeating-conic-gradient(var(--fill) 0 25%, var(--card) 0 50%) 0 0 / 20px 20px; }
 
-.goals { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 12px; margin-bottom: 12px; }
-.goals section { margin: 0; display: grid; align-content: start; gap: 6px; }
-.goals h3 { margin: 0; }
-.toward { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-variant-numeric: tabular-nums; }
-.toward b { font-size: 1.625rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1.2; }
-.toward span { color: var(--soft); font-size: 0.875rem; font-weight: 600; }
-.goals .note:empty { display: none; }
+.goals { padding: 4px 18px; }
+.goals > div { display: grid; gap: 8px; padding: 14px 0; }
+.goals > div + div { border-top: 1px solid var(--line); }
+.goals h3, .goals .below { margin: 0; }
+.toward { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; font-variant-numeric: tabular-nums; }
+.toward b { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; }
+.toward span { font-weight: 600; }
 @media (min-width: 720px) {
   .you:has(.body):has(.word) { display: grid; grid-template-columns: 1.35fr 1fr; gap: 12px; }
   .you:has(.body):has(.word) > * { margin-bottom: 12px; }
@@ -113,11 +113,11 @@ input[type="checkbox"] { width: 24px; height: 24px; accent-color: var(--accent);
 .traits summary b, .sessions b { overflow-wrap: anywhere; }
 
 /* The program */
-.phases { margin-top: 20px; }
+.phases { margin: 12px 0; }
 .phases ol { display: flex; gap: 5px; margin: 0 0 6px; }
 .phases li { flex: 1; }
 .phases button { display: block; width: 100%; padding: 12px 0; border-radius: 6px; }
-.phases button::before { content: ""; display: block; height: 6px; border-radius: 3px; background: #48484b; }
+.phases button::before { content: ""; display: block; height: 6px; border-radius: 3px; background: var(--fill); }
 .phases .past::before { background: var(--supposed); }
 .phases .now::before { background: var(--accent); }
 .phases [aria-pressed="true"]::before { outline: 1.5px solid var(--ink); outline-offset: 2px; }
@@ -134,7 +134,6 @@ input[type="checkbox"] { width: 24px; height: 24px; accent-color: var(--accent);
 .day span:nth-child(n + 2) { color: var(--soft); }
 .day span:nth-last-child(n + 2), .day span:nth-child(n + 2) { font-size: 0.75rem; }
 .done .day { background: var(--accent); color: #fff; }
-.badge { margin-top: 4px; padding: 2px 9px; border-radius: 999px; background: var(--fill); color: var(--soft); font-size: 0.75rem; font-weight: 600; }
 .tick { width: 44px; height: 44px; flex: none; display: grid; place-items: center; color: transparent; }
 .tick::before { content: ""; grid-area: 1 / 1; width: 30px; height: 30px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--soft) 60%, transparent); }
 .tick .icon { grid-area: 1 / 1; width: 20px !important; height: 20px !important; stroke-width: 2.6; opacity: 1 !important; color: inherit !important; }
@@ -180,7 +179,8 @@ main > .lead { margin: 0 4px 16px; color: var(--soft); }
 .open small { color: var(--soft); font-size: 0.875rem; font-weight: 400; flex: 1; }
 .open .icon { margin-left: auto; }
 .rows a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; }
-.changes p { gap: 2px; overflow-wrap: anywhere; }
+.changes li { overflow-wrap: anywhere; }
+.changes .note { display: block; }
 
 /* The week */
 .week { display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 14px; }

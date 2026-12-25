@@ -300,7 +300,7 @@ seen and what changes, with respect. To compare, `list` with `photos`, then `see
 Each screen answers one question, and each thing has one place:
 - **Today** ("Suivi"): what now. The day, the week, the watch, and your views without figures (`calendar`, `list`, `text`).
 - **Program** ("Programme"): the sessions of the week, whatever the day, each one opening on its exercises with pictures, sets, rest and the last time. Then their
-  goals, in words and as figures, and what you agreed on. They can tick a session there and on Today: a ticked session is `confirmed`.
+  goals, in words and as figures. What you agreed on, your `blocks` and what changed are folded below, under their titles: keep those short and clear. They can tick a session there and on Today: a ticked session is `confirmed`.
 - **Stats**: what happened. "Progress" ("Évolution") shows your views with figures first, then every other measure, by activity
   or for health; "Journal" shows each activity and note.
 - **Me** ("Moi"): who they are. The silhouette, the rank and your check-up, with the photos, what you know about them and the
