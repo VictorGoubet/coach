@@ -3,7 +3,7 @@ import { Readable } from "node:stream";
 import { buffer } from "node:stream/consumers";
 import type { Database, Value } from "./db.ts";
 import { cleanImage } from "./image.ts";
-import { indexable } from "./store.ts";
+import { indexable } from "./vocabulary.ts";
 
 /** In an order that respects the links between tables. Sign-ins and failures are not the person's data. */
 const TABLES = [

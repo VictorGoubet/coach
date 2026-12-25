@@ -1,10 +1,11 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 import type { Database, Db } from "../db.ts";
 import { UserError } from "../schemas.ts";
-import { Store } from "../store.ts";
 import { addDays } from "../time.ts";
 import { garmin } from "./garmin.ts";
 import { type Connector, type Reader, RefusedKey, SourceError, collect } from "./source.ts";
+import { Store } from "../store.ts";
+import { saveActivities, saveDays } from "../watch.ts";
 
 const CONNECTORS: Connector[] = [garmin];
 
@@ -223,8 +224,8 @@ class Source {
     const start = [from, addDays(today, 1 - RANGE_DAYS)].sort()[1]!;
     const [days, activities] = await Promise.all([reader.days(start, today, today), collect(reader.activities(start, today, timezone))]);
     await this.use(async (db, store) => {
-      await store.saveDays(name, days);
-      await store.saveActivities(name, activities.toReversed(), true);
+      await saveDays(store, name, days);
+      await saveActivities(store, name, activities.toReversed(), true);
       // After a long silence, the hole is filled again with the history.
       const hole = start > from;
       await db.all(
@@ -239,7 +240,7 @@ class Source {
   private async bringPastActivities(reader: Reader, today: string, timezone: string, until: number): Promise<void> {
     const { name } = this.connector;
     for await (const page of reader.activities(undefined, today, timezone)) {
-      await this.use((_, store) => store.saveActivities(name, page, false));
+      await this.use((_, store) => saveActivities(store, name, page, false));
       if (Date.now() > until) return;
     }
     await this.use((db) => db.all("UPDATE source SET activities_done = true WHERE name = ?", name));
@@ -261,7 +262,7 @@ class Source {
       const from = addDays(done, -RANGE_DAYS);
       const days = await reader.days(from, addDays(done, -1), today);
       await this.use(async (db, store) => {
-        await store.saveDays(name, days);
+        await saveDays(store, name, days);
         await db.all("UPDATE source SET history_from = ? WHERE name = ?", from, name);
       });
     }

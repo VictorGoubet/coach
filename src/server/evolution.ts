@@ -1,8 +1,9 @@
 import { type ShownView, views } from "./page.ts";
 import { HEALTH, OF_THE_BODY, discretion } from "./profile.ts";
-import { type Store, normal, watchKey } from "./store.ts";
 import { addDays, weekStart } from "./time.ts";
 import { type Trend, period, trends } from "./trends.ts";
+import type { Store } from "./store.ts";
+import { normal, watchKey } from "./vocabulary.ts";
 
 export interface Evolution {
   /** Every type of activity ever done, and whether there is anything about health. */

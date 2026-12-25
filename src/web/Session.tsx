@@ -1,13 +1,13 @@
 import { useRef, useState } from "react";
 import type { Block, Step, Time } from "../server/cards.ts";
 import type { SessionPage, WeekItem } from "../server/session.ts";
-import type { Planned } from "../server/store.ts";
 import { api, amount, capital, dayMonth, shortDay, useApi, weekday } from "./client.ts";
 import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
 import { Content, dose, restTime } from "./Plan.tsx";
 import { daysOf } from "./Program.tsx";
 import { Text } from "./Text.tsx";
+import type { Planned } from "../server/model.ts";
 
 type Item = Planned | WeekItem;
 type Said = "confirmed" | "not_done" | null;

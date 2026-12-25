@@ -9,6 +9,7 @@ import { serve } from "@hono/node-server";
 import { createApp } from "../src/server/api.ts";
 import { essential } from "../src/server/context.ts";
 import { TOKEN, fakeStore } from "./helpers.ts";
+import { save } from "../src/server/save.ts";
 
 const SOURCE = join(import.meta.dirname, "..");
 const COACH = { Authorization: `Bearer ${TOKEN}` };
@@ -62,12 +63,12 @@ test("a newcomer is welcomed, then the first start goes on until it is finished"
   await say("hello");
   assert.match(await essential(store), /VERY FIRST CONVERSATION/);
   assert.equal((await page(store)).fresh, true);
-  await store.save({ person: { name: "Sam", born: "1990-01-01", height: 170 }, documents: [{ kind: "goal", title: "Goal", body: "Swim 1 km", load: "session" }] });
+  await save(store, { person: { name: "Sam", born: "1990-01-01", height: 170 }, documents: [{ kind: "goal", title: "Goal", body: "Swim 1 km", load: "session" }] });
   const text = await essential(store);
   assert.match(text, /NOT FINISHED.*constraints.*portrait.*program/);
   assert.doesNotMatch(text, /VERY FIRST|what to call them|date of birth|`goal`/);
   assert.equal((await page(store)).fresh, false);
-  await store.save({ documents: [{ kind: "constraints", title: "Rules", body: "No jumping", load: "always" }] });
+  await save(store, { documents: [{ kind: "constraints", title: "Rules", body: "No jumping", load: "always" }] });
   assert.doesNotMatch(await essential(store), /FIRST START/);
 });
 

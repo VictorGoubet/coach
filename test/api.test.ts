@@ -8,6 +8,7 @@ import { createApp } from "../src/server/api.ts";
 import { restoreArchive } from "../src/server/archive.ts";
 import type { Credentials } from "../src/server/auth.ts";
 import { JPEG, PASSWORD, TOKEN, fakeStore } from "./helpers.ts";
+import { forget } from "../src/server/forget.ts";
 
 async function setup(credentials = { token: TOKEN, password: PASSWORD } as Credentials) {
   const fake = await fakeStore();
@@ -142,7 +143,7 @@ test("the page keeps working when a view can no longer be drawn", async () => {
       { spec: { type: "text", title: "Direction", body: "We keep the volume." } },
     ],
   });
-  await store.forget({ measures: [(await store.measures())[0]!.id] });
+  await forget(store, { measures: [(await store.measures())[0]!.id] });
   const data = (await (await app.request("/api/page", { headers: bearer })).json()) as { views: { type: string }[] };
   const figures = (await (await app.request("/api/evolution", { headers: bearer })).json()) as typeof data;
   assert.deepEqual([figures.views.map((v) => v.type), data.views.map((v) => v.type)], [["error"], ["text"]]);

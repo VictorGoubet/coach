@@ -1,10 +1,10 @@
 import { type ExerciseFigure, FIGURES } from "../names.ts";
 import { UserError } from "../schemas.ts";
-import type { Activity, WatchDay, WatchSource, WatchValue } from "../store.ts";
 import { addDays, isDay, longDay } from "../time.ts";
 import { type WatchSet, rhythmOf, setsOf } from "./fit.ts";
 import { describeActivities, describeActivity, describeSets, readAny } from "./garmin-text.ts";
 import { type Connector, type Http, type Reader, RefusedKey, SourceError, call, collect, download } from "./source.ts";
+import type { Activity, WatchDay, WatchSource, WatchValue } from "../model.ts";
 
 /** Garmin's official, read-only API for one's own data: https://developer.garmin.com/gc-developer-program/personal/ */
 const HOST = "https://personal.connectapi.garmin.com";

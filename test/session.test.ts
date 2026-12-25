@@ -9,6 +9,7 @@ import { after, test } from "node:test";
 import { serve } from "@hono/node-server";
 import { createApp } from "../src/server/api.ts";
 import { JPEG, PASSWORD, TOKEN, fakeStore } from "./helpers.ts";
+import { save } from "../src/server/save.ts";
 
 const SOURCE = join(import.meta.dirname, "..");
 const servers: { close: () => void }[] = [];
@@ -119,7 +120,7 @@ test("a scheduled run receives the waiting messages and adds none", async () => 
 
 test("both start hooks stay under Claude Code's limit", async () => {
   const { store, hook } = await setup();
-  await store.save({ documents: Array.from({ length: 30 }, (_, i) => ({ kind: "k", title: `D${i}`, body: "é".repeat(4000), load: i % 2 ? "always" : "session" })) });
+  await save(store, { documents: Array.from({ length: 30 }, (_, i) => ({ kind: "k", title: `D${i}`, body: "é".repeat(4000), load: i % 2 ? "always" : "session" })) });
   for (const name of ["session-start", "session-more"]) {
     const { out } = await hook(name, {});
     assert.ok(out.length > 5000 && out.length < 10_000, `${name}: ${out.length}`);
@@ -229,7 +230,7 @@ test("what the watch recorded is asked for before the coach stops, and read on d
   const sync = JSON.parse((await coach(["garmin", "-"], '{"what":"sync"}')).out);
   assert.match(sync.activities_to_file[0].text, /duration: 5400 s \(90 min\)/);
   assert.equal(JSON.parse((await coach(["garmin", "-"], '{"what":"activities"}')).out).totals.bouldering.hours, 1.5);
-  await store.save({ messages: [sync.activities_to_file[0].message], entries: [{ type: "session", title: "Boulders" }] });
+  await save(store, { messages: [sync.activities_to_file[0].message], entries: [{ type: "session", title: "Boulders" }] });
   assert.equal((await hook("stop", { stop_hook_active: false })).out, "");
 });
 

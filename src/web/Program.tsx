@@ -1,5 +1,4 @@
 import { type ReactNode, useState } from "react";
-import type { Program as Agreed } from "../server/program.ts";
 import { addDays } from "../server/time.ts";
 import type { Week, WeekItem } from "../server/session.ts";
 import { capital, shortDay, shortWeekday, useApi, weekday } from "./client.ts";
@@ -9,6 +8,8 @@ import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
 import { Tick, useSaid } from "./Session.tsx";
 import { Text } from "./Text.tsx";
+import type { Program as Agreed } from "../server/program.ts";
+
 
 type Session = NonNullable<Agreed["sessions"]>[number];
 type Phase = NonNullable<Agreed["phases"]>[number];

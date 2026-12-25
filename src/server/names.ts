@@ -1,6 +1,7 @@
 import { LANGUAGES, LANGUAGE_CODES, type WatchKey } from "../languages/index.ts";
 import type { Exercise, Reduction } from "./schemas.ts";
-import { type NamedValue, normal } from "./store.ts";
+import type { NamedValue } from "./model.ts";
+import { normal } from "./vocabulary.ts";
 
 /** What there is to say of an exercise, and of the muscle it works. */
 export const FIGURES = {

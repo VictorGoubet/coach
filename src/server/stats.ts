@@ -1,6 +1,7 @@
 import { type Reduction, type StatsInput, parse, statsSchema } from "./schemas.ts";
-import type { LifeEvent, Store } from "./store.ts";
 import { diffDays, weekStart } from "./time.ts";
+import type { LifeEvent } from "./model.ts";
+import type { Store } from "./store.ts";
 
 interface Contribution {
   day: string;

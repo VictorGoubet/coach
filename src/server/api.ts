@@ -16,16 +16,20 @@ import { answer } from "./mcp.ts";
 import { page } from "./page.ts";
 import { readPicture } from "./pictures.ts";
 import { goalsOf, profile } from "./profile.ts";
-import { agreedSessions, program } from "./program.ts";
 import { sessionPage, week } from "./session.ts";
 import { type MessageInput, UserError, messageSchema, parse } from "./schemas.ts";
 import { type SourceOptions, Sources } from "./sources/index.ts";
 import { stats } from "./stats.ts";
-import { type Author, type MeasureRow, Store } from "./store.ts";
 import { addDays, isDay } from "./time.ts";
 import { direction } from "./direction.ts";
 import { evolution } from "./evolution.ts";
 import { trend } from "./trends.ts";
+import type { Author, MeasureRow } from "./model.ts";
+import { program } from "./program.ts";
+import { Store } from "./store.ts";
+import { save } from "./save.ts";
+import { forget } from "./forget.ts";
+import { show } from "./show.ts";
 
 const COOKIE = "coach";
 const COOKIE_OPTIONS = { path: "/", httpOnly: true, secure: true, sameSite: "Strict" } as const;
@@ -94,7 +98,7 @@ export function createApp(database: Database, credentials: Credentials, options:
     if (typeof code !== "string" || typeof password !== "string") throw new UserError("The password is missing.");
     const { session, maxAge, first } = await withAuth((auth) => auth.choosePassword(code, password));
     // The browser knows their language and their time zone: one question less.
-    if (first && person) await database.use((db) => new Store(db, options.clock).save({ person: person as object }, "person")).catch(() => {});
+    if (first && person) await database.use((db) => save(new Store(db, options.clock), { person: person as object }, "person")).catch(() => {});
     setCookie(c, COOKIE, session, { ...COOKIE_OPTIONS, maxAge });
     return c.json({ ok: true });
   });
@@ -217,16 +221,16 @@ export function createApp(database: Database, credentials: Credentials, options:
 
   // --- for both ---
 
-  app.post("/api/save", json, async (c) => c.json(await c.get("store").save(await c.req.json(), c.get("author"))));
+  app.post("/api/save", json, async (c) => c.json(await save(c.get("store"), await c.req.json(), c.get("author"))));
   app.post("/api/stats", json, async (c) => c.json(await stats(c.get("store"), await c.req.json())));
-  app.post("/api/forget", json, async (c) => c.json(await c.get("store").forget(await c.req.json())));
+  app.post("/api/forget", json, async (c) => c.json(await forget(c.get("store"), await c.req.json())));
   app.get("/api/search", async (c) => c.json(await c.get("store").search(c.req.query() as object)));
   app.get("/api/journal", async (c) => c.json(await c.get("store").journal(c.req.query() as object)));
   app.get("/api/evolution", async (c) => c.json(await evolution(c.get("store"), c.req.query())));
   app.get("/api/trends/:id", async (c) => c.json(await trend(c.get("store"), number(c, "id"), c.req.query("days"), c.req.query("type"))));
-  app.get("/api/show/:kind/:id", async (c) => c.json(await c.get("store").show(c.req.param("kind"), number(c, "id"), c.get("author") === "coach")));
+  app.get("/api/show/:kind/:id", async (c) => c.json(await show(c.get("store"), c.req.param("kind"), number(c, "id"), c.get("author") === "coach")));
   app.get("/api/program", async (c) => c.json(await program(c.get("store"))));
-  app.get("/api/exercises", async (c) => c.json(await allCards(c.get("store"), (await agreedSessions(c.get("store"))).flatMap((s) => s.exercises ?? []))));
+  app.get("/api/exercises", async (c) => c.json(await allCards(c.get("store"), (await c.get("store").agreedSessions()).flatMap((s) => s.exercises ?? []))));
   app.get("/api/pictures", async (c) => {
     const { name, like } = c.req.query();
     if (!name) throw new UserError("Say which exercise: `name`.");

@@ -103,3 +103,10 @@ export async function embedded(postgresLite: PGlite): Promise<Database> {
     },
   };
 }
+
+/** One at a time: they share a connection. */
+export async function inOrder<T, R>(items: T[], work: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = [];
+  for (const item of items) results.push(await work(item));
+  return results;
+}

@@ -2,8 +2,8 @@ import { z } from "zod";
 import { LANGUAGES } from "../languages/index.ts";
 import { type Subscription, push } from "./push.ts";
 import { parse } from "./schemas.ts";
-import type { Store } from "./store.ts";
 import { addDays, localTime } from "./time.ts";
+import type { Store } from "./store.ts";
 
 /** The end of the day, when there is something to tell. Wide enough for a host that only wakes up every few hours. */
 const [FROM_HOUR, TO_HOUR] = [17, 22];

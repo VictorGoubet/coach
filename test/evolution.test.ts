@@ -4,11 +4,12 @@ import { evolution } from "../src/server/evolution.ts";
 import { page } from "../src/server/page.ts";
 import { stats } from "../src/server/stats.ts";
 import { fakeStore } from "./helpers.ts";
+import { save } from "../src/server/save.ts";
 
 test("each figure is found in one place: in common, health, or the activity that gives it", async () => {
   const { store } = await fakeStore();
   const done = (type: string, day: string, minutes: number, more: { name: string; value: number }) => ({ type, title: type, day, measures: [{ name: "durée", value: minutes }, more] });
-  await store.save({
+  await save(store, {
     measures: [
       { name: "durée", unit: "min", daily: "sum" }, { name: "distance", unit: "km", daily: "sum" }, { name: "blocs", unit: "", daily: "sum" },
       { name: "poids", unit: "kg", daily: "mean" }, { name: "humeur", unit: "/10", daily: "mean" },

@@ -1,4 +1,4 @@
-import type { Activity, WatchDay } from "../store.ts";
+import type { Activity, WatchDay } from "../model.ts";
 
 /**
  * A place the person's data comes from. To add one: write its connector here, and add it to `CONNECTORS` in `index.ts`

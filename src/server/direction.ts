@@ -2,10 +2,11 @@ import type { WatchKey } from "../languages/index.ts";
 import { known } from "./cards.ts";
 import { optionsOf } from "./names.ts";
 import { OF_THE_BODY, currentValue, discretion } from "./profile.ts";
-import { agreedSessions } from "./program.ts";
 import { stats } from "./stats.ts";
-import { type MeasureRow, type Person, type Store, type Target, watchKey } from "./store.ts";
 import { addDays, diffDays } from "./time.ts";
+import type { MeasureRow, Person, Target } from "./model.ts";
+import type { Store } from "./store.ts";
+import { watchKey } from "./vocabulary.ts";
 
 /** Whether the work was done, and whether it did anything: one does not go without the other. */
 export type Verdict =
@@ -112,7 +113,7 @@ async function toward(store: Store, { measure: m, value, max, start_value: start
 
 /** What the loads and the repetitions say of a maximum, exercise by exercise, taken together. */
 async function strength(store: Store): Promise<{ result: Result | null; unsure: string[] }> {
-  const exercises = (await agreedSessions(store)).flatMap((s) => s.exercises ?? []).flatMap(optionsOf);
+  const exercises = (await store.agreedSessions()).flatMap((s) => s.exercises ?? []).flatMap(optionsOf);
   const unsure: string[] = [];
   if (!exercises.length) return { result: null, unsure };
   const step = await known(store);
