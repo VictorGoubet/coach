@@ -6,7 +6,7 @@ import type { Carded } from "../server/store.ts";
 import { addDays } from "../server/time.ts";
 import { api, capital, dayMonth, spoken, useApi, weekday, weekdayDay, weekdayLetter } from "./client.ts";
 import { Direction } from "./Direction.tsx";
-import { Going, Next } from "./Events.tsx";
+import { Going, Next, Span } from "./Events.tsx";
 import { Icon } from "./Icon.tsx";
 import { change, linkTo } from "./Program.tsx";
 import { SayActions, Tick, useSaid } from "./Session.tsx";
@@ -15,11 +15,10 @@ import { Welcome } from "./Start.tsx";
 import { t } from "./language.ts";
 import { Text } from "./Text.tsx";
 import { Views } from "./Views.tsx";
-import { WatchCard } from "./Watch.tsx";
 
 /** Nobody waits for an optional session: until it is done, it is only possible. */
 const said = (p: WeekItem) =>
-  p.state === "cancelled" ? t.week.cancelled : [p.silence === "optional" && (p.state === "planned" || p.state === "unknown") ? t.program.optional : capital(t.states[p.state]), p.state !== "paused" && change(p)].filter(Boolean).join(" · ");
+  [p.silence === "optional" && (p.state === "planned" || p.state === "unknown") ? t.program.optional : capital(t.states[p.state]), p.state !== "paused" && p.state !== "cancelled" && change(p)].filter(Boolean).join(" · ");
 
 type Say = ReturnType<typeof useSaid>["say"];
 
@@ -87,7 +86,6 @@ export function Today() {
   const extra = shown.entries.filter((e) => !shown.planned.some((p) => p.id === e.planned_id));
   // Meals fill no day.
   const rest = !shown.planned.some((p) => p.silence !== "unknown") && !shown.moved.length && shown.day >= data.today && !(shown.day === data.today && data.active_today);
-  const watch = shown.watch ?? (shown.day === data.today ? data.watch : null);
   const week = data.week.flatMap((d) => d.planned).concat(data.this_week);
   // Meals have no "done", and an optional session only counts once done.
   const sessions = week.filter((p) => (p.silence === "done" && p.state !== "paused" && p.state !== "cancelled") || (p.silence === "optional" && p.state === "confirmed"));
@@ -112,6 +110,7 @@ export function Today() {
             <i>{planned.slice(0, 3).map((p) => <Dot key={`${p.number} ${p.id}`} state={p.state} />)}{!planned.length && entries.slice(0, 3).map((e) => <Dot key={e.id} state="confirmed" />)}</i>
           </button>
         ))}
+        <Span events={data.events} from={data.week[0]!.day} />
       </div>
 
       <div key={shown.day} className="agenda">
@@ -143,13 +142,14 @@ export function Today() {
               <Tick planned={p} today={data.today} say={say} />
             </div>
           ))}
-          {shown.day === data.today && (
-            <div><p><span className="note">{t.tomorrow}</span><b>{data.planned_tomorrow.map((p) => p.title).join(", ") || t.nothing_planned}</b></p></div>
-          )}
+          {shown.day === data.today && !data.planned_tomorrow.length && <div><p><span className="note">{t.tomorrow}</span><b>{t.nothing_planned}</b></p></div>}
+          {shown.day === data.today && data.planned_tomorrow.map((p) => (
+            <div key={`${p.number} ${p.id}`}>
+              <a href={linkTo(p)}><p><span className="note">{[t.tomorrow, p.time ?? p.agreed?.when].filter(Boolean).join(" · ")}</span><b>{p.title}</b></p><Icon name="next" /></a>
+            </div>
+          ))}
           {shown.day === data.today && <Next events={data.events} today={data.today} />}
         </section>
-
-        {watch && <WatchCard watch={watch} today={data.today} />}
 
         <Views views={data.views} />
       </div>

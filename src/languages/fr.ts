@@ -197,10 +197,9 @@ export const fr: Texts = {
     agreed: "Programme",
     base: "Ce que tu fais chaque semaine, sauf quand la vie en décide autrement.",
     changed: (n) => (n === 0 ? "comme dans ton programme" : `${n} changement${s(n)}`),
-    cancelled: "Annulée cette semaine",
     instead: (day) => `Au lieu de ${day}`,
-    moved_to: (day) => `Déplacée à ${day} cette semaine`,
-    adapted: "Adaptée cette semaine",
+    moved_to: (day) => `Déplacée à ${day}`,
+    adapted: "Adaptée",
   },
   day: {
     rest: "Repos",
@@ -343,10 +342,6 @@ export const fr: Texts = {
   },
 
   watch: {
-    this_morning: "Ta montre ce matin",
-    that_day: "Ta montre ce jour-là",
-    yesterday: "Ta montre hier",
-    usually: (value) => `D'habitude ${value}`,
     unreliable: "Peu fiable sans la nuit",
     hours: (hours, minutes) => `${hours} h ${minutes}`,
     just_now: "à l'instant",

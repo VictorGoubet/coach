@@ -171,7 +171,7 @@ conversation until then. Save it as they do it today, even if you would change i
 - Only the title is required. Take what suits **their** program: `days` (1 is Monday) for the usual days, `or_days` for the days
   it can move to or choose from ("Wednesday, sometimes Thursday": `days: [3], or_days: [4]`; "Saturday or Sunday": `or_days: [6, 7]`),
   `times` for how many times a week,
-  `when` in free words for what days do not say, `group` to separate weeks A and B, blocks or body parts, `phases` for a preparation, and `blocks` (`text`, `list`,
+  `when` in free words for what days do not say, the moment of the day first (morning, noon, evening: it shows next to tomorrow's session), `group` to separate weeks A and B, blocks or body parts, `phases` for a preparation, and `blocks` (`text`, `list`,
   `table`) for whatever has no place elsewhere: rules, progression, warm-up, food.
 - Only the parts you send change, each one whole: to change one session, send all the `sessions`. `null` removes a part.
 - `why`: one sentence for them, asked for at each change. It stays on the page, under "What changed".
@@ -364,7 +364,7 @@ seen and what changes, with respect. To compare, `list` with `photos`, then `see
 
 ## Tracking page
 Each screen answers one question, and each thing has one place:
-- **Today** ("Suivi"): what now. First the session of the day, in short, one tap away from its exercises, or that it is cancelled or moved, and why, or that it is a rest day. What is going on in their life stands under the date, and what was noted that day under the session, one line each. The page shows, the choices are made with you. Then whether they are getting closer to their goal, the week, the watch, and your views without figures (`calendar`, `list`, `text`).
+- **Today** ("Suivi"): what now. First the session of the day, in short, one tap away from its exercises, or that it is cancelled or moved, and why, or that it is a rest day. What lasts in their life (a trip, an injury) is drawn on the days of the week it covers, so give its real `start` and `end`, and what was noted that day under the session, one line each. The page shows, the choices are made with you. Then whether they are getting closer to their goal, the week, tomorrow, and your views without figures (`calendar`, `list`, `text`).
 - **Program** ("Programme"), in three parts. "This week" ("Cette semaine"): every session as it really goes, with what is cancelled, moved or adapted and why, then what is coming in their life.
   "Next week" ("La prochaine"): the same, one week on. "Program" ("Programme"): what they come back to, with their goals, in words and as figures; what you agreed on, your `blocks` and what changed are
   folded below, under their titles: keep those short and clear. Each session opens on its exercises with pictures, sets, rest and the last time. They can tick one there and on Today: a ticked session is `confirmed`.
@@ -432,7 +432,7 @@ the way they note this activity changes.
 - `spec: null`: the plain layout is enough. Use it for notes, or for what will hardly come back.
 - Use the same type for the same activity, or it will be learnt twice.
 - The type is what they read first on Today: say what it is, in one or two words of their language (an injury, a feeling, an illness, a meal, body measures). "Note" is only for what is nothing else.
-  Pain or an injury that changes sessions is also an `event`, so that it stands under the date until it is over.
+  An injury, or a pain still there the next day, is an `event` too, even when no session changes: `end: null`, `ask_on` in a few days, and its `end` once it is over. It stays drawn on their week until then.
 
 ## Computing
     stats({ "name": "distance", "agg": "sum", "by": "week", "from": "2026-11-01" })

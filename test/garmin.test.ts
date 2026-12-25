@@ -201,8 +201,7 @@ test("nights and days become figures, updated in place and kept out of the journ
   const context = (await send("GET", "context")).text;
   assert.match(context, /## Watch\nThursday,? 24 December: .*sommeil 7 h.*Asleep at 23:10, up at 06:45\. Sleep: deep 60 min\..*usual range 55 to 70 ms/);
   assert.equal((await send("GET", "search?kind=entry")).json.length, 0);
-  const page = (await send("GET", "page", undefined, "person")).json;
-  assert.equal(page.watch.day, "2026-12-24");
+  assert.equal((await t.store.watchToday())!.day, "2026-12-24");
 
   g.sleep[1]!.sleepTimeSeconds = 26100;
   later(11);
@@ -450,8 +449,7 @@ test("the watch's figures are named in the person's language, and stay the same 
   assert.equal((await stats(fresh(), { name: "VO2 max", subject: "cycling", agg: "last" })).value, 56);
   assert.equal((await fresh().findMeasure("HRV")).name, "HRV");
   assert.equal((await fresh().findMeasure("VFC")).name, "HRV");
-  const { watch } = (await send("GET", "page", undefined, "person")).json;
-  assert.deepEqual(watch.values.map((v: { key: string }) => v.key).sort(), ["hrv", "sleep"]);
+  assert.deepEqual((await t.store.watchToday())!.values.map((v) => v.key).sort(), ["hrv", "sleep"]);
 });
 
 test("an activity never counts twice with what was told or planned, and gives way to what the coach writes", async () => {
