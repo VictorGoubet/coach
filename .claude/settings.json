@@ -9,13 +9,23 @@
   "permissions": {
     "allow": [
       "mcp__coach",
-      "Bash(bin/coach:*)",
+      "Bash(bin/coach)",
+      "Bash(bin/coach context:*)",
+      "Bash(bin/coach save:*)",
+      "Bash(bin/coach stats:*)",
+      "Bash(bin/coach search:*)",
+      "Bash(bin/coach show:*)",
+      "Bash(bin/coach list:*)",
+      "Bash(bin/coach garmin:*)",
+      "Bash(bin/coach add_photo:*)",
+      "Bash(bin/coach see_photo:*)",
       "Read(.coach/**)",
       "Edit(.coach/**)"
     ],
     "ask": [
       "mcp__coach__forget",
-      "Bash(bin/coach forget:*)"
+      "Bash(bin/coach forget:*)",
+      "Bash(bin/coach mcp:*)"
     ]
   },
   "hooks": {
