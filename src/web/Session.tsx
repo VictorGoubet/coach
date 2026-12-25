@@ -56,6 +56,16 @@ export function SayActions({ planned, today, say }: { planned: Item; today: stri
   return <div className="actions say">{answer("confirmed")}{answer("not_done")}</div>;
 }
 
+/** What the session depends on. The coach says which one it is, with them. */
+export function Choices({ planned: { choices, chosen } }: { planned: Item }) {
+  if (!choices.length) return null;
+  return (
+    <ol className="choices">
+      {choices.map((c, i) => <li key={i} className={chosen === null ? "" : chosen === i + 1 ? "picked" : "other"}><span className="note">{t.session.if(c.if)}</span><b>{c.title}</b></li>)}
+    </ol>
+  );
+}
+
 /** The screen it was opened from. */
 export type Back = "today" | "program" | "next" | "agreed";
 
@@ -81,9 +91,10 @@ export function Session({ from, id, back }: { from: "program" | "planned"; id: s
           {data.planned?.why && <p className="lead why">{[data.planned.state === "cancelled" && capital(t.states.cancelled), data.planned.why].filter(Boolean).join(" · ")}</p>}
           {data.planned?.state === "cancelled" && data.planned.end >= data.today && <div className="actions"><button onClick={() => say(data.planned!, data.today, null)}>{t.day.restore}</button></div>}
           {data.planned && <SayActions planned={data.planned} today={data.today} say={say} />}
+          {data.planned && data.planned.choices.length > 0 && <section><Choices planned={data.planned} /></section>}
           {data.content && <section className="content"><Content content={data.content} /></section>}
           {data.blocks.map((b, i) => <BlockCard key={i} block={b} number={() => ++n} />)}
-          {!data.content && !data.blocks.length && <section><p className="note">{t.session.empty}</p></section>}
+          {!data.content && !data.blocks.length && !data.planned?.choices.length && <section><p className="note">{t.session.empty}</p></section>}
           <p className="note">{t.session.to_change}</p>
         </>
       )}

@@ -58,6 +58,9 @@ ALTER TABLE planned DROP CONSTRAINT IF EXISTS planned_silence_check;
 ALTER TABLE planned ADD CONSTRAINT planned_silence_check CHECK (silence IN ('done', 'optional', 'unknown'));
 ALTER TABLE planned ADD COLUMN IF NOT EXISTS exercises JSONB NOT NULL DEFAULT '[]';
 ALTER TABLE planned ADD COLUMN IF NOT EXISTS why TEXT NOT NULL DEFAULT '';
+-- What it depends on, in the order to ask it, and which one it was, from 1.
+ALTER TABLE planned ADD COLUMN IF NOT EXISTS choices JSONB NOT NULL DEFAULT '[]';
+ALTER TABLE planned ADD COLUMN IF NOT EXISTS chosen INTEGER;
 CREATE INDEX IF NOT EXISTS planned_days ON planned(person_id, end_day);
 
 CREATE TABLE IF NOT EXISTS entry (
@@ -117,6 +120,14 @@ CREATE INDEX IF NOT EXISTS value_planned ON measure_value(planned_id);
 
 -- What is true of an exercise whatever the session: the person's name for it, its gear, its usual load, a note.
 CREATE TABLE IF NOT EXISTS exercise (
+  id ${ID},
+  person_id INTEGER NOT NULL REFERENCES person(id),
+  name TEXT NOT NULL,
+  data JSONB NOT NULL
+);
+
+-- What a dish they often eat is worth, for one portion.
+CREATE TABLE IF NOT EXISTS dish (
   id ${ID},
   person_id INTEGER NOT NULL REFERENCES person(id),
   name TEXT NOT NULL,
@@ -215,6 +226,9 @@ CREATE TABLE IF NOT EXISTS event (
   note TEXT NOT NULL,
   ask_on ${DAY}
 );
+ALTER TABLE event ADD COLUMN IF NOT EXISTS ask TEXT NOT NULL DEFAULT '';
+-- Where it hurts, which side, and how much out of ten each day it was said.
+ALTER TABLE event ADD COLUMN IF NOT EXISTS pain JSONB;
 
 -- What is true of the person and is not a figure to follow, under names nobody chose in advance.
 CREATE TABLE IF NOT EXISTS trait (
@@ -261,6 +275,18 @@ CREATE TABLE IF NOT EXISTS page_password (
 CREATE TABLE IF NOT EXISTS start_code (
   hash TEXT PRIMARY KEY,
   expires_at ${DAY} NOT NULL
+);
+
+-- The browsers that asked to be notified, and what was asked, at most once a day. Stay out of the copies.
+CREATE TABLE IF NOT EXISTS push_subscription (
+  endpoint TEXT PRIMARY KEY,
+  keys JSONB NOT NULL,
+  site TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS reminder (
+  day ${DAY} PRIMARY KEY,
+  event_id INTEGER NOT NULL REFERENCES event(id) ON DELETE CASCADE,
+  ask_on ${DAY} NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS login_failure (

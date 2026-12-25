@@ -32,7 +32,7 @@ synced with the phone before. If Garmin does not answer, the rest works normally
 The resting heart rate is only reliable if the watch is worn at night. Otherwise the page says so next to the figure.
 
 ## What the coach can fetch in addition
-The details of an activity, a night, the heart rate of the day, oxygen, hydration, zones, meals noted in
+The details of an activity, the sets of a strength session one by one when its original file holds them, a night, the heart rate of the day, oxygen, hydration, zones, meals noted in
 Garmin, the menstrual cycle if the person talks about it.
 
 ## What Garmin does not give

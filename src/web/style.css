@@ -315,6 +315,8 @@ dd small { display: block; font-size: 0.8125rem; }
 .chart .axis { stroke: var(--soft); stroke-opacity: 0.45; }
 .chart .line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .chart .area { fill: var(--accent); fill-opacity: 0.1; }
+.chart .aim { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1 5; }
+.key.aim { height: 0; border-top: 2px dotted var(--ink); border-radius: 0; }
 .chart .marker { fill: var(--accent); stroke: var(--card); stroke-width: 2.5; }
 .chart .told { fill: var(--accent); background: var(--accent); }
 .chart .supposed { fill: var(--supposed); background: var(--supposed); }
@@ -476,3 +478,10 @@ main > .actions { margin: 0 4px 16px; }
 .span .after { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .span small { font-size: inherit; color: var(--soft); }
 .rows a > .icon { width: 18px; height: 18px; margin-left: auto; color: var(--soft); opacity: 0.6; }
+.choices { display: grid; gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; }
+section > .choices { margin: 0; }
+.choices li { display: grid; padding-left: 12px; border-left: 3px solid var(--line); }
+.choices b { font-weight: 600; }
+.choices .picked { border-color: var(--accent); }
+.choices .other { opacity: 0.45; }
+.pain { font-size: 0.9375rem; }

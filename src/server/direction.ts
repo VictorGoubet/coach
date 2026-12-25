@@ -15,6 +15,7 @@ export type Verdict =
   | "stalled"
   /** The work is there and nothing measured says what it gives. */
   | "unmeasured"
+  | "unsure"
   | "little"
   | "away"
   | "paused";
@@ -37,6 +38,8 @@ export interface Direction {
   position: number;
   work: Work | null;
   results: Result[];
+  /** Only recognised by a watch and never confirmed: nothing is concluded from them. */
+  unsure: string[];
 }
 
 export const WORK_DAYS = 28;
@@ -73,7 +76,7 @@ export function move(points: Point[], least = 0): { from: number; to: number; wa
 }
 
 async function pointsOf(store: Store, m: MeasureRow): Promise<{ points: Point[]; guessed: boolean }> {
-  const found = await stats(store, { name: m.name, ...(m.subject === null ? {} : { subject: m.subject }), agg: "mean", by: "day", from: addDays(await store.today(), 1 - RESULT_DAYS) });
+  const found = await stats(store, { name: m.name, ...(m.subject === null ? {} : { subject: m.subject }), agg: "mean", by: "day", from: addDays(await store.today(), 1 - RESULT_DAYS) }, true);
   return { points: found.buckets.flatMap((b) => (b.value === null ? [] : [{ day: b.start, value: b.value }])), guessed: found.estimated === true };
 }
 
@@ -81,7 +84,7 @@ async function pointsOf(store: Store, m: MeasureRow): Promise<{ points: Point[];
 async function toward(store: Store, { measure: m, value, max, start_value: start }: Target): Promise<Result | null> {
   const { points, guessed } = await pointsOf(store, m);
   const moved = move(points, LEAST[watchKey(m)!]);
-  const now = await currentValue(store, m, null);
+  const now = await currentValue(store, m, null, true);
   if (now === null) return null;
   const [low, high] = [Math.min(value, max ?? value), Math.max(value, max ?? value)];
   const reached = max !== null ? now >= low && now <= high : start !== null && start !== value ? (value > start ? now >= value : now <= value) : Math.abs(now - value) <= Math.abs(value) * 0.01;
@@ -94,41 +97,45 @@ async function toward(store: Store, { measure: m, value, max, start_value: start
 }
 
 /** What the loads and the repetitions say of a maximum, exercise by exercise, taken together. */
-async function strength(store: Store): Promise<Result | null> {
+async function strength(store: Store): Promise<{ result: Result | null; unsure: string[] }> {
   const exercises = (await agreedSessions(store)).flatMap((s) => s.exercises ?? []).flatMap(optionsOf);
-  if (!exercises.length) return null;
+  const unsure: string[] = [];
+  if (!exercises.length) return { result: null, unsure };
   const step = await known(store);
   const first = addDays(await store.today(), 1 - RESULT_DAYS);
   const ways = new Map<string, Way>();
-  let guessed = false;
   for (const e of exercises) {
-    if (ways.has(e.name)) continue;
+    if (ways.has(e.name) || unsure.includes(e.name)) continue;
     const { loads, last } = step(e);
+    if (last?.guessed) {
+      if (loads.some((l) => l.day >= first)) unsure.push(e.name);
+      continue;
+    }
     const moved = move(loads.filter((l) => l.day >= first && (l.reps ?? 1) <= MOST_REPS).map((l) => ({ day: l.day, value: l.load * (1 + (l.reps ?? 1) / 30) })));
     if (!moved) continue;
     ways.set(e.name, moved.way);
-    guessed ||= last?.guessed === true;
   }
-  if (!ways.size) return null;
+  if (!ways.size) return { result: null, unsure };
   const of = (way: Way) => [...ways].filter(([, w]) => w === way).map(([name]) => name);
   const [up, flat, down] = [of(1), of(0), of(-1)];
   const share = (up.length - down.length) / ways.size;
-  return { kind: "strength", way: share >= EDGE ? 1 : share <= -EDGE ? -1 : 0, guessed, up, flat, down };
+  return { result: { kind: "strength", way: share >= EDGE ? 1 : share <= -EDGE ? -1 : 0, guessed: false, up, flat, down }, unsure };
 }
 
-async function resultsOf(store: Store): Promise<Result[]> {
+async function resultsOf(store: Store): Promise<Pick<Direction, "results" | "unsure">> {
   const { quiet } = discretion(await store.person(), await store.today());
   const targets = (await store.targets()).filter((x) => x.per === null && !(quiet && OF_THE_BODY.includes(watchKey(x.measure))));
   const found: (Result | null)[] = [];
   for (const x of targets) found.push(await toward(store, x));
-  found.push(await strength(store));
+  const { result, unsure } = await strength(store);
+  found.push(result);
   const vo2 = (await store.measures()).find((m) => watchKey(m) === "vo2_max");
   if (vo2 && !targets.some((x) => x.measure.id === vo2.id)) {
     const { points, guessed } = await pointsOf(store, vo2);
     const moved = move(points);
     if (moved) found.push({ kind: "measure", key: "vo2_max", name: vo2.name, subject: vo2.subject, unit: vo2.unit, guessed, ...moved, goal: null, reached: false });
   }
-  return found.filter((x) => x !== null);
+  return { results: found.filter((x) => x !== null), unsure };
 }
 
 async function workOf(store: Store): Promise<Work | null> {
@@ -170,14 +177,15 @@ export function judge(work: Work | null, results: Result[]): { verdict: Verdict;
 export async function direction(store: Store): Promise<Direction | null> {
   const today = await store.today();
   const from = addDays(today, -WORK_DAYS);
-  const [work, results] = [await workOf(store), await resultsOf(store)];
+  const [work, { results, unsure }] = [await workOf(store), await resultsOf(store)];
   const paused = (await store.events()).filter((e) => e.effect === "pause").flatMap((e) => {
     const [first, last] = [e.start > from ? e.start : from, e.end === null || e.end > today ? today : e.end];
     return first <= last ? Array.from({ length: diffDays(first, last) + 1 }, (_, i) => addDays(first, i)) : [];
   });
-  if (new Set(paused).size * 2 >= WORK_DAYS) return { verdict: "paused", position: 0, work, results };
+  if (new Set(paused).size * 2 >= WORK_DAYS) return { verdict: "paused", position: 0, work, results, unsure };
   const found = judge(work, results);
-  return found && { ...found, position: Math.round(found.position * 100) / 100, work, results };
+  if (unsure.length && (!found || found.verdict === "unmeasured")) return { verdict: "unsure", position: 0, work, results, unsure };
+  return found && { ...found, position: Math.round(found.position * 100) / 100, work, results, unsure };
 }
 
 const WAYS: Record<Way, string> = { 1: "going the right way", 0: "not moving", [-1]: "going the wrong way" };
@@ -186,13 +194,14 @@ const TO_DO: Record<Verdict, string> = {
   holding: "Enough to hold, not to build. Ask if that is what they want for now.",
   stalled: "The work is there, the results are not: go through playbook section 10 with them before asking for more.",
   unmeasured: "Nothing measured says if it works: agree on one figure tied to the goal (playbook section 10).",
+  unsure: "Only what the watch guessed could say, and it is often wrong: conclude nothing, have the exercises confirmed.",
   little: "The plan does not fit their life right now: understand why, make it smaller (playbook sections 8 and 10).",
   away: "Results move away from the goal: look for the cause with them (playbook section 10).",
   paused: "Most of the last weeks were a pause: judge nothing, prepare the return (playbook section 5).",
 };
 
 /** The same thing in words, for the coach. */
-export function describeDirection({ verdict, work, results }: Direction): string[] {
+export function describeDirection({ verdict, work, results, unsure }: Direction): string[] {
   const did = work && `Work over ${WORK_DAYS / 7} weeks: ${work.done} ${work.basis === "plan" ? `of ${work.expected} planned sessions` : `active days, usually ${work.expected}`}${work.supposed ? `, ${work.supposed} only assumed` : ""}.`;
   const said = results.map((x) =>
     x.kind === "strength"
@@ -203,5 +212,6 @@ export function describeDirection({ verdict, work, results }: Direction): string
     `${verdict.toUpperCase()}. ${TO_DO[verdict]}`,
     ...(did ? [did] : []),
     ...(said.length ? [`Results over ${RESULT_DAYS / 7} weeks: ${said.join("; ")}.${results.some((x) => x.guessed) ? " Partly estimated." : ""}`] : []),
+    ...(unsure.length ? [`Not enough sure figures for ${unsure.slice(0, 6).join(", ")}: only the watch saw them, so they are left out. Say so, and have them confirmed.`] : []),
   ];
 }

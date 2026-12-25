@@ -72,12 +72,16 @@ const adjustment = z.strictObject({
   session: label.optional(),
   planned_id: id.optional(),
   was: label.optional(),
-  is: z.strictObject({ ...nullable(exercise.shape), name: label.optional() }).nullable(),
+  is: z.strictObject({ ...nullable(exercise.shape), name: label.optional() }).nullable().optional(),
+  /** What changes of the session itself: its day, its length, its aim. */
+  set: z.lazy(() => z.strictObject({ ...nullable(sessionFields), title: label.optional() })).optional(),
   after: label.optional(),
   why: z.string().trim().min(1).max(500).optional(),
   /** Whether the sessions to come follow a change of the program. */
   upcoming: z.boolean().default(true),
-}).refine((a) => (a.session === undefined) !== (a.planned_id === undefined), "give session, for the program, or planned_id, for one day");
+}).refine((a) => (a.session === undefined) !== (a.planned_id === undefined), "give session, for the program, or planned_id, for one day")
+  .refine((a) => (a.is === undefined) !== (a.set === undefined), "give `is`, for one exercise, or `set`, for the session itself")
+  .refine((a) => a.set === undefined || (a.session !== undefined && a.was === undefined), "`set` goes with `session` alone. For one day, change the planned item");
 export type Adjustment = z.output<typeof adjustment>;
 
 const cardFields = {
@@ -97,6 +101,19 @@ const card = z.strictObject({ name: label, rename: label.optional(), remove: z.b
 export type CardInput = z.output<typeof card>;
 export type CardData = Partial<z.output<z.ZodObject<typeof cardFields>>>;
 
+const dishFields = {
+  /** Other names they give it. */
+  also: z.array(label).max(20),
+  /** What one portion is, in their words. */
+  portion: label,
+  /** For one portion. */
+  measures: z.array(measureValue).max(12),
+  note: z.string().max(1000),
+};
+const dish = z.strictObject({ name: label, rename: label.optional(), remove: z.boolean().optional(), ...z.object(nullable(dishFields)).partial().shape });
+export type DishInput = z.output<typeof dish>;
+export type DishData = Partial<z.output<z.ZodObject<typeof dishFields>>>;
+
 const correction = z.strictObject({
   entry_id: id.optional(),
   was: label.optional(),
@@ -109,6 +126,18 @@ const correction = z.strictObject({
   gear: label.optional(),
 });
 export type Correction = z.output<typeof correction>;
+
+/** One way it can go, when it depends on how they are that day. */
+const choice = z.strictObject({
+  if: label,
+  title: label,
+  /** Nothing to do then. */
+  rest: z.boolean().optional(),
+  content: text.optional(),
+  exercises: exercises.optional(),
+  measures: z.array(measureValue).optional(),
+});
+export type Choice = z.output<typeof choice>;
 
 const plannedFields = {
   title: label,
@@ -123,6 +152,9 @@ const plannedFields = {
   /** Why this week is not like the program, in a few words for the person. */
   why: z.string().max(200).nullable().optional(),
   measures: z.array(measureValue).optional(),
+  choices: z.array(choice).min(2).max(6).nullable().optional(),
+  /** Which one it was, from 1. */
+  choose: z.number().int().positive().optional(),
 };
 
 export const plannedItem = z.strictObject(plannedFields);
@@ -140,6 +172,18 @@ const eventFields = {
   note: z.string().max(2000).optional(),
   /** When to ask how it went. */
   ask_on: day.nullable().optional(),
+  /** The question they get on their phone that day. */
+  ask: z.string().max(120).optional(),
+  pain: z
+    .strictObject({
+      place: label.optional(),
+      side: z.enum(["left", "right", "both"]).nullable().optional(),
+      /** Out of ten, that day. */
+      level: z.number().min(0).max(10).optional(),
+      day: day.optional(),
+    })
+    .nullable()
+    .optional(),
 };
 const eventNew = z.strictObject(eventFields);
 const eventChange = z.strictObject({ id, remove: z.boolean().optional(), ...z.object(eventFields).partial().shape });
@@ -227,9 +271,11 @@ const plannedNew = z.strictObject({ ...plannedFields, repeat_weeks: z.number().i
 const documentChange = z.strictObject({
   id,
   ...z.object(documentFields).partial().shape,
+  /** Passages, each found once as it is written, instead of the whole body. */
+  replace: z.array(z.strictObject({ old: z.string().min(1), new: z.string() })).min(1).max(20).optional(),
   purge_history: z.boolean().optional(),
   read_version: id.optional(),
-});
+}).refine((d) => d.body === undefined || d.replace === undefined, "give `body` or `replace`, not both");
 const documentNew = z.strictObject(documentFields);
 
 export const measureSchema = z.strictObject({
@@ -242,6 +288,24 @@ export const measureSchema = z.strictObject({
 });
 
 const weekdays = z.array(z.number().int().min(1).max(7)).min(1).max(7);
+const sessionFields = {
+  title: label,
+  type: label.optional(),
+  /** Free words, when days of the week do not say it. */
+  when: label.optional(),
+  days: weekdays.optional(),
+  /** Days it can move to, or choose from when none is usual. */
+  or_days: weekdays.optional(),
+  /** How many times a week, when the days do not say it. */
+  times: z.number().int().min(1).max(21).optional(),
+  duration: label.optional(),
+  group: label.optional(),
+  aim: z.string().max(1000).optional(),
+  content: text.optional(),
+  exercises: exercises.optional(),
+  /** Done now and then: nothing is expected. */
+  optional: z.boolean().optional(),
+};
 /** Everything but the title is optional: a program can be a strict week, a loose rhythm, or something nobody thought of. */
 const programFields = {
   title: label,
@@ -249,26 +313,7 @@ const programFields = {
   from: day.nullable().optional(),
   to: day.nullable().optional(),
   sessions: z
-    .array(
-      z.strictObject({
-        title: label,
-        type: label.optional(),
-        /** Free words, when days of the week do not say it. */
-        when: label.optional(),
-        days: weekdays.optional(),
-        /** Days it can move to, or choose from when none is usual. */
-        or_days: weekdays.optional(),
-        /** How many times a week, when the days do not say it. */
-        times: z.number().int().min(1).max(21).optional(),
-        duration: label.optional(),
-        group: label.optional(),
-        aim: z.string().max(1000).optional(),
-        content: text.optional(),
-        exercises: exercises.optional(),
-        /** Done now and then: nothing is expected. */
-        optional: z.boolean().optional(),
-      }),
-    )
+    .array(z.strictObject(sessionFields))
     .max(60)
     .nullable()
     .optional(),
@@ -332,6 +377,8 @@ export const saveSchema = z.strictObject({
         planned_id: id.nullable().optional(),
         replaces: id.optional(),
         measures: z.array(measureValue).default([]),
+        /** What they ate, when a dish says what it is worth. */
+        dishes: z.array(z.strictObject({ name: label, portions: z.number().positive().max(50).default(1) })).max(20).default([]),
       }),
     )
     .default([]),
@@ -351,6 +398,7 @@ export const saveSchema = z.strictObject({
   exercises: z.array(correction).default([]),
   adjust: z.array(adjustment).default([]),
   exercise_cards: z.array(card).default([]),
+  dishes: z.array(dish).default([]),
   coverage: z
     .array(z.strictObject({ day, domain: label, state: z.enum(["complete", "partial", "unknown"]) }))
     .default([]),

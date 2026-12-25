@@ -99,14 +99,14 @@ export function ageOn(born: string, today: string): number {
 const named = (m: MeasureRow) => ({ name: m.name, ...(m.subject === null ? {} : { subject: m.subject }) });
 
 /** Where a measure is now, said the way its target is: by week or month, the best of late, or the latest days. */
-export async function currentValue(store: Store, m: MeasureRow, per: Target["per"]): Promise<number | null> {
+export async function currentValue(store: Store, m: MeasureRow, per: Target["per"], checked = false): Promise<number | null> {
   const today = await store.today();
   if (per) {
     const total = await stats(store, { ...named(m), agg: m.daily === "sum" && per !== "day" ? "sum" : "mean", from: addDays(today, -27) });
     return total.value === null ? null : m.daily === "sum" && per !== "day" ? round(per === "week" ? total.value / 4 : (total.value / 28) * 30.4) : round(total.value);
   }
   if (m.daily === "sum" || m.daily === "max" || m.daily === "min")
-    return (await stats(store, { ...named(m), agg: m.daily === "min" ? "min" : "max", from: addDays(today, -89) })).value;
+    return (await stats(store, { ...named(m), agg: m.daily === "min" ? "min" : "max", from: addDays(today, -89) }, checked)).value;
   const last = (await stats(store, { ...named(m), agg: "last", by: "day", from: addDays(today, -364) })).buckets.at(-1)?.start;
   return last ? (await stats(store, { ...named(m), agg: "mean", from: addDays(last, -6), to: last })).value : null;
 }

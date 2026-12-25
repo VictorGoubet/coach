@@ -23,5 +23,8 @@ Run `bin/coach open` in your folder: the page asks for a new password, and every
 
 If the **key** may have leaked, change `COACH_TOKEN` on Vercel, redeploy, then `bin/coach connect <address>`. Your watch has to be connected again: its key is encrypted with this one.
 
+## Notifications
+Off until you turn them on. The text goes through the service of your browser, encrypted: it cannot read it. It shows on your locked screen, like any other: your phone can hide its content.
+
 ## What is erased
 It leaves the page right away, Neon's history within 6 hours, and the nightly copies within 30 days. The conversation itself is deleted in the tool where it took place.

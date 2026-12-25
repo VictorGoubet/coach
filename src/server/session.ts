@@ -54,7 +54,7 @@ export async function week(store: Store, from?: string): Promise<Week> {
       const item = { id: null, start, end, state: pause ? "paused" as const : end >= today ? "planned" as const : "unknown" as const };
       return {
         ...item, ...base, title: session.title, type: session.type ?? "", time: null, content, exercises, aim, duration: session.duration ?? null,
-        silence: session.optional ? "optional" : "done", told: false, measures: [], why: pause?.title ?? "", adapted: false, usual: null,
+        silence: session.optional ? "optional" : "done", told: false, measures: [], why: pause?.title ?? "", adapted: false, usual: null, choices: [], chosen: null,
       };
     })];
   });

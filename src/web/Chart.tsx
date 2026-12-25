@@ -33,7 +33,14 @@ function inHours(stats: StatsResult): StatsResult {
   return { ...stats, unit: "h", buckets };
 }
 
-export function Chart({ type, by, stats: given }: { type: "line" | "bars"; by: By; stats: StatsResult }) {
+/** What was meant, drawn as a line over the bars of what was done. */
+export interface Aim {
+  points: { start: string; value: number }[];
+  names: { done: string; aim: string };
+  say: (value: number) => string;
+}
+
+export function Chart({ type, by, stats: given, aim }: { type: "line" | "bars"; by: By; stats: StatsResult; aim?: Aim }) {
   const stats = inHours(given);
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(320);
@@ -53,7 +60,8 @@ export function Chart({ type, by, stats: given }: { type: "line" | "bars"; by: B
   });
   if (!points.length) return <div ref={box} className="empty">{t.no_data}</div>;
 
-  const values = points.map((p) => p.value);
+  const aims = aim ? slots.map((start, slot) => ({ start, slot, value: aim.points.find((p) => p.start === start)?.value ?? 0 })) : [];
+  const values = [...points, ...aims].map((p) => p.value);
   const scale = type === "bars" ? ticks(Math.min(0, ...values), Math.max(...values, 0)) : ticks(Math.min(...values), Math.max(...values));
   const [low, high] = [scale[0]!, scale.at(-1)!];
   const inner = width - PAD.left - PAD.right;
@@ -86,8 +94,9 @@ export function Chart({ type, by, stats: given }: { type: "line" | "bars"; by: B
         <strong>{say(shown.value).text} <small>{say(shown.value).unit}</small></strong>
         <span>
           {bucketName(shown.start, by)}
+          {aims.filter((a) => a.start === shown.start).map((a) => `, ${aim!.say(a.value)}`)}
           {shown.low !== undefined && shown.high !== undefined && `, ${t.between(say(shown.low).text, say(shown.high).text)}`}
-          {(shown.supposed ?? 0) > 0 && `, ${t.of_which_supposed(say(shown.supposed!).text)}`}
+          {(shown.supposed ?? 0) > 0 && `, ${aim ? t.direction.supposed(shown.supposed!) : t.of_which_supposed(say(shown.supposed!).text)}`}
           {during.length > 0 && <i>{during.slice(0, 3).join(", ")}</i>}
         </span>
       </p>
@@ -145,8 +154,10 @@ export function Chart({ type, by, stats: given }: { type: "line" | "bars"; by: B
             );
           })
         )}
+        {aims.length > 0 && <polyline className="aim" points={aims.map((p) => `${x(p.slot)},${y(p.value)}`).join(" ")} />}
       </svg>
-      {type === "bars" && hasSupposed && (
+      {aim && <p className="legend"><span><i className="key told" /> {aim.names.done}</span><span><i className="key aim" /> {aim.names.aim}</span>{hasSupposed && <span><i className="key supposed" /> {t.supposed}</span>}</p>}
+      {!aim && type === "bars" && hasSupposed && (
         <p className="legend"><span><i className="key told" /> {t.told}</span><span><i className="key supposed" /> {t.supposed}</span></p>
       )}
       {bands.length > 0 && <p className="legend"><span><i className="key life" /> {t.events.meanwhile}</span></p>}

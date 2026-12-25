@@ -37,7 +37,7 @@ test("a week that is only partly paused still expects its sessions", async () =>
 test("an event changes field by field, and cannot end before it starts", async () => {
   const id = first(await t.store.save({ events: [{ title: "Mariage", start: "2027-02-20", effect: "adapt", ask_on: "2027-02-22" }] }));
   await t.store.save({ events: [{ id, start: "2027-02-27", note: "À Lyon" }] });
-  assert.deepEqual((await t.store.events())[0], { id, title: "Mariage", type: "", start: "2027-02-27", end: "2027-02-27", effect: "adapt", feeling: null, note: "À Lyon", ask_on: "2027-02-22" });
+  assert.deepEqual((await t.store.events())[0], { id, title: "Mariage", type: "", start: "2027-02-27", end: "2027-02-27", effect: "adapt", feeling: null, note: "À Lyon", ask_on: "2027-02-22", ask: "", pain: null });
   await assert.rejects(t.store.save({ events: [{ id, end: "2027-02-01" }] }), /ends before/);
   await assert.rejects(t.store.save({ events: [{ title: "Sans effet" } as never] }));
 });

@@ -18,6 +18,8 @@ const app = createApp(
 const server = serve({ fetch: app.fetch, port: Number(PORT) }, () =>
   console.log(JSON.stringify({ level: "info", message: "listening", port: Number(PORT) })),
 );
+const REMIND_MS = 60 * 60_000;
+setInterval(() => void app.request("/api/remind"), REMIND_MS).unref();
 for (const signal of ["SIGINT", "SIGTERM"] as const)
   process.on(signal, () => {
     server.close();

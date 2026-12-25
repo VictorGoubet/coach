@@ -19,6 +19,7 @@ A folder linked to a coach **is** the coach: its messages go into the memory. To
 | `src/server/store.ts` | Every read and write, silence rules included |
 | `src/server/stats.ts` | The computations |
 | `src/server/trends.ts` | Every measure over a period, summed up the way its own data allows |
+| `src/server/reminders.ts` | What to ask on the phone, and when. The host wakes `/api/remind` up, which anyone may call: it only ever sends what is due |
 | `src/server/layout.ts` | What to show of an activity, from the layout of its type or without one |
 | `src/server/context.ts` | What the coach receives at the start of a session and with each message |
 | `src/server/sources/` | Where data comes from by itself |

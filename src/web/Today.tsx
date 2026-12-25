@@ -9,7 +9,7 @@ import { Direction } from "./Direction.tsx";
 import { Going, Next, Span } from "./Events.tsx";
 import { Icon } from "./Icon.tsx";
 import { change, linkTo } from "./Program.tsx";
-import { SayActions, Tick, useSaid } from "./Session.tsx";
+import { Choices, SayActions, Tick, useSaid } from "./Session.tsx";
 import { Dot, Ring } from "./State.tsx";
 import { Welcome } from "./Start.tsx";
 import { t } from "./language.ts";
@@ -37,6 +37,7 @@ function Session({ planned: p, today, say, moved = false }: { planned: WeekItem;
       <p className="state"><Dot state={p.state} /> {[said(p), p.time, p.duration].filter(Boolean).join(" · ")}</p>
       <h2>{p.title}</h2>
       {(p.why || p.aim || p.content) && <p className="note short">{p.why || p.aim || plain(p.content)}</p>}
+      {p.chosen === null && <Choices planned={p} />}
       <SayActions planned={p} today={today} say={say} />
       {(size > 0 || p.content) && <a className="open" href={linkTo(p)}>{t.session.see}{size > 1 && <small>{t.session.size(size)}</small>}<Icon name="next" /></a>}
     </article>
