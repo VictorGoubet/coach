@@ -34,6 +34,8 @@ json(`${FUNCTION}/.vc-config.json`, {
 });
 json(`${OUT}/config.json`, {
   version: 3,
+  // Free plans allow each schedule once a day: one every three hours meets the end of the day in every time zone.
+  crons: Array.from({ length: 8 }, (_, i) => ({ path: "/api/remind", schedule: `0 ${3 * i} * * *` })),
   routes: [
     { src: "/.*", headers: SECURITY_HEADERS, continue: true },
     { handle: "filesystem" },

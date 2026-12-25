@@ -2,8 +2,9 @@ import { type ExerciseFigure, FIGURES } from "../names.ts";
 import { UserError } from "../schemas.ts";
 import type { Activity, WatchDay, WatchSource, WatchValue } from "../store.ts";
 import { addDays, isDay, longDay } from "../time.ts";
+import { type WatchSet, setsOf } from "./fit.ts";
 import { describeActivities, describeActivity, readAny } from "./garmin-text.ts";
-import { type Connector, type Http, type Reader, RefusedKey, SourceError, call, collect } from "./source.ts";
+import { type Connector, type Http, type Reader, RefusedKey, SourceError, call, collect, download } from "./source.ts";
 
 /** Garmin's official, read-only API for one's own data: https://developer.garmin.com/gc-developer-program/personal/ */
 const HOST = "https://personal.connectapi.garmin.com";
@@ -219,11 +220,15 @@ class GarminReader implements Reader {
     return value;
   }
 
-  private async get(path: string): Promise<unknown> {
-    const once = async (token: string) => {
-      const text = await call(this.http, `${HOST}${path}`, "GET", `Bearer ${token}`);
+  private get(path: string): Promise<unknown> {
+    return this.signedIn(async (authorization) => {
+      const text = await call(this.http, `${HOST}${path}`, "GET", authorization);
       return text ? (JSON.parse(text) as unknown) : null;
-    };
+    });
+  }
+
+  private async signedIn<T>(work: (authorization: string) => Promise<T>): Promise<T> {
+    const once = (token: string) => work(`Bearer ${token}`);
     const token = this.accessToken();
     try {
       return await once(await token);
@@ -283,12 +288,17 @@ class GarminReader implements Reader {
       });
   }
 
+  /** Set by set, from the file the watch sent. Its totals still help when there is no such file. */
+  private sets(id: string): Promise<WatchSet[]> {
+    return this.signedIn((authorization) => download(this.http, `${HOST}/download-service/files/activity/${id}`, authorization)).then(setsOf).catch(() => []);
+  }
+
   /** Garmin only keeps the exercises in its list of activities, and `workouts` is empty unless a planned one was followed. */
   private async workouts(id: string): Promise<Json> {
-    const [activity, followed] = await Promise.all([this.get(READS.activity!.path({ id, day: "", from: "", to: "" })), this.get(`/activity-service/activity/${id}/workouts`).catch(() => null)]);
+    const [activity, followed, sets] = await Promise.all([this.get(READS.activity!.path({ id, day: "", from: "", to: "" })), this.get(`/activity-service/activity/${id}/workouts`).catch(() => null), this.sets(id)]);
     const day = String((activity as Json | null)?.summaryDTO?.startTimeLocal ?? "").slice(0, 10);
     const listed = isDay(day) ? (await collect(this.pages(day, day))).find((a) => String(a.activityId) === id) : undefined;
-    return { workout_followed: followed, summarizedExerciseSets: listed?.summarizedExerciseSets };
+    return { workout_followed: followed, summarizedExerciseSets: listed?.summarizedExerciseSets, ...(sets.length ? { set_by_set: sets } : {}) };
   }
 
   async read(what: string, input: Record<string, string | undefined>, today: string, timezone: string): Promise<unknown> {

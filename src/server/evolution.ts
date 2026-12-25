@@ -1,7 +1,7 @@
 import { type ShownView, views } from "./page.ts";
 import { HEALTH, OF_THE_BODY, discretion } from "./profile.ts";
-import { type Store, watchKey } from "./store.ts";
-import { addDays } from "./time.ts";
+import { type Store, normal, watchKey } from "./store.ts";
+import { addDays, weekStart } from "./time.ts";
 import { type Trend, period, trends } from "./trends.ts";
 
 export interface Evolution {
@@ -13,6 +13,30 @@ export interface Evolution {
   /** The figures the coach chose, first and only when nothing is filtered. */
   views: ShownView[];
   trends: Trend[];
+  /** Sessions week by week, or month by month over a long time: what was planned, and what was done. */
+  plan: Plan | null;
+}
+export interface Plan {
+  by: "week" | "month";
+  points: { start: string; planned: number; done: number; supposed: number }[];
+}
+
+/** Below this, a line shows nothing. */
+const FEWEST_POINTS = 3;
+
+/** What was on hold was expected by nobody. A session cancelled for another the same week counts once. */
+async function planAndDone(store: Store, from: string, days: number): Promise<Plan | null> {
+  const today = await store.today();
+  const by = days > 365 ? "month" : "week";
+  const bucket = (day: string) => (by === "month" ? `${day.slice(0, 7)}-01` : weekStart(day));
+  const items = (await store.planned(bucket(from), today)).filter((p) => p.end >= bucket(from) && (p.end < today || p.state === "confirmed") && p.state !== "paused" && (p.silence === "done" || (p.silence === "optional" && p.state === "confirmed")));
+  const points = [...Map.groupBy(items, (p) => bucket(p.end))].map(([start, found]) => {
+    const live = found.filter((p) => p.state !== "cancelled");
+    const lost = found.filter((p) => p.state === "cancelled" && !live.some((x) => normal(x.title) === normal(p.title) && weekStart(x.end) === weekStart(p.end)));
+    const supposed = live.filter((p) => p.state === "supposed").length;
+    return { start, planned: live.length + lost.length, done: supposed + live.filter((p) => p.state === "confirmed").length, supposed };
+  });
+  return points.length < FEWEST_POINTS ? null : { by, points: points.sort((a, b) => a.start.localeCompare(b.start)) };
 }
 
 /** Each figure has one place: health, the only activity that gives it, or what they have in common. */
@@ -28,9 +52,9 @@ export async function evolution(store: Store, { days, type, health }: { days?: s
   const common = { types, health: [...isHealth].some((id) => !hidden.has(id)) };
   if (health !== undefined) {
     const found = await trends(store, days, { wanted: (m) => isHealth.has(m.id) && !hidden.has(m.id) });
-    return { ...common, totals: null, views: [], trends: found.sort((a, b) => HEALTH.indexOf(a.key) - HEALTH.indexOf(b.key)) };
+    return { ...common, totals: null, views: [], plan: null, trends: found.sort((a, b) => HEALTH.indexOf(a.key) - HEALTH.indexOf(b.key)) };
   }
-  if (type !== undefined) return { ...common, totals: await store.totals(from, type), views: [], trends: await trends(store, days, { type, wanted: (m) => !isHealth.has(m.id) }) };
+  if (type !== undefined) return { ...common, totals: await store.totals(from, type), views: [], plan: null, trends: await trends(store, days, { type, wanted: (m) => !isHealth.has(m.id) }) };
   const homes = await store.homes();
   const chosen = await views(store, true);
   const shown = new Set(chosen.flatMap((v) => ("stats" in v ? [v.stats.measure] : [])));
@@ -39,6 +63,7 @@ export async function evolution(store: Store, { days, type, health }: { days?: s
     ...common,
     totals: names.size ? await store.totals(from) : null,
     views: chosen,
+    plan: await planAndDone(store, from, period(days)),
     trends: await trends(store, days, {
       wanted: (m) => !isHealth.has(m.id) && !hidden.has(m.id) && !elsewhere(m.id) && !shown.has(m.subject ? `${m.name} / ${m.subject}` : m.name),
     }),

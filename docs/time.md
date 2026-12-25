@@ -24,6 +24,7 @@
 | Past session, nothing said | Done (assumed) | Yes |
 | Past session, confirmed or described | Done (confirmed) | Yes, with the details |
 | Past session of the program that nobody planned | Unknown | No |
+| Past session that depended on something, nothing said | Unknown | No, and the coach asks which one it was |
 | Cancelled this week | Cancelled | No, and the program does not change |
 | Past optional session, nothing said | Unknown | No, and nothing is asked |
 | Session inside a pause (illness, holiday, loss), nothing said | On hold | No, and nothing is asked |
@@ -35,4 +36,5 @@
 - An assumed session counts with its planned volume, but invents nothing: no actual load, no pace, no feeling.
 - The calorie average only takes complete days, and says how many days it covers.
 - After more than 7 days without a message, the coach asks a single question when the person comes back.
+- When the coach wanted to know how something went, the page can ask it with one notification, between 5 pm and 10 pm, never more than one a day. It is off until it is turned on in the settings, on each device.
 - At the weekly review, the coach sums up what it assumed, and we correct if needed.

@@ -8,6 +8,9 @@ import { HOOK_LIMIT, essential, more, turn } from "./context.ts";
 import type { Database } from "./db.ts";
 import { SECURITY_HEADERS } from "./headers.ts";
 import { allCards } from "./cards.ts";
+import { shownDishes } from "./dishes.ts";
+import { publicKey } from "./push.ts";
+import { type Sending, listen, remind } from "./reminders.ts";
 import { Refused } from "../../bin/tools.js";
 import { answer } from "./mcp.ts";
 import { page } from "./page.ts";
@@ -54,6 +57,8 @@ export function createApp(database: Database, credentials: Credentials, options:
     throw new UserError("Too large to send.", 413, "too_large");
   };
 
+  const sending: Sending = { secret: credentials.token ?? "", fetch: options.sources?.fetch ?? fetch };
+
   const json = bodyLimit({ maxSize: MAX_BODY, onError: tooLarge });
 
   app.use(async (c, next) => {
@@ -91,6 +96,12 @@ export function createApp(database: Database, credentials: Credentials, options:
     // The browser knows their language and their time zone: one question less.
     if (first && person) await database.use((db) => new Store(db, options.clock).save({ person: person as object }, "person")).catch(() => {});
     setCookie(c, COOKIE, session, { ...COOKIE_OPTIONS, maxAge });
+    return c.json({ ok: true });
+  });
+
+  /** Called by the host every few hours. It says nothing, and only ever sends what is due, once a day: a stranger gains nothing by calling it. */
+  app.get("/api/remind", async (c) => {
+    await database.use((db) => remind(new Store(db, options.clock), sending));
     return c.json({ ok: true });
   });
 
@@ -213,9 +224,10 @@ export function createApp(database: Database, credentials: Credentials, options:
   app.get("/api/journal", async (c) => c.json(await c.get("store").journal(c.req.query() as object)));
   app.get("/api/evolution", async (c) => c.json(await evolution(c.get("store"), c.req.query())));
   app.get("/api/trends/:id", async (c) => c.json(await trend(c.get("store"), number(c, "id"), c.req.query("days"), c.req.query("type"))));
-  app.get("/api/show/:kind/:id", async (c) => c.json(await c.get("store").show(c.req.param("kind"), number(c, "id"))));
+  app.get("/api/show/:kind/:id", async (c) => c.json(await c.get("store").show(c.req.param("kind"), number(c, "id"), c.get("author") === "coach")));
   app.get("/api/program", async (c) => c.json(await program(c.get("store"))));
   app.get("/api/exercises", async (c) => c.json(await allCards(c.get("store"), (await agreedSessions(c.get("store"))).flatMap((s) => s.exercises ?? []))));
+  app.get("/api/dishes", async (c) => c.json(await shownDishes(c.get("store"))));
   app.get("/api/traits", async (c) => c.json(await c.get("store").traits()));
   app.get("/api/events", async (c) => c.json(await c.get("store").events()));
   app.get("/api/documents", async (c) => c.json(await c.get("store").documents()));
@@ -244,6 +256,17 @@ export function createApp(database: Database, credentials: Credentials, options:
   app.get("/api/direction", async (c) => c.json(await direction(c.get("store"))));
   app.get("/api/profile", async (c) => c.json(await profile(c.get("store"))));
   app.get("/api/page", async (c) => c.json(await page(c.get("store"))));
+
+  app.get("/api/notifications", (c) => c.json({ key: publicKey(sending.secret) }));
+  app.post("/api/notifications", json, async (c) => {
+    if (c.get("author") !== "person") throw new UserError("The person turns them on themselves, on their page, in the settings.", 401);
+    await listen(c.get("store"), await c.req.json(), c.req.header("Origin") ?? new URL(c.req.url).origin, sending);
+    return c.json({ ok: true });
+  });
+  app.delete("/api/notifications", json, async (c) => {
+    await c.get("store").db.all("DELETE FROM push_subscription WHERE endpoint = ?", String((await c.req.json<{ endpoint?: unknown }>()).endpoint));
+    return c.json({ ok: true });
+  });
 
   // --- copies ---
 

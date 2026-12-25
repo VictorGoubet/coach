@@ -3,7 +3,7 @@ import { describeExercise } from "./exercises.ts";
 import { optionsOf, same } from "./names.ts";
 import { type Adjustment, type Exercise, type ProgramInput, type ProgramSpec, UserError, parseExercises } from "./schemas.ts";
 import { type Planned, type Store, normal } from "./store.ts";
-import { addDays, longDay } from "./time.ts";
+import { addDays, diffDays, longDay, weekStart } from "./time.ts";
 
 export interface Program extends ProgramSpec {
   updated_at: string;
@@ -73,13 +73,34 @@ function adjusted(exercises: Exercise[], { was, is, after }: Adjustment): Exerci
   }
   const place = at(was);
   if (place < 0) return `No exercise is called "${was}". ${there}`;
-  if (is === null) return exercises.toSpliced(place, 1);
+  if (!is) return exercises.toSpliced(place, 1);
   const old: Record<string, unknown> = { ...exercises[place]! };
   if (is.name && !same(is.name, exercises[place]!.name)) for (const key of OWN) delete old[key];
   return parseExercises(exercises.with(place, clean({ ...old, ...is }) as Exercise));
 }
 
-/** Changes one exercise of the program, with the sessions to come, or of a single day. Gives the planned items changed. */
+const weekday = (day: string) => diffDays(weekStart(day), day) + 1;
+
+/** One session of the program changed without sending the others. Those to come keep its name, and move with its days. */
+async function reshape(store: Store, session: AgreedSession, sessions: AgreedSession[], set: NonNullable<Adjustment["set"]>, coming: Planned[], why: string | undefined): Promise<number[]> {
+  const next = Object.fromEntries(Object.entries({ ...session, ...set }).filter(([, v]) => v !== null && v !== undefined)) as AgreedSession;
+  const other = sessionNamed(sessions, next.title);
+  if (other && other !== session) throw new UserError(`Adjust: another session is already called "${next.title}".`);
+  const [gone, added] = [(session.days ?? []).filter((d) => !next.days?.includes(d)), (next.days ?? []).filter((d) => !session.days?.includes(d))];
+  const today = await store.today();
+  const changed: number[] = [];
+  for (const p of coming) {
+    const day = p.start === p.end ? added[gone.indexOf(weekday(p.start))] : undefined;
+    const start = day === undefined ? p.start : addDays(weekStart(p.start), day - 1);
+    const change = { ...(start !== p.start && start >= today ? { start, end: start } : {}), ...(next.title === session.title ? {} : { title: next.title }) };
+    if (Object.keys(change).length) await store.savePlanned({ id: p.id, ...change });
+    changed.push(p.id);
+  }
+  await saveProgram(store, { sessions: sessions.map((s) => (s === session ? next : s)), why });
+  return changed;
+}
+
+/** Changes one exercise or one session of the program, with the sessions to come, or of a single day. Gives the planned items changed. */
 export async function adjust(store: Store, changes: Adjustment[]): Promise<number[]> {
   const changed: number[] = [];
   const write = async (id: number, exercises: Exercise[]) => {
@@ -102,11 +123,15 @@ export async function adjust(store: Store, changes: Adjustment[]): Promise<numbe
     const sessions = await agreedSessions(store);
     const session = sessionNamed(sessions, change.session!);
     if (!session) throw new UserError(`Adjust: no session of the program is called "${change.session}". There are: ${sessions.map((s) => s.title).join(", ") || "none"}.`);
-    const exercises = must(adjusted(session.exercises ?? [], change));
     const today = await store.today();
     const coming = (await store.planned(today, "9999-12-31")).filter((p) => ahead(p) && normal(p.title) === normal(session.title));
     const own = new Set((await store.db.all<{ id: number }>("SELECT id FROM planned WHERE person_id = ? AND (content <> '' OR exercises <> '[]'::jsonb)", store.personId)).map((r) => r.id));
     if (!change.upcoming) for (const p of coming) if (!own.has(p.id)) await write(p.id, p.exercises);
+    if (change.set) {
+      changed.push(...(await reshape(store, session, sessions, change.set, change.upcoming ? coming : [], change.why)));
+      continue;
+    }
+    const exercises = must(adjusted(session.exercises ?? [], change));
     await saveProgram(store, { sessions: sessions.map((s) => (s === session ? { ...s, exercises } : s)), why: change.why });
     if (!change.upcoming) continue;
     for (const p of coming) {

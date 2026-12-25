@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from "react";
-import type { Evolution as Found } from "../server/evolution.ts";
+import type { Evolution as Found, Plan } from "../server/evolution.ts";
 import type { StatsResult } from "../server/stats.ts";
 import type { Trend } from "../server/trends.ts";
 import { Chart } from "./Chart.tsx";
@@ -65,6 +65,7 @@ function Evolution({ top, filter, setFilter }: { top: ReactNode; filter: string;
               <p><b>{amount(data.totals.per_week)}</b><span>{t.trends.per_week}</span></p>
             </section>
           )}
+          {data.plan && <Planned key={days} plan={data.plan} />}
           {data.views.length > 0 && <><h2 className="group">{t.trends.chosen}</h2><Views views={data.views} /></>}
           {data.views.length > 0 && data.trends.length > 0 && <h2 className="group">{t.trends.rest}</h2>}
           <Cards trends={shown} type={filter} onOpen={show} />
@@ -74,6 +75,22 @@ function Evolution({ top, filter, setFilter }: { top: ReactNode; filter: string;
         </>
       )}
     </>
+  );
+}
+
+/** The sessions done, against those planned. */
+function Planned({ plan: { by, points } }: { plan: Plan }) {
+  const supposed = points.reduce((sum, p) => sum + p.supposed, 0);
+  const stats: StatsResult = {
+    measure: t.trends.plan, unit: "", from: points[0]!.start, to: points.at(-1)!.start, value: null, days: points.length, trend_per_week: null,
+    days_supposed: 0, days_incomplete: 0, incomplete_counted: false, events: [], days_unknown: null, supposed,
+    buckets: points.map((p) => ({ start: p.start, value: p.done, supposed: p.supposed, days: 1 })),
+  };
+  return (
+    <section className="with-figures">
+      <h3>{t.trends.plan}</h3>
+      <Chart type="bars" by={by} stats={stats} aim={{ points: points.map((p) => ({ start: p.start, value: p.planned })), names: { done: t.trends.plan_lines.done, aim: t.trends.plan_lines.planned }, say: t.trends.plan_of }} />
+    </section>
   );
 }
 

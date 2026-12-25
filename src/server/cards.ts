@@ -26,7 +26,7 @@ export function muscleKey(card: Card): string {
   return told ?? picture(card)?.muscle ?? "";
 }
 
-export async function saveCard(store: Store, { name, rename, remove, ...change }: CardInput): Promise<{ picture_not_found: string; close: string[] } | undefined> {
+export async function saveCard(store: Store, { name, rename, remove, ...change }: CardInput): Promise<{ name: string; picture: string | null; close: string[] } | undefined> {
   const rows = await store.db.all<{ id: number; name: string; data: CardData }>("SELECT id, name, data FROM exercise WHERE person_id = ?", store.personId);
   const own = cardOf(rows.map((r) => ({ ...r.data, name: r.name })), name);
   const old = rows.find((r) => r.name === own?.name);
@@ -40,7 +40,8 @@ export async function saveCard(store: Store, { name, rename, remove, ...change }
   if (known.length) data.also = [...new Set([...(data.also ?? []), ...known])].filter((n) => n !== rename);
   if (old) await store.db.all("UPDATE exercise SET name = ?, data = ? WHERE id = ?", rename ?? old.name, JSON.stringify(data), old.id);
   else await store.db.all("INSERT INTO exercise (person_id, name, data) VALUES (?, ?, ?)", store.personId, rename ?? name, JSON.stringify(data));
-  return change.picture && !pictureOf(change.picture) ? { picture_not_found: change.picture, close: closePictures(change.picture) } : undefined;
+  const found = picture({ ...data, name: rename ?? old?.name ?? name })?.id ?? null;
+  return { name: rename ?? old?.name ?? name, picture: found, close: change.picture && !pictureOf(change.picture) ? closePictures(change.picture) : [] };
 }
 
 /** One time an exercise was done. */
@@ -70,6 +71,7 @@ export interface Step extends Option {
   picture: string | null;
   muscles: string[];
   last: Time | null;
+  /** Never from what a watch believes it saw. */
   record: Time | null;
   usual: number | null;
   /** Its load each time, oldest first. */
@@ -79,6 +81,12 @@ export interface Block {
   circuit: string | null;
   steps: { pick: number | null; options: Step[] }[];
 }
+
+/** From this many times on, a load no other time comes near is a mistake, not a record. */
+const ENOUGH = 3;
+const NEAR = 2 / 3;
+const believable = (times: (Time & { load: number })[]) =>
+  times.length < ENOUGH ? times : times.filter((t) => times.some((other) => other !== t && other.load >= t.load * NEAR));
 
 const middle = (values: number[]) => values.toSorted((a, b) => a - b)[Math.floor((values.length - 1) / 2)] ?? null;
 
@@ -92,13 +100,13 @@ export async function known(store: Store) {
     // What was checked says more than what a watch believes it saw.
     const sure = all.filter((t) => !t.guessed);
     const own = sure.length ? sure : all;
-    const loaded = own.filter((t): t is Time & { load: number } => t.load !== null && t.load > 0);
+    const loaded = believable(own.filter((t): t is Time & { load: number } => t.load !== null && t.load > 0));
     const muscles = card.muscles ?? [muscleKey(card)].filter(Boolean).map((k) => LANGUAGES[language].watch.subjects[k]!);
     const { also: _also, muscles: _muscles, picture: _picture, name: _name, more, note, ...usual } = card;
     return {
       ...usual, ...(note ? { note } : {}), ...o, ...(more || o.more ? { more: { ...more, ...o.more } } : {}),
       picture: picture(card)?.id ?? null, muscles, last: own.at(-1) ?? null,
-      record: loaded.reduce<Time | null>((best, t) => (best === null || t.load > best.load! ? t : best), null),
+      record: loaded.filter((t) => !t.guessed).reduce<Time | null>((best, t) => (best === null || t.load > best.load! ? t : best), null),
       usual: middle(loaded.slice(-5).map((t) => t.load)),
       loads: loaded.slice(-12).map(({ day, load, reps }) => ({ day, load, reps })),
     };
@@ -126,7 +134,7 @@ export async function allCards(store: Store, planned: Exercise[]): Promise<objec
   for (const n of [...sheets.map((c) => c.name), ...planned.flatMap((e) => optionsOf(e).map((o) => o.name)), ...(await times(store)).map((t) => t.name)])
     if (!names.some((k) => same(k, n)) && (cardOf(sheets, n)?.name ?? n) === n) names.push(n);
   return names.map((name) => {
-    const { loads, picture: _picture, ...rest } = step({ name });
+    const { loads, ...rest } = step({ name });
     const first = loads[0];
     return { ...rest, ...(cardOf(sheets, name)?.also?.length ? { also: cardOf(sheets, name)!.also } : {}), ...(first && loads.length > 1 ? { progress: `${first.load} kg on ${first.day}, ${loads.at(-1)!.load} kg on ${loads.at(-1)!.day}` } : {}) };
   });

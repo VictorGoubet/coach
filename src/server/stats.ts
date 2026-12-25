@@ -62,11 +62,11 @@ const combine = (items: Pick<Contribution, "value" | "low" | "high" | "estimated
   estimated: how === "last" ? items.at(-1)!.estimated : items.some((c) => c.estimated),
 });
 
-async function contributions(store: Store, measureId: number, from: string, to: string, type?: string): Promise<Contribution[]> {
+async function contributions(store: Store, measureId: number, from: string, to: string, type?: string, checked = false): Promise<Contribution[]> {
   type Row = { day: string; value: number; low: number | null; high: number | null; estimated?: boolean };
   const told = await store.db.all<Row>(
     `SELECT e.day, v.value, v.low, v.high, e.estimated OR coalesce(v.guessed, false) AS estimated FROM measure_value v JOIN entry e ON e.id = v.entry_id
-     WHERE v.measure_id = ? AND e.replaced_by IS NULL AND e.auto IS DISTINCT FROM 'waiting' AND ${await store.trusted()} AND e.day BETWEEN ? AND ? ${type === undefined ? "" : "AND e.type = ?"} ORDER BY e.day, e.time NULLS FIRST, e.id, v.id`,
+     WHERE v.measure_id = ? AND e.replaced_by IS NULL AND e.auto IS DISTINCT FROM 'waiting' AND ${await store.trusted()} AND e.day BETWEEN ? AND ? ${type === undefined ? "" : "AND e.type = ?"} ${checked ? "AND NOT coalesce(v.guessed, false)" : ""} ORDER BY e.day, e.time NULLS FIRST, e.id, v.id`,
     measureId, from, to, ...(type === undefined ? [] : [type]),
   );
   const contribution = (r: Row, supposed: boolean): Contribution => ({
@@ -84,11 +84,12 @@ async function contributions(store: Store, measureId: number, from: string, to: 
   return found.filter((c) => c.day >= from && c.day <= to).sort((a, b) => a.day.localeCompare(b.day));
 }
 
-export async function stats(store: Store, input: StatsInput): Promise<StatsResult> {
+/** With `checked`, what a source recognised by itself does not count until someone confirms it. */
+export async function stats(store: Store, input: StatsInput, checked = false): Promise<StatsResult> {
   const q = parse(statsSchema, input);
   const measure = await store.findMeasure(q.name, q.subject);
   const to = q.to ?? (await store.today());
-  const all = await contributions(store, measure.id, q.from ?? "0000-01-01", to, q.type);
+  const all = await contributions(store, measure.id, q.from ?? "0000-01-01", to, q.type, checked);
 
   const byDay = Map.groupBy(all, (c) => c.day);
   const from = q.from ?? all[0]?.day ?? null;

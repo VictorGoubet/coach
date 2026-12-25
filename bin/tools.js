@@ -41,8 +41,9 @@ export const toolsOf = ({ request, get, post, session, readFile }) => ({
       documents: list("What is true today", items),
       events: list("What life brings: a trip, a party, an illness, a loss, with what it does to the sessions", items),
       exercises: list("Exercises a watch got wrong, or missed, in an entry", items),
-      adjust: list("One exercise changed, removed or added, in the program or for one day", items),
+      adjust: list("One exercise changed, removed or added, in the program or for one day, or one session of the program changed", items),
       exercise_cards: list("What is true of an exercise whatever the session", items),
+      dishes: list("What a dish they often eat is worth, for one portion", items),
       coverage: list("Complete or partial days of a domain", items),
       views: list("Tracking page", items),
       remove_views: list("Views to remove", ids),
@@ -83,15 +84,15 @@ export const toolsOf = ({ request, get, post, session, readFile }) => ({
     run: async (input) => text(await get(`search?${new URLSearchParams(input)}`)),
   },
   show: {
-    ...object("Gives one item in full, with the original words or the older versions.", { kind: kinds, id: ids }, ["kind", "id"]),
+    ...object("Gives one item in full, with what was said of it or the older versions. The words are extracts: `message` gives a whole one.", { kind: kinds, id: ids }, ["kind", "id"]),
     run: async ({ kind, id }) => text(await get(`show/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`)),
   },
   list: {
-    ...object("Gives the full list of documents, events of their life, measures followed (subject: number), pending messages, photos, traits, the program, or the card of each exercise (usual load, last time, best, progress). `pending` leaves out the messages of the last ten minutes: the conversation they were said in handles them.", {
-      what: { type: "string", enum: ["documents", "events", "exercises", "measures", "pending", "photos", "program", "traits"] },
+    ...object("Gives the full list of documents, events of their life, measures followed (subject: number), pending messages, photos, traits, the program, the dishes, or the card of each exercise (usual load, last time, best, progress, name of its picture). `pending` leaves out the messages of the last ten minutes: the conversation they were said in handles them.", {
+      what: { type: "string", enum: ["dishes", "documents", "events", "exercises", "measures", "pending", "photos", "program", "traits"] },
     }, ["what"]),
     run: async ({ what }) => {
-      if (!["documents", "events", "exercises", "measures", "pending", "photos", "program", "traits"].includes(what)) throw new Refused("unknown list");
+      if (!["dishes", "documents", "events", "exercises", "measures", "pending", "photos", "program", "traits"].includes(what)) throw new Refused("unknown list");
       return text(await get(what === "measures" ? "measures?by=name" : what));
     },
   },
@@ -99,7 +100,7 @@ export const toolsOf = ({ request, get, post, session, readFile }) => ({
     ...object(
       "Reads the Garmin watch live, whatever the sport. Daily data (recent activities, sleep, HRV, weight...) already comes in by itself: use this to dig deeper. " +
         "`sync` fetches right away what has just arrived. `activities` gives the list and the totals by type and by month (from, to, type). " +
-        "`activity` details one activity (id), `workouts` its exercises and the workout followed, if any. `day`, `sleep`, `hrv`, `heart_rate`, `spo2`, `food`, `fitness_age`, `cycle` take `day`. " +
+        "`activity` details one activity (id), `workouts` its exercises, set by set when the watch kept them, and the workout followed, if any. `day`, `sleep`, `hrv`, `heart_rate`, `spo2`, `food`, `fitness_age`, `cycle` take `day`. " +
         "`body_battery`, `hydration`, `weight` take from and to, 28 days at most. `zones`: heart rate zones.",
       {
         what: { type: "string", enum: ["sync", "activities", "activity", "workouts", "day", "sleep", "hrv", "heart_rate", "spo2", "food", "fitness_age", "cycle", "body_battery", "hydration", "weight", "zones"] },

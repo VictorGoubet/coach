@@ -1,5 +1,6 @@
 import { LANGUAGES } from "../languages/index.ts";
 import { describeDirection, direction } from "./direction.ts";
+import { describeDish, shownDishes } from "./dishes.ts";
 import { describeExercise } from "./exercises.ts";
 import { type Profile, profile } from "./profile.ts";
 import { unsaid, week } from "./session.ts";
@@ -49,17 +50,19 @@ function when(p: Planned): string {
 }
 const plannedLine = (p: Planned) => `- [planned ${p.id}] ${when(p)}: ${oneLine(p.title, 100)} (${STATE[p.state]}${p.silence === "optional" ? ", optional" : ""})${p.why && ` Why: ${oneLine(p.why, 120)}`}`;
 const plannedFull = (p: Planned) =>
-  [plannedLine(p), p.content && cut(p.content, 700), cut(p.exercises.map(describeExercise).join("\n"), 1200), p.measures.length && `Volume counted ${p.silence === "optional" ? "if done" : "without news"}: ${p.measures.map(amount).join(", ")}`]
+  [plannedLine(p), ...p.choices.map((c, i) => `${p.chosen === i + 1 ? "It was " : ""}${i + 1}. If ${oneLine(c.if, 100)}: ${oneLine(c.title, 100)}`), p.content && cut(p.content, 700), cut(p.exercises.map(describeExercise).join("\n"), 1200), p.measures.length && `Volume counted ${p.silence === "optional" ? "if done" : "without news"}: ${p.measures.map(amount).join(", ")}`]
     .filter(Boolean)
     .join("\n");
 const entryLine = (e: Entry) =>
   `- [entry ${e.id}] ${short(e.day)}: ${oneLine(e.title, 100)}${e.measures.length ? ` · ${oneLine(e.measures.map(amount).join(", "), 200)}` : ""}${e.text ? ` · ${oneLine(e.text, 160)}` : ""}${e.auto ? " (from a source, not told)" : ""}`;
 
 const inDays = (n: number) => (n === 1 ? "tomorrow" : `in ${n} days`);
+const painLine = ({ place, side, levels }: NonNullable<LifeEvent["pain"]>) =>
+  ` Hurts: ${oneLine(place, 60)}${side ? `, ${side === "both" ? "both sides" : `${side} side`}` : ""}${levels.length ? `, out of 10: ${levels.slice(-6).map((l) => `${l.level} on ${short(l.day)}`).join(", ")}` : ", level never said"}.`;
 function eventLine(e: LifeEvent, today: string): string {
   const where = e.start > today ? inDays(diffDays(today, e.start)) : e.end === null ? `going on for ${diffDays(e.start, today)} days, no known end` : e.end >= today ? "going on now" : `ended ${diffDays(e.end, today)} days ago`;
   const span = e.end === e.start ? short(e.start) : `from ${short(e.start)}${e.end ? ` to ${short(e.end)}` : ""}`;
-  return `- [event ${e.id}] ${oneLine(e.title, 100)}${e.type && ` (${oneLine(e.type, 40)})`}: ${span}, ${where}. ${e.feeling ? `Feels ${e.feeling}. ` : ""}${EFFECT[e.effect]}.${e.note ? ` ${oneLine(e.note, 240)}` : ""}`;
+  return `- [event ${e.id}] ${oneLine(e.title, 100)}${e.type && ` (${oneLine(e.type, 40)})`}: ${span}, ${where}. ${e.feeling ? `Feels ${e.feeling}. ` : ""}${EFFECT[e.effect]}.${e.pain ? painLine(e.pain) : ""}${e.note ? ` ${oneLine(e.note, 240)}` : ""}`;
 }
 const eventsAround = async (store: Store, today: string) =>
   (await store.events()).filter((e) => e.start <= addDays(today, EVENTS_AHEAD) && (e.end === null || e.end >= (e.feeling ? today : addDays(today, -EVENTS_BEHIND))));
@@ -112,6 +115,9 @@ async function alerts(store: Store, documents: Doc[]): Promise<string[]> {
     if (e.ask_on && e.ask_on <= today) found.push(`To ask, once and lightly: how ${name} went, or how they are since. Then set its ask_on to null, or to a later day.`);
     else if (e.end === null && !e.ask_on && diffDays(e.start, today) >= SILENT_DAYS) found.push(`${name} has no end yet: ask if it is over, then set its end, or an ask_on.`);
   }
+  for (const p of await store.planned(addDays(today, -SILENT_DAYS), today))
+    if (p.choices.length && !p.chosen && (p.state === "unknown" || (p.state === "planned" && p.start <= today)))
+      found.push(`"${oneLine(p.title, 100)}" [planned ${p.id}], ${when(p)}, depends on: ${p.choices.map((c, i) => `${i + 1}, ${oneLine(c.if, 60)}`).join("; ")}. Ask what fits, then \`choose\` it.`);
   const low = (await felt(store, addDays(today, 1 - LOW_DAYS), today)).filter((e) => e.feeling === "low");
   if (low.length >= LOW_TIMES) found.push(`Felt low ${low.length} times in ${LOW_DAYS} days: look for what they share (load, sleep, food, work, a day of the week), then ask, and lighten if it fits.`);
   const checked = (await store.documents()).find((d) => d.kind === "assessment");
@@ -267,6 +273,7 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
   const measures = await store.measures();
   const views = await store.views();
   const lists = join([
+    section("Dishes, for one portion", (await shownDishes(store)).slice(0, 40).map((d) => oneLine(describeDish(d), 200))),
     section("Traits", (await store.traits()).slice(0, 40).map((x) => `- ${x.topic && `${oneLine(x.topic, 40)} / `}${oneLine(x.name, 60)}: ${oneLine(x.value, 160)}${x.author === "person" ? " (written by the person)" : ""}`)),
     section("Check-up", checkUp(await profile(store), (await store.person()).language)),
     section("Figures to compare with knowledge/", (await signals(store)).map((x) => `- ${x}`)),

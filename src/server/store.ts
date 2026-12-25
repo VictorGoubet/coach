@@ -7,6 +7,7 @@ import { type Compared, compare, correctExercises, describeExercise, toConfirm }
 import { cleanImage } from "./image.ts";
 import { type Figure, card, draw } from "./layout.ts";
 import {
+  type Choice,
   type BodyShape,
   type Exercise,
   type ForgetInput,
@@ -30,6 +31,8 @@ import {
 import { currentValue } from "./profile.ts";
 import { adjust, agreedSessions, saveProgram, sessionNamed, unplanned } from "./program.ts";
 import { saveCard } from "./cards.ts";
+import { eaten, forgetInDishes, saveDish } from "./dishes.ts";
+import { extracts } from "./extract.ts";
 import { diffDays, addDays, localDay } from "./time.ts";
 
 export type Author = "coach" | "person";
@@ -76,6 +79,15 @@ export interface LifeEvent {
   feeling: "good" | "low" | null;
   note: string;
   ask_on: string | null;
+  /** What to ask that day, on their phone. */
+  ask: string;
+  pain: Pain | null;
+}
+export interface Pain {
+  place: string;
+  side: "left" | "right" | "both" | null;
+  /** Out of ten, one a day, the oldest first. */
+  levels: { day: string; level: number }[];
 }
 export interface MeasureRow {
   id: number;
@@ -122,6 +134,10 @@ export interface Planned {
   /** Its content is not the one of the program. */
   adapted: boolean;
   measures: NamedValue[];
+  /** What it depends on. */
+  choices: Choice[];
+  /** Which one it was, from 1. */
+  chosen: number | null;
 }
 export interface Entry {
   id: number;
@@ -256,7 +272,7 @@ const ENTRY_QUERY = `
          ${valuesOf("entry_id", "e")}
   FROM entry e`;
 const PLANNED_QUERY = `
-  SELECT p.id, p.title, p.type, p.start_day AS "start", p.end_day AS "end", p.time, p.content, p.exercises, p.silence, p.said, p.why,
+  SELECT p.id, p.title, p.type, p.start_day AS "start", p.end_day AS "end", p.time, p.content, p.exercises, p.silence, p.said, p.why, p.choices, p.chosen,
          (SELECT min(e.day) FROM entry e WHERE e.planned_id = p.id AND e.replaced_by IS NULL) AS told_on,
          ${valuesOf("planned_id", "p")}
   FROM planned p`;
@@ -462,7 +478,7 @@ export class Store {
       const agreed = sessionNamed(sessions, row.title);
       const own = row.content !== "" || row.exercises.length > 0;
       const pause = row.silence === "unknown" ? undefined : pausing(events, row);
-      const state = said ?? (told_on ? "confirmed" : pause ? "paused" : row.end >= today ? "planned" : row.silence === "done" ? "supposed" : "unknown");
+      const state = said ?? (told_on ? "confirmed" : pause ? "paused" : row.end >= today ? "planned" : row.silence === "done" && (!row.choices.length || row.chosen) ? "supposed" : "unknown");
       return {
       ...row,
       ...(own ? {} : { content: agreed?.content ?? "", exercises: agreed?.exercises ?? [] }),
@@ -487,7 +503,7 @@ export class Store {
   /** The oldest first. Few enough in a life to be read at once. */
   async events(): Promise<LifeEvent[]> {
     return (this.known.events ??= await this.db.all<LifeEvent>(
-      'SELECT id, title, type, start_day AS "start", end_day AS "end", effect, feeling, note, ask_on FROM event WHERE person_id = ? ORDER BY start_day, id', this.personId,
+      'SELECT id, title, type, start_day AS "start", end_day AS "end", effect, feeling, note, ask_on, ask, pain FROM event WHERE person_id = ? ORDER BY start_day, id', this.personId,
     ));
   }
 
@@ -689,7 +705,8 @@ export class Store {
     return this.db.all(`${PHOTO_QUERY} WHERE person_id = ? ORDER BY day DESC, id DESC`, this.personId);
   }
 
-  async show(kind: string, id: number): Promise<Record<string, unknown>> {
+  /** `brief` keeps, of the original words, only what is about the item. */
+  async show(kind: string, id: number, brief = false): Promise<Record<string, unknown>> {
     if (kind === "entry") {
       await this.mustExist("entry", id, "Entry");
       const entry = (await this.db.get<Entry>(`${ENTRY_QUERY} WHERE e.id = ?`, id))!;
@@ -697,7 +714,7 @@ export class Store {
         ...entry,
         ...draw(entry, (await this.layouts()).get(normal(entry.type))),
         ...(entry.planned_id === null ? {} : { compared: await this.comparedWith(entry.planned_id, entry.measures) }),
-        said: await this.linkedMessages("entry", id),
+        ...(brief ? extracts(await this.linkedMessages("entry", id), [entry.type, entry.title, entry.text, ...entry.measures.map((m) => `${m.name} ${m.subject ?? ""}`)].join("\n")) : { said: await this.linkedMessages("entry", id) }),
         photos: await this.db.all(`${PHOTO_QUERY} WHERE entry_id = ? ORDER BY id`, id),
       };
     }
@@ -705,7 +722,8 @@ export class Store {
       await this.mustExist("planned", id, "Planned item");
       const [planned] = await this.plannedById([id]);
       const entries = await this.db.all("SELECT id, title, day FROM entry WHERE planned_id = ? AND replaced_by IS NULL ORDER BY id", id);
-      return { ...planned, entries, said: await this.linkedMessages("planned", id) };
+      const said = await this.linkedMessages("planned", id);
+      return { ...planned, entries, ...(brief ? extracts(said, [planned!.type, planned!.title, planned!.content, planned!.why, ...planned!.exercises.map((e) => e.name)].join("\n")) : { said }) };
     }
     if (kind === "document") {
       const versions = await this.db.all("SELECT at, author, body FROM document_version WHERE document_id = ? ORDER BY id DESC", id);
@@ -717,7 +735,9 @@ export class Store {
     }
     if (kind === "event") {
       await this.mustExist("event", id, "Event");
-      return { ...(await this.events()).find((e) => e.id === id)!, said: await this.linkedMessages("event", id) };
+      const event = (await this.events()).find((e) => e.id === id)!;
+      const said = await this.linkedMessages("event", id);
+      return { ...event, ...(brief ? extracts(said, [event.type, event.title, event.note, event.pain?.place].join("\n")) : { said }) };
     }
     throw new UserError("Unknown kind. Use entry, planned, document, message or event.");
   }
@@ -800,6 +820,7 @@ export class Store {
       for (const m of s.measures) await this.saveMeasure(m);
       for (const m of s.merge_measures) await this.mergeMeasure(m.from, m.into);
       const pictures = (await inOrder(s.exercise_cards, (c) => saveCard(this, c))).filter((x) => x !== undefined);
+      for (const d of s.dishes) await saveDish(this, d);
       const events = (await inOrder(s.events, (e) => this.saveEvent(e))).filter((id) => id !== undefined);
       const entries = await inOrder(s.entries, (e) => this.saveEntry(e));
       const planned = await inOrder(s.planned.flatMap(spread), (p) => this.savePlanned(p));
@@ -856,7 +877,7 @@ export class Store {
       const missed: number[] = [];
       for (const e of s.entries) if (e.planned_id && (await this.saidMissed(e.planned_id))) missed.push(e.planned_id);
       const layouts = await this.layouts();
-      const unlearnt = [...new Set(s.entries.filter((e) => e.measures.length && !layouts.has(normal(e.type))).map((e) => e.type))];
+      const unlearnt = [...new Set(s.entries.filter((e) => (e.measures.length || e.dishes.length) && !layouts.has(normal(e.type))).map((e) => e.type))];
       return {
         ...saved,
         pending_messages: (await this.leftover()).map((m) => m.id),
@@ -864,7 +885,8 @@ export class Store {
         ...(s.events.length ? { sessions_during: await this.sessionsDuring(events) } : {}),
         ...(unlearnt.length ? { types_without_layout: unlearnt } : {}),
         ...(s.adjust.length ? { planned_changed: adjusted } : {}),
-        ...(pictures.length ? { pictures_not_found: pictures } : {}),
+        ...(pictures.length ? { pictures_chosen: Object.fromEntries(pictures.map((p) => [p.name, p.picture])) } : {}),
+        ...(pictures.some((p) => p.close.length) ? { pictures_not_found: pictures.filter((p) => p.close.length).map(({ name, close }) => ({ name, close })) } : {}),
         ...(guesses.length ? { ask_what_the_watch_saw: guesses } : {}),
         ...(s.program ? { to_do: await unplanned(this) } : {}),
       };
@@ -921,14 +943,18 @@ export class Store {
       if (old.replaced_by) throw new UserError(`Entry ${e.replaces} was already replaced by ${old.replaced_by}. Correct that one.`);
       if (plannedId === undefined) plannedId = old.planned_id;
     }
+    const served = e.dishes.length ? await eaten(this, e.dishes) : [];
+    const told = new Set((await inOrder(e.measures, (m) => this.findMeasure(m.name, m.subject))).map((m) => m.id));
+    const added = [];
+    for (const m of served) if (!told.has((await this.findMeasure(m.name, m.subject)).id)) added.push(m);
     const id = await this.insert(
       `INSERT INTO entry (person_id, type, title, day, end_day, time, text, data, estimated, planned_id, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      this.personId, e.type, e.title, day, e.end_day ?? null, e.time ?? null, e.text ?? "", JSON.stringify(e.data ?? {}),
-      e.estimated ?? false, plannedId ?? null, this.now().toISOString(),
+      this.personId, e.type, e.title, day, e.end_day ?? null, e.time ?? null, e.text ?? "", JSON.stringify({ ...e.data, ...(e.dishes.length ? { dishes: e.dishes } : {}) }),
+      e.estimated ?? added.length > 0, plannedId ?? null, this.now().toISOString(),
     );
-    await this.setValues("entry_id", id, e.measures);
-    await this.index("entry", id, day, e.type, `${e.title}\n${e.text ?? ""}`);
+    await this.setValues("entry_id", id, [...e.measures, ...added]);
+    await this.index("entry", id, day, e.type, [e.title, e.text, ...e.dishes.map((d) => d.name)].filter(Boolean).join("\n"));
     if (e.replaces) await this.supersede(e.replaces, id);
     return id;
   }
@@ -1006,29 +1032,37 @@ export class Store {
     const title = (input.title ?? old?.title)!;
     if (end < start) throw new UserError(`"${title}" ends before it starts.`);
     const type = (input.type ?? old?.type)!;
-    const content = (input.content === undefined ? old?.content : input.content) ?? "";
-    const exercises = (input.exercises === undefined ? old?.exercises : input.exercises) ?? [];
+    const choices = (input.choices === undefined ? old?.choices : input.choices) ?? [];
+    const picked = input.choose === undefined ? undefined : choices[input.choose - 1];
+    if (input.choose !== undefined && !picked) throw new UserError(`"${title}" has ${choices.length} choices: ${choices.map((c, i) => `${i + 1}, ${c.if}`).join("; ") || "none"}.`);
+    // What was picked becomes the content of the day.
+    const own = picked && !picked.rest ? { content: picked.content ?? (picked.exercises ? "" : picked.title), exercises: picked.exercises ?? [], measures: picked.measures ?? [] } : {};
+    const { content: words = old?.content, exercises: steps = old?.exercises, measures } = { ...own, ...given(input) };
+    const [content, exercises] = [words ?? "", steps ?? []];
+    const said = input.said !== undefined ? input.said : picked?.rest ? "cancelled" : picked && old?.said === "cancelled" ? null : (old?.said ?? null);
     const row: Value[] = [
       title, type, start, end,
       input.time === undefined ? (old?.time ?? null) : input.time,
       content,
       JSON.stringify(exercises),
       (input.silence ?? old?.silence)!,
-      input.said === undefined ? (old?.said ?? null) : input.said,
-      (input.why === undefined ? old?.why : input.why) ?? "",
+      said,
+      (input.why === undefined ? (picked?.rest ? picked.if : picked && old?.chosen && old.choices[old.chosen - 1]?.rest ? null : old?.why) : input.why) ?? "",
+      JSON.stringify(choices),
+      picked ? input.choose! : input.choices === undefined ? (old?.chosen ?? null) : null,
     ];
     if (id === undefined)
       id = await this.insert(
-        "INSERT INTO planned (title, type, start_day, end_day, time, content, exercises, silence, said, why, person_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO planned (title, type, start_day, end_day, time, content, exercises, silence, said, why, choices, chosen, person_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         ...row, this.personId,
       );
     else
       await this.db.all(
-        "UPDATE planned SET title = ?, type = ?, start_day = ?, end_day = ?, time = ?, content = ?, exercises = ?, silence = ?, said = ?, why = ? WHERE id = ?",
+        "UPDATE planned SET title = ?, type = ?, start_day = ?, end_day = ?, time = ?, content = ?, exercises = ?, silence = ?, said = ?, why = ?, choices = ?, chosen = ? WHERE id = ?",
         ...row, id,
       );
-    if (input.measures) await this.setValues("planned_id", id, input.measures);
-    await this.index("planned", id, end, type, [title, row.at(-1), content, ...exercises.map(describeExercise)].filter(Boolean).join("\n"));
+    if (measures) await this.setValues("planned_id", id, measures);
+    await this.index("planned", id, end, type, [title, row[9], content, ...exercises.map(describeExercise), ...choices.map((c) => `${c.if}: ${c.title}`)].filter(Boolean).join("\n"));
     return id;
   }
 
@@ -1048,26 +1082,30 @@ export class Store {
     const end = input.end !== undefined ? input.end : !old || (input.start && old.end === old.start) ? start : old.end;
     const [title, type, note] = [(input.title ?? old?.title)!, input.type ?? old?.type ?? "", input.note ?? old?.note ?? ""];
     if (end !== null && end < start) throw new UserError(`"${title}" ends before it starts.`);
-    const row: Value[] = [title, type, start, end, (input.effect ?? old?.effect)!, note, input.ask_on === undefined ? (old?.ask_on ?? null) : input.ask_on, input.feeling === undefined ? (old?.feeling ?? null) : input.feeling];
-    const saved = id ?? (await this.insert("INSERT INTO event (title, type, start_day, end_day, effect, note, ask_on, feeling, person_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", ...row, this.personId));
-    if (id !== undefined) await this.db.all("UPDATE event SET title = ?, type = ?, start_day = ?, end_day = ?, effect = ?, note = ?, ask_on = ?, feeling = ? WHERE id = ?", ...row, id);
-    await this.index("event", saved, start, type, `${title}\n${note}`);
+    const today = await this.today();
+    const pain = input.pain === undefined ? (old?.pain ?? null) : input.pain && painAfter(old?.pain ?? null, input.pain, end !== null && end < today ? end : start > today ? start : today);
+    const row: Value[] = [title, type, start, end, (input.effect ?? old?.effect)!, note, input.ask_on === undefined ? (old?.ask_on ?? null) : input.ask_on, input.feeling === undefined ? (old?.feeling ?? null) : input.feeling, input.ask ?? old?.ask ?? "", JSON.stringify(pain)];
+    const saved = id ?? (await this.insert("INSERT INTO event (title, type, start_day, end_day, effect, note, ask_on, feeling, ask, pain, person_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", ...row, this.personId));
+    if (id !== undefined) await this.db.all("UPDATE event SET title = ?, type = ?, start_day = ?, end_day = ?, effect = ?, note = ?, ask_on = ?, feeling = ?, ask = ?, pain = ? WHERE id = ?", ...row, id);
+    await this.index("event", saved, start, type, [title, note, pain?.place].filter(Boolean).join("\n"));
     this.known = {};
     return saved;
   }
 
-  /** The sessions an event falls on, so that the coach settles them at once. */
+  /** The sessions an event falls on, so that the coach settles them at once. Without a known end, only the next ones. */
   private async sessionsDuring(ids: number[]): Promise<{ planned: number; title: string; start: string; end: string; state: PlannedState }[]> {
     const found = new Map<number, Planned>();
+    const today = await this.today();
     for (const e of (await this.events()).filter((x) => ids.includes(x.id) && x.effect !== "none"))
-      for (const p of await this.planned(e.start, e.end ?? addDays(e.start, 28))) if (p.silence !== "unknown" && p.state !== "cancelled") found.set(p.id, p);
+      for (const p of await this.planned(e.start, e.end ?? addDays(e.start > today ? e.start : today, OPEN_DAYS))) if (p.silence !== "unknown" && p.state !== "cancelled") found.set(p.id, p);
     return [...found.values()].slice(0, 30).map(({ id, title, start, end, state }) => ({ planned: id, title, start, end, state }));
   }
 
   private async saveDocument(input: Save["documents"][number], author: Author): Promise<number> {
     let id = "id" in input ? input.id : undefined;
     const old = id === undefined ? undefined : await this.document(id);
-    const rewritten = input.body !== undefined && input.body !== old?.body;
+    const body = "replace" in input && input.replace ? patched(old!, input.replace) : input.body;
+    const rewritten = body !== undefined && body !== old?.body;
     if (rewritten && author === "coach" && old?.author === "person" && !("read_version" in input && input.read_version === old.version))
       throw new UserError(
         `The person changed "${old.title}" themselves. Start from their version, then send again with "read_version": ${old.version}. Their version:\n${old.body}`,
@@ -1076,7 +1114,7 @@ export class Store {
     const doc = {
       kind: input.kind ?? old!.kind,
       title: input.title ?? old!.title,
-      body: input.body ?? old!.body,
+      body: body ?? old!.body,
     };
     const row: Value[] = [
       doc.kind,
@@ -1463,6 +1501,7 @@ export class Store {
       }
       for (const id of f.measures) {
         await this.mustExist("measure", id, "Measure");
+        await forgetInDishes(this, id);
         const { name, subject, aliases } = (await this.measures()).find((m) => m.id === id)!;
         for (const m of [{ name, subject }, ...aliases.map((a) => (subject === null ? { name: a, subject } : { name, subject: a }))])
           await db.all("INSERT INTO source_seen VALUES (?) ON CONFLICT DO NOTHING", unwanted(m));
@@ -1543,6 +1582,28 @@ interface Detail {
 export const pausing = (events: LifeEvent[], { start, end }: { start: string; end: string }) =>
   events.find((e) => e.effect === "pause" && e.start <= start && (e.end === null || e.end >= end));
 
+/** How far to look when nobody knows when it ends. */
+const OPEN_DAYS = 9;
+
+/** One figure a day: said again, it takes the place of the first. */
+function painAfter(old: Pain | null, { place = old?.place, side = old?.side ?? null, level, day }: NonNullable<Save["events"][number]["pain"]>, today: string): Pain {
+  if (!place) throw new UserError("Say where it hurts: `place`.");
+  const on = day ?? today;
+  const levels = level === undefined ? (old?.levels ?? []) : [...(old?.levels ?? []).filter((l) => l.day !== on), { day: on, level }].sort((a, b) => a.day.localeCompare(b.day));
+  return { place, side, levels };
+}
+
+/** The same text with some passages changed. */
+function patched({ id, title, body }: Doc, changes: { old: string; new: string }[]): string {
+  return changes.reduce((text, change) => {
+    const times = text.split(change.old).length - 1;
+    if (times !== 1) throw new UserError(`"${title}" [document ${id}]: the passage "${change.old.slice(0, 80)}" is there ${times} times. Copy it exactly, long enough to be found once.`);
+    return text.replace(change.old, () => change.new);
+  }, body);
+}
+
+const given = <T extends object>(value: T) => Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
+
 interface OldPlanned {
   title: string;
   type: string;
@@ -1554,6 +1615,8 @@ interface OldPlanned {
   silence: string;
   said: string | null;
   why: string;
+  choices: Choice[];
+  chosen: number | null;
 }
 
 async function inOrder<T, R>(items: T[], work: (item: T) => Promise<R>): Promise<R[]> {

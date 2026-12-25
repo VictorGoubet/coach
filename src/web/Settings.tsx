@@ -5,6 +5,7 @@ import type { Person } from "../server/store.ts";
 import { api, shortDay, useApi } from "./client.ts";
 import { Icon } from "./Icon.tsx";
 import { language, setLanguage, t } from "./language.ts";
+import { Reminders } from "./Reminders.tsx";
 import { Sources } from "./Sources.tsx";
 import { Talk } from "./Start.tsx";
 
@@ -20,6 +21,7 @@ export function Settings({ onSignOut }: { onSignOut: () => void }) {
       {error && <p className="alert">{error}</p>}
       <Talk />
       <Sources />
+      <Reminders />
       <h2 className="group">{t.about_you.title}</h2>
       {person && (
         <>

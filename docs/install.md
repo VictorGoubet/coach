@@ -25,6 +25,7 @@ If it stops, read the last line, then run it again: it goes on from there.
 | Forgot the password | `bin/coach open` |
 | Use another computer | Clone, then `bin/coach connect https://….vercel.app`. The key is on your page, in the settings |
 | The page on the phone | Open its address, sign in, "Add to Home Screen" |
+| Be asked how it went | On the page, settings, "Reminders" ("Rappels"). On an iPhone, add the page to the home screen first |
 | Connect a watch | [garmin.md](garmin.md) |
 | Nightly copies | [backup.md](backup.md) |
 

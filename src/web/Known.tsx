@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import type { Doc } from "../server/store.ts";
 import { api, capital, shortDay, useApi } from "./client.ts";
+import { Dishes } from "./Dishes.tsx";
 import { Confirm } from "./Confirm.tsx";
 import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
@@ -22,6 +23,7 @@ export function Known() {
       <a className="back" href="#me"><Icon name="back" />{t.tabs.me}</a>
       <header><h1>{t.traits.title}</h1></header>
       <Traits />
+      <Dishes />
       {error && <p className="alert">{error}</p>}
       {shown.length > 0 && (
         <>
