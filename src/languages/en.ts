@@ -321,22 +321,20 @@ export const en = {
     top: "The very top. There is nothing after.",
     axes: {
       endurance: "Endurance",
-      activity: "Activity per week",
-      regularity: "Regularity",
+      strength: "Strength",
       composition: "Body fat",
       muscle: "Muscle",
-      sleep: "Sleep",
       heart: "Resting heart",
     },
     top_share: (share: number): string => `top ${share}%`,
+    /** What a good lift is worth on a bench press, whatever the lift. */
+    times_weight: (n: string): string => `${n} × your weight`,
     rough: "estimate",
     todo: {
       endurance: "One short, hard effort a week in your sport, and the rest easy.",
-      activity: "One more outing or session in the week, even an easy one.",
-      regularity: "Two active days every week, even short ones: nothing else counts here.",
+      strength: "A few heavy sets of 3 to 6 on your big lifts, with real rest in between.",
       composition: "Slowly, through what you eat and without a harsh diet. Talk to your coach.",
       muscle: "Strength work twice a week, a little heavier each month, and enough protein.",
-      sleep: "A bedtime that hardly moves, above all before a session.",
       heart: "It comes down by itself with endurance and sleep.",
     },
     pyramid: "The climb of Olympus",
@@ -353,11 +351,11 @@ export const en = {
     parts: { silhouette: "Silhouette", rank: "Rank", figures: "Scores", clear: "No background" },
     save: "Save the image",
     preview: "Preview of the image to share",
-    story: { endurance: "Endurance", activity: "Activity", regularity: "Regularity", body: "Physique" },
+    story: { endurance: "Endurance", strength: "Strength", heart: "Heart", body: "Physique" },
     leading: (share: number) => `Endurance: top ${share}% for this age and sex`,
     how: "How it is worked out",
     explain:
-      "Each line is out of 100: 30 is the middle of the population, 70 is one person in a hundred, 100 is the best in the world, like Mr Olympia for muscle. Sleep and regularity follow what is good for you instead, regularity being the weeks with two active days over a year. Half of the total is the average of all your lines, half that of your three weakest: the top asks for everything at once. What is missing does not count against you. It is a game, not medical advice.",
+      "Each line is out of 100: 30 is the middle of the population, 70 is one person in a hundred, 100 is the best in the world, like Mr Olympia for muscle. Strength comes from your best lifts of the last three months, brought back to a bench press and to your weight. Half of the total is the average of all your lines, half that of your two weakest: the top asks for everything at once. Your habits do not count here, they show in Stats. What is missing does not count against you. It is a game, not medical advice.",
   },
 
   watch: {

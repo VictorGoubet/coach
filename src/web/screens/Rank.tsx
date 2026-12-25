@@ -15,11 +15,11 @@ const STEPS = 3;
 /** Being ahead of most is worth saying, being behind is not. */
 const AHEAD = 50;
 export const placed = ({ grade, tier }: Place) => t.me.tier(t.me.grades[grade]!.name, tier);
-export const topShare = ({ ahead }: Pick<Axis, "ahead">) => (ahead !== null && ahead >= AHEAD ? 100 - ahead : null);
+export const topShare = ({ ahead }: Pick<Axis, "ahead">) => (ahead >= AHEAD ? 100 - ahead : null);
 /** The three tiers of a rank, those reached in full. */
 const Tiers = ({ tier }: { tier: number }) => <span className="tiers">{[0, 1, 2].map((i) => <i key={i} className={i <= tier ? "on" : undefined} />)}</span>;
 
-const figure = (a: Axis, value = a.value) => (a.unit.startsWith("/") ? `${amount(value)}${a.unit}` : spoken({ value, unit: a.unit }));
+const figure = (a: Axis, value = a.value) => (a.key === "strength" ? t.me.times_weight(amount(value)) : spoken({ value, unit: a.unit }));
 
 export function RankCard({ rank: { grade, tier, next, axes } }: { rank: Rank }) {
   const { letter, line } = t.me.grades[grade]!;

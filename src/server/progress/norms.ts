@@ -16,9 +16,9 @@ export const restingEnergy = (weight: number, height: number, age: number, sex: 
 /** What a day without sport multiplies it by. */
 export const DAILY_LIFE = { "mostly seated": [1.3, 1.5], "mostly on their feet": [1.5, 1.8] } as const;
 
-/** Where someone stands: the share of people they are ahead of, when it is known, and their points out of 100. */
+/** Where someone stands: the share of people they are ahead of, and their points out of 100. */
 export interface Standing {
-  ahead: number | null;
+  ahead: number;
   score: number;
 }
 /** The same points for the same rarity, whatever is measured: someone in the middle gets 30, one in a hundred gets 70. */
@@ -86,8 +86,40 @@ const LEAN: Record<Sex, { known: Points; best: number }> = {
 };
 export const leanStanding = (index: number, sex: Sex) => standing(index, LEAN[sex].known, LEAN[sex].best);
 
-/** Minutes a week, from the 661,137 adults of Arem et al., 2015, counted as moderate effort. The best train twenty hours. */
-export const activityStanding = (minutes: number) => standing(minutes, [[0, 0], [113, 34], [225, 60], [338, 78], [600, 96]], 1200);
+/** The most lifted once on a bench, as times their own weight, by the weakest 5, 20, 40, 60, 80 and 95 %, under 20 then by decade to 60 and more: the Cooper Institute. */
+const BENCH: Record<Sex, number[][]> = {
+  male: [[0.76, 0.89, 1.06, 1.19, 1.34, 1.76], [0.72, 0.88, 0.99, 1.14, 1.32, 1.63], [0.65, 0.78, 0.88, 0.98, 1.12, 1.35], [0.59, 0.72, 0.8, 0.88, 1, 1.2], [0.53, 0.63, 0.71, 0.79, 0.9, 1.05], [0.49, 0.57, 0.66, 0.72, 0.82, 0.94]],
+  female: [[0.41, 0.53, 0.58, 0.65, 0.77, 0.88], [0.44, 0.51, 0.59, 0.7, 0.8, 1.01], [0.39, 0.47, 0.53, 0.6, 0.7, 0.82], [0.35, 0.43, 0.5, 0.54, 0.62, 0.77], [0.31, 0.39, 0.44, 0.48, 0.55, 0.68], [0.26, 0.38, 0.43, 0.47, 0.54, 0.72]],
+};
+/** Champions without equipment press about 2.6 times their weight, or twice for women, next to the 95th percentile of their twenties. */
+const BENCH_BEST: Record<Sex, number> = { male: 1.6, female: 2 };
+export function strengthStanding(ratio: number, age: number, sex: Sex): Standing {
+  const row = BENCH[sex][Math.min(5, Math.max(0, Math.floor(age / 10) - 1))]!;
+  return standing(ratio, [[row[0]! / 2, 0], ...row.map((v, i): [number, number] => [v, [5, 20, 40, 60, 80, 95][i]!])], row[5]! * BENCH_BEST[sex]);
+}
+
+export interface Lift {
+  part: "push" | "pull" | "legs";
+  /** What the same person lifts, for one kilo on the bench: the middle of what the users of Strength Level lift, men of 80 kg and women of 60 kg. */
+  bench: Record<Sex, number>;
+  /** Two when the figure is for one dumbbell out of two. */
+  hands: 0 | 1 | 2;
+  /** Their own weight is lifted too. */
+  body?: true;
+}
+const lift = (part: Lift["part"], male: number, female: number, hands: Lift["hands"] = 1): Lift => ({ part, bench: { male, female }, hands });
+/** By the picture of the exercise, so that any name in any language counts. */
+export const LIFTS: Record<string, Lift> = {
+  "Barbell_Bench_Press_-_Medium_Grip": lift("push", 1, 1), "Bench_Press_-_Powerlifting": lift("push", 1, 1),
+  "Barbell_Incline_Bench_Press_-_Medium_Grip": lift("push", 0.89, 0.83),
+  Dumbbell_Bench_Press: lift("push", 0.41, 0.4, 2), Incline_Dumbbell_Press: lift("push", 0.4, 0.4, 2),
+  Barbell_Shoulder_Press: lift("push", 0.63, 0.66), Standing_Military_Press: lift("push", 0.63, 0.66), Dumbbell_Shoulder_Press: lift("push", 0.32, 0.32, 2),
+  "Dips_-_Chest_Version": { ...lift("push", 1.35, 1.64), body: true }, "Dips_-_Triceps_Version": { ...lift("push", 1.35, 1.64), body: true },
+  Pullups: { ...lift("pull", 1.15, 1.47), body: true }, "Chin-Up": { ...lift("pull", 1.15, 1.47), body: true }, Weighted_Pull_Ups: { ...lift("pull", 1.15, 1.47), body: true },
+  Bent_Over_Barbell_Row: lift("pull", 0.9, 0.91), "One-Arm_Dumbbell_Row": lift("pull", 0.44, 0.45, 0),
+  Barbell_Squat: lift("legs", 1.35, 1.53), Barbell_Full_Squat: lift("legs", 1.35, 1.53), Front_Barbell_Squat: lift("legs", 1.06, 1.28),
+  Barbell_Deadlift: lift("legs", 1.58, 1.83), Romanian_Deadlift: lift("legs", 1.28, 1.43), Barbell_Hip_Thrust: lift("legs", 1.52, 2.13),
+};
 
 /** As a watch sees it: 92,457 people in Quer et al., 2020. The best are endurance champions. */
 const HEART: Record<Sex, Points> = {
@@ -95,8 +127,3 @@ const HEART: Record<Sex, Points> = {
   female: [[97, 0], [82, 2.5], [75, 16], [67.5, 50], [60, 84], [53, 97.5]],
 };
 export const heartStanding = (beats: number, sex: Sex) => standing(beats, HEART[sex], 38);
-
-/** Weeks with two active days or more, out of the last 52. Only time gives them all. */
-export const regularityScore = (weeks: number) => between([[0, 0], [12, 45], [26, 70], [52, 100]], weeks);
-/** Hours a night. What is good for people, not what is rare. */
-export const sleepScore = (hours: number) => between([[4, 0], [5, 15], [6, 40], [7, 75], [8, 100], [9, 100], [10.5, 60]], hours);

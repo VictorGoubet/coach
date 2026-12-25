@@ -7,6 +7,7 @@ import { known } from "../training/cards.ts";
 import { optionsOf } from "../training/names.ts";
 import { OF_THE_BODY, discretion } from "./profile.ts";
 import { currentValue, lineThrough, named, stats } from "./stats.ts";
+import { MOST_REPS, oneRep } from "./strength.ts";
 
 /** Whether the work was done, and whether it did anything: one does not go without the other. */
 type Verdict =
@@ -67,8 +68,6 @@ const BUILDS = 3 / 4;
 const EDGE = 1 / 3;
 /** What a scale says of fat moves this much without anything changing. */
 const LEAST: Partial<Record<WatchKey, number>> = { body_fat: 1 };
-/** Beyond, repetitions say little of a maximum. */
-const MOST_REPS = 12;
 
 const round = (n: number) => Math.round(n * 10) / 10;
 
@@ -124,7 +123,7 @@ async function strength(store: Store): Promise<{ result: Result | null; unsure: 
       if (loads.some((l) => l.day >= first)) unsure.push(e.name);
       continue;
     }
-    const moved = move(loads.filter((l) => l.day >= first && (l.reps ?? 1) <= MOST_REPS).map((l) => ({ day: l.day, value: l.load * (1 + (l.reps ?? 1) / 30) })));
+    const moved = move(loads.filter((l) => l.day >= first && (l.reps ?? 1) <= MOST_REPS).map((l) => ({ day: l.day, value: oneRep(l.load, l.reps) })));
     if (!moved) continue;
     ways.set(e.name, moved.way);
   }

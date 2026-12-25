@@ -7,7 +7,7 @@ import type { SaveInput } from "../src/server/data/schemas.ts";
 import { forget } from "../src/server/memory/forget.ts";
 import { save } from "../src/server/memory/save.ts";
 import { evolution } from "../src/server/progress/evolution.ts";
-import { fatFromBmi, fatFromTape, activityStanding, fatStanding, heartStanding, leanStanding, vo2Standing } from "../src/server/progress/norms.ts";
+import { fatFromBmi, fatFromTape, fatStanding, heartStanding, leanStanding, strengthStanding, vo2Standing } from "../src/server/progress/norms.ts";
 import { profile } from "../src/server/progress/profile.ts";
 import { addDays } from "../src/server/time.ts";
 import { fakeStore } from "./helpers.ts";
@@ -16,12 +16,15 @@ const measures: SaveInput["measures"] = [
   { name: "poids", unit: "kg", daily: "mean" },
   { name: "masse grasse", unit: "%", daily: "mean" },
   { name: "VO2 max", unit: "ml/kg/min", daily: "mean" },
+  { name: "fréquence cardiaque au repos", unit: "bpm", daily: "mean" },
+  { name: "charge", subject: "développé couché", unit: "kg", daily: "max" },
   { name: "tour de taille", unit: "cm", daily: "mean" },
   { name: "tour de cou", unit: "cm", daily: "mean" },
   { name: "durée", unit: "min", daily: "sum" },
 ];
 const person = { born: "1996-12-25", sex: "male", height: 180 } as const;
 const said = (day: string, ...values: [string, number][]) => ({ type: "bilan", title: "Bilan", day, measures: values.map(([name, value]) => ({ name, value })) });
+const beats = (value: number) => Array.from({ length: 8 }, (_, i) => said(addDays("2026-12-22", -i), ["fréquence cardiaque au repos", value]));
 const run = (day: string) => ({ type: "course", title: "Footing", day, measures: [{ name: "durée", value: 60 }] });
 
 test("the norms give what their sources print", () => {
@@ -34,7 +37,7 @@ test("the norms give what their sources print", () => {
 test("the same rarity gives the same points, and only the best in the world get them all", () => {
   const middle = [fatStanding(26.1, 30, "male"), fatStanding(37.8, 30, "female"), leanStanding(18.9, "male"), leanStanding(15.4, "female"), heartStanding(65, "male")];
   assert.deepEqual(middle.map((s) => [s.ahead, Math.round(s.score)]), middle.map(() => [50, 30]));
-  assert.deepEqual([leanStanding(32, "male"), leanStanding(26, "female"), activityStanding(1200), heartStanding(38, "female")].map((s) => s.score), [100, 100, 100, 100]);
+  assert.deepEqual([leanStanding(32, "male"), leanStanding(26, "female"), heartStanding(38, "female")].map((s) => s.score), [100, 100, 100]);
   assert.ok(leanStanding(25, "male").score < 85, "very muscular is still far from Mr Olympia");
   assert.equal(fatStanding(8, 30, "male").score, 100);
   assert.equal(fatStanding(6, 30, "male").score, 100, "leaner than healthy gains nothing");
@@ -63,31 +66,44 @@ test("a rank needs enough to compare, and only counts what is known", async () =
   const { store } = await fakeStore();
   await save(store, { person, measures, entries: [said("2026-12-20", ["poids", 80])] });
   assert.equal((await profile(store)).rank, null);
-  await save(store, { entries: [said("2026-12-21", ["VO2 max", 54]), run("2026-12-15"), run("2026-12-17"), run("2026-12-18")] });
+  await save(store, { entries: [said("2026-12-21", ["VO2 max", 54]), ...beats(55)] });
   const { rank } = await profile(store);
-  assert.deepEqual(rank?.axes.map((a) => [a.key, a.value]), [["endurance", 54], ["activity", 45], ["regularity", 1], ["composition", 20.1]]);
+  assert.deepEqual(rank?.axes.map((a) => [a.key, a.value]), [["endurance", 54], ["composition", 20.1], ["heart", 55]]);
   assert.ok(rank.grade >= 0 && rank.grade < rank.ladder.length && rank.next!.missing > 0);
-  assert.deepEqual(rank.unknown, ["muscle", "sleep", "heart"]);
-  const steps = Object.fromEntries(rank.axes.map((a) => [a.key, a.step?.value]));
-  assert.deepEqual([steps.activity, steps.regularity], [105, 4]);
+  assert.deepEqual(rank.unknown, ["strength", "muscle"]);
   assert.equal(LANGUAGES.fr.me.grades.length, rank.ladder.length);
   assert.equal(LANGUAGES.en.me.grades.length, rank.ladder.length);
 });
 
 test("the top asks for proof, and nobody healthy is told to lose fat", async () => {
   const { store } = await fakeStore();
-  const weeks = Array.from({ length: 13 }, (_, w) => addDays("2026-12-22", -7 * w)).flatMap((day) => [0, 1].map((d) => ({ ...run(addDays(day, d)), measures: [{ name: "durée", value: 300 }] })));
-  await save(store, { person, measures, entries: [said("2026-12-20", ["poids", 80], ["masse grasse", 18], ["VO2 max", 70]), ...weeks] });
+  await save(store, { person, measures, entries: [said("2026-12-20", ["poids", 80], ["masse grasse", 18], ["VO2 max", 70]), ...beats(42)] });
   const { rank } = await profile(store);
   assert.ok(rank!.score < 100 && rank!.grade < 6, "more axes are asked for at the top");
   assert.equal(rank!.axes.find((a) => a.key === "composition")!.step, null);
   await save(store, { entries: [said("2026-12-21", ["VO2 max", 42])] });
   const oxygen = (await profile(store)).rank!.axes.find((a) => a.key === "endurance")!;
   assert.ok(oxygen.step!.value < 62, "a step stops where the points do");
-  assert.equal((await profile(store)).rank!.axes.find((a) => a.key === "activity")!.step, null, "ten hours a week are enough");
   await save(store, { entries: [said("2026-12-21", ["masse grasse", 30])] });
   const heavy = (await profile(store)).rank!.axes.find((a) => a.key === "composition")!;
   assert.ok(heavy.step!.value < heavy.value && heavy.step!.value >= 20);
+});
+
+test("any big lift says how strong they are, for their weight", async () => {
+  const { store } = await fakeStore();
+  const lift = (day: string, name: string, load: number | null, reps: number) => ({ type: "musculation", title: "Séance", day, measures: [...(load === null ? [] : [{ name: "charge", subject: name, value: load, group: 1 }]), { name: "répétitions", subject: name, value: reps, group: 1 }] });
+  const lifted = [["développé couché", "kg"], ["traction", ""], ["squat", "kg"]] as const;
+  await save(store, {
+    person, measures: [...measures!.filter((m) => m.name !== "charge"), ...lifted.flatMap(([subject, unit]) => [...(unit ? [{ name: "charge", subject, unit, daily: "max" as const }] : []), { name: "répétitions", subject, unit: "", daily: "sum" as const }])],
+    entries: [said("2026-12-20", ["poids", 80], ["masse grasse", 15], ["VO2 max", 50]), lift("2026-12-20", "développé couché", 80, 6), lift("2026-05-01", "développé couché", 140, 1)],
+  });
+  const strength = async () => (await profile(store)).rank!.axes.find((a) => a.key === "strength")!;
+  assert.deepEqual([(await strength()).value, (await strength()).rough], [1.2, true], "what was lifted long ago is no longer their strength");
+  await save(store, { entries: [lift("2026-12-21", "traction", null, 12)] });
+  assert.equal((await strength()).value, 1.21, "their own weight counts on a bar");
+  await save(store, { entries: [lift("2026-12-21", "squat", 60, 5)] });
+  assert.ok((await strength()).value < 1.1, "what is left behind weighs");
+  assert.deepEqual(strengthStanding(0.99, 25, "male").ahead, 40);
 });
 
 test("a target remembers where it started, and moves with the measure", async () => {

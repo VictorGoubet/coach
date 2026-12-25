@@ -229,7 +229,7 @@ function checkUp({ person, age, minor, missing, body, rank, goals }: Profile, la
     `Age ${age ?? "unknown"}, sex ${person.sex ?? "not given"}, height ${person.height === null ? "unknown" : `${person.height} cm`}.`,
     missing.length && `Still missing for the page: ${missing.join(", ")}.`,
     body && `Body: ${body.weight} kg, fat ${body.low} to ${body.high} % (${body.from}), healthy ${body.healthy.join(" to ")} %.`,
-    rank && `Rank ${rank.grade + 1} of ${rank.ladder.length}, ${LANGUAGES[language].me.tier(LANGUAGES[language].me.grades[rank.grade]!.name, rank.tier)}, ${rank.score}/100${rank.next === null ? "" : `, ${rank.next.missing} points before the next tier`}. ${rank.axes.map((a) => `${a.key} ${a.score} (${a.value} ${a.unit}${a.ahead === null ? "" : `, ahead of ${a.ahead} % of people`}${a.step ? `, a step: ${a.step.value} for +${a.step.points}` : ""})`).join(", ")}.`,
+    rank && `Rank ${rank.grade + 1} of ${rank.ladder.length}, ${LANGUAGES[language].me.tier(LANGUAGES[language].me.grades[rank.grade]!.name, rank.tier)}, ${rank.score}/100${rank.next === null ? "" : `, ${rank.next.missing} points before the next tier`}. ${rank.axes.map((a) => `${a.key} ${a.score} (${a.value} ${a.unit || "times their weight, as on a bench press"}, ahead of ${a.ahead} % of people${a.step ? `, a step: ${a.step.value} for +${a.step.points}` : ""})`).join(", ")}.`,
     ...goals.map((g) => `- Target: ${g.name}${g.subject ? ` / ${g.subject}` : ""} ${wanted(g)}.`),
   ].filter((x) => typeof x === "string");
 }

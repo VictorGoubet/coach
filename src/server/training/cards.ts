@@ -102,6 +102,15 @@ const NEAR = 2 / 3;
 const believable = (times: (Time & { load: number })[]) =>
   times.length < ENOUGH ? times : times.filter((t) => times.some((other) => other !== t && other.load >= t.load * NEAR));
 
+/** Everything done, exercise by exercise, whoever recognised it. */
+export async function allDone(store: Store): Promise<{ picture: string | null; per_hand?: boolean | undefined; sets: Time[] }[]> {
+  const sheets = await cards(store);
+  return [...Map.groupBy(await times(store), (t) => cardOf(sheets, t.name)?.name ?? t.name)].map(([name, sets]) => {
+    const card = cardOf(sheets, name) ?? { name };
+    return { picture: picture(card)?.id ?? null, per_hand: card.per_hand, sets };
+  });
+}
+
 const middle = (values: number[]) => values.toSorted((a, b) => a - b)[Math.floor((values.length - 1) / 2)] ?? null;
 
 /** Reads the cards and the journal once, for as many exercises as wanted. */

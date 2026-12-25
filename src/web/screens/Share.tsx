@@ -17,8 +17,8 @@ const FONT = '-apple-system, system-ui, "SF Pro Display", "Segoe UI", Roboto, sa
 /** The same four for everyone, on the same scale, whatever the sport or the goal. Nothing says a weight or a share of fat. */
 const SCORES: { key: keyof typeof t.me.story; axes: AxisKey[] }[] = [
   { key: "endurance", axes: ["endurance"] },
-  { key: "activity", axes: ["activity"] },
-  { key: "regularity", axes: ["regularity"] },
+  { key: "strength", axes: ["strength"] },
+  { key: "heart", axes: ["heart"] },
   { key: "body", axes: ["composition", "muscle"] },
 ];
 
