@@ -48,7 +48,7 @@ Everything carries `person_id`. No table or field name is about sport.
 
 | Table | Content |
 |---|---|
-| `person` | Name, time zone (Europe/Paris to start with, confirmed at setup), language (`fr` by default) |
+| `person` | Name, time zone (Europe/Paris to start with, confirmed at setup), language (`fr` by default), and whether the watch is worn all day or only for sport |
 | `message` | Exact words, date, session, origin (`person`, `scheduled` or `watch`), state (`pending`, `handled`, `nothing`) |
 | `entry` | Journal: free type, title, start and end, text, `data` JSON, estimated or not, original messages, linked planned item, replaced entry, filled by a source or not |
 | `measure` | Register: name, optional subject ("load" / "squat"), unit, description, synonyms |
@@ -58,7 +58,7 @@ Everything carries `person_id`. No table or field name is about sport.
 | `document` | Free type (portrait, constraints, goal, strategy, knowledge, summary…), text, active or not, period, review date; all versions are kept |
 | `photo` | Image, date, caption, linked entry |
 | `view` | Component of the page, position, validated JSON description |
-| `target` | Where a measure should get, by when, and where it was at the start |
+| `target` | Where a measure should get or the range it should stay in, for a day, a week, a month or by a date, and where it was at the start |
 | `layout` | How a type of activity is shown: validated JSON description, one per type |
 | `program` | What is agreed for now, as validated JSON: only the title is required. One row per change, with its reason |
 | `trait` | Any fact about the person that is not a figure to follow: free name, value and topic, and who wrote it |

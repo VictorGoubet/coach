@@ -1,7 +1,7 @@
 import { type WatchKey } from "../languages/index.ts";
 import { type Bucket, type Reduction, UserError } from "./schemas.ts";
 import { type StatsResult, stats } from "./stats.ts";
-import { type MeasureRow, type Store, watchKey } from "./store.ts";
+import { DETAILS, type MeasureRow, type Store, watchKey } from "./store.ts";
 import { addDays, weekStart } from "./time.ts";
 
 /** A measure over a period, summed up the way its own data allows. */
@@ -23,6 +23,8 @@ export interface Trend {
 }
 
 const PERIODS = [28, 90, 365, 3650] as const;
+/** Enough in a list: the other details of an exercise are read in the activity. */
+const LISTED: (WatchKey | null)[] = ["muscle_sets", "exercise_load"];
 /** Said by the day, even when the watch missed some. */
 const EVERY_DAY: (WatchKey | null)[] = ["sleep", "steps", "pushes", "energy"];
 const bucketOf = (days: number): Trend["by"] => (days <= 28 ? "day" : days <= 365 ? "week" : "month");
@@ -69,13 +71,15 @@ export async function trends(store: Store, input?: string): Promise<Trend[]> {
   const today = await store.today();
   const filled = await store.db.all<{ measure_id: number }>(
     `SELECT v.measure_id FROM measure_value v LEFT JOIN entry e ON e.id = v.entry_id LEFT JOIN planned p ON p.id = v.planned_id
-     WHERE e.replaced_by IS NULL AND coalesce(e.day, p.end_day) BETWEEN ? AND ? GROUP BY v.measure_id HAVING count(DISTINCT coalesce(e.day, p.end_day)) >= 2`,
+     WHERE e.replaced_by IS NULL AND ${await store.trusted()} AND coalesce(e.day, p.end_day) BETWEEN ? AND ? GROUP BY v.measure_id HAVING count(DISTINCT coalesce(e.day, p.end_day)) >= 2`,
     addDays(today, 1 - days), today,
   );
   const worth = new Set(filled.map((r) => r.measure_id));
   const found: Trend[] = [];
   for (const m of await store.measures()) {
     if (!worth.has(m.id)) continue;
+    const key = watchKey(m);
+    if (DETAILS.includes(key) && !LISTED.includes(key)) continue;
     const { stats: _, ...one } = await compute(store, m, days);
     if (one.value !== null) found.push(one);
   }

@@ -4,6 +4,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { createApp } from "../src/server/api.ts";
 import { restoreArchive } from "../src/server/archive.ts";
 import { stats } from "../src/server/stats.ts";
+import { trends } from "../src/server/trends.ts";
 import { Store } from "../src/server/store.ts";
 import { PASSWORD, TOKEN, fakeStore } from "./helpers.ts";
 
@@ -232,6 +233,45 @@ test("a resting heart rate without a night is shown as unreliable and stays out 
   await send("GET", "context");
   await settled();
   assert.equal((await heart()).unreliable, false);
+});
+
+test("a watch only worn for sport says nothing of the rest of the day, and nothing is lost", async () => {
+  g.days.push({ calendarDate: "2026-12-22", heartRate: { restingValue: 100 }, movement: { steps: { value: 3000 } } }, { calendarDate: "2026-12-23", heartRate: { restingValue: 101 }, movement: { steps: { value: 4000 } } });
+  g.weight = [{ calendarDate: "2026-12-23", weight: 71200, timestampGMT: 1 }];
+  await connect();
+  await settled();
+  const seen = async () => [(await trends(t.store, "28")).map((x) => x.key), (await t.store.watchFigures("2026-12-22", "2026-12-24")).flatMap((d) => d.values.map((v) => v.key))];
+  assert.ok((await seen())[1]!.includes("steps"));
+  await t.store.save({ person: { watch: "sport" } });
+  assert.deepEqual(await seen(), [[], ["weight"]]);
+  assert.match((await send("GET", "context?level=more")).text, /only worn for sport/);
+  const heart = async () => (await stats(t.store, { name: "fréquence cardiaque au repos", agg: "last" })).value;
+  assert.equal(await heart(), null);
+  await t.store.save({ entries: [{ type: "note", title: "Pulse at the doctor's", measures: [{ name: "fréquence cardiaque au repos", value: 52 }] }] });
+  assert.equal(await heart(), 52, "what the person says still counts");
+  await t.store.save({ person: { watch: "always" } });
+  assert.ok((await seen())[1]!.includes("steps"));
+});
+
+test("exercises come in with their muscle, follow the activity when it is filed, and complete the past", async () => {
+  const sets = [{ category: "ROW", sets: 4, reps: 40, maxWeight: 60000 }, { category: "PULL_UP", subCategory: "LAT_PULLDOWN", sets: 3, reps: 30, maxWeight: 55000 }, { category: "UNKNOWN", sets: 5, reps: 50, maxWeight: 90000 }];
+  g.activities = [activity(20, "strength_training", "2026-12-23T12:00", { totalSets: 12, summarizedExerciseSets: sets }), activity(21, "strength_training", "2026-10-05T12:00", { totalSets: 4 })];
+  await connect();
+  await settled();
+  const value = async (name: string, subject: string) => (await stats(t.store, { name, subject, agg: "sum" })).value;
+  const watch = (await send("GET", "pending")).json.find((m: { source: string }) => m.source === "watch").id;
+  await t.store.save({ messages: [watch], entries: [{ type: "gym", title: "Back", day: "2026-12-23", measures: [{ name: "durée", value: 60 }] }] });
+  assert.equal(await value("séries par muscle", "dos"), 7);
+  assert.equal((await stats(t.store, { name: "charge max par exercice", subject: "tirage vertical", agg: "max" })).value, 55);
+
+  g.activities[1] = activity(21, "strength_training", "2026-10-05T12:00", { totalSets: 4, summarizedExerciseSets: [sets[0]] });
+  await t.store.db.all("UPDATE source SET activities_done = false");
+  for (let i = 0; i < 2; i++) {
+    later(11);
+    await send("GET", "context");
+    await settled();
+  }
+  assert.equal(await value("séries par muscle", "dos"), 11, "once, and the filed one is not counted twice");
 });
 
 test("a figure or a day the person erased stays away, until they connect again", async () => {

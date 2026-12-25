@@ -102,3 +102,12 @@ test("no data gives no figure instead of zero", async () => {
   await store.save({ measures: [{ name: "weight", unit: "kg", daily: "mean" }] });
   assert.deepEqual([(await stats(store, { name: "weight" })).value, (await stats(store, { name: "weight" })).trend_per_week], [null, null]);
 });
+
+test("a guess says that it is one, and a measured figure after it does not", async () => {
+  const { store } = await fakeStore();
+  const weigh = (day: string, value: number, estimated: boolean) => ({ type: "weight", title: "Weight", day, estimated, measures: [{ name: "weight", value }] });
+  await store.save({ measures: [{ name: "weight", unit: "kg", daily: "mean" }], entries: [weigh("2026-12-20", 83, true)] });
+  assert.equal((await stats(store, { name: "weight", agg: "last" })).estimated, true);
+  await store.save({ entries: [weigh("2026-12-21", 81, false)] });
+  assert.equal((await stats(store, { name: "weight", agg: "last" })).estimated, undefined);
+});

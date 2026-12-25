@@ -1,8 +1,8 @@
 import { LANGUAGES } from "../languages/index.ts";
 import { type Profile, profile } from "./profile.ts";
-import { describeProgram, program } from "./program.ts";
+import { describeProgram, program, unplanned } from "./program.ts";
 import { sourceStatus } from "./sources/index.ts";
-import type { Doc, Entry, Message, NamedValue, Planned, PlannedState, Store } from "./store.ts";
+import { DETAILS, type Doc, type Entry, type MeasureRow, type Message, type NamedValue, type Planned, type PlannedState, type Store, watchKey } from "./store.ts";
 import { addDays, diffDays, longDay, localDay, localTime, weekStart } from "./time.ts";
 
 /** Claude Code cuts a hook's output at 10,000 characters. */
@@ -71,8 +71,10 @@ async function alerts(store: Store, documents: Doc[]): Promise<string[]> {
     const planned = async (from: number, to: number) =>
       (await store.planned(addDays(today, from), addDays(today, to))).filter((p) => p.state === "planned");
     const last = (await planned(0, 6)).at(-1)?.end;
-    if (!(await planned(7, 14)).length)
-      found.push(`The program ${last ? `ends on ${longDay(last)}` : "has already ended"}. Suggest what comes next at the right moment.`);
+    const missing = await unplanned(store);
+    if (missing) found.push(missing);
+    else if (!(await planned(7, 14)).length)
+      found.push(`${last ? `The last planned item is on ${longDay(last)}` : "Nothing is planned for the next two weeks"}. Suggest what comes next at the right moment.`);
   }
   for (const d of documents) {
     if (d.review_on && d.review_on <= today) found.push(`Review to do: "${oneLine(d.title, 100)}" [document ${d.id}], planned on ${short(d.review_on)}.`);
@@ -132,7 +134,7 @@ async function toLearn(store: Store): Promise<string[]> {
   if (!types.length) return [];
   return [
     "Give each a layout in your next save, all at once (see CLAUDE.md). Null if the plain one is right.",
-    ...types.slice(0, 8).map((x) => `- ${oneLine(x.type, 60)} (${x.count}): ${oneLine(x.measures.join(", "), 220)}`),
+    ...types.slice(0, 40).map((x) => `- ${oneLine(x.type, 60)} (${x.count}): ${oneLine(x.measures.join(", "), Math.max(60, Math.floor(1800 / types.length)))}`),
   ];
 }
 
@@ -146,6 +148,23 @@ async function watchLines(store: Store): Promise<string[]> {
   return [`${short(w.day)}: ${w.values.map(figure).join(", ")}.${w.text ? ` ${w.text}` : ""}`];
 }
 
+const wanted = (g: Profile["goals"][number]) =>
+  [
+    `${g.max === null ? g.value : `between ${g.value} and ${g.max}`} ${g.unit}${g.per ? ` a ${g.per}` : ""} wanted${g.by ? ` by ${g.by}` : ""}`,
+    g.per ? `${g.now ?? "?"} on average over 4 weeks` : `${g.start ?? "?"} at the start, ${g.now ?? "?"} now`,
+    g.so_far !== null && `${g.so_far} so far this ${g.per}`,
+  ].filter(Boolean).join(", ");
+
+/** One line per name, the parts of each exercise last. */
+function followed(measures: MeasureRow[]): string {
+  const detail = (m: MeasureRow) => Number(DETAILS.includes(watchKey(m)));
+  const names = Map.groupBy(measures.toSorted((a, b) => detail(a) - detail(b)), (m) => `${m.name}${m.unit && ` (${m.unit})`}`);
+  return [...names].map(([name, found]) => {
+    const subjects = found.flatMap((m) => m.subject ?? []);
+    return subjects.length ? `${name} / ${subjects.join(", ")}` : name;
+  }).join("; ");
+}
+
 /** The figures behind the check-up the person sees, so that what the coach writes agrees with them. */
 function checkUp({ person, age, minor, missing, body, rank, goals }: Profile): string[] {
   if (minor) return ["Under 18: their page shows no silhouette, no body fat and no rank. Do not bring them up."];
@@ -155,7 +174,7 @@ function checkUp({ person, age, minor, missing, body, rank, goals }: Profile): s
     missing.length && `Still missing for the page: ${missing.join(", ")}.`,
     body && `Body: ${body.weight} kg, fat ${body.low} to ${body.high} % (${body.from}), healthy ${body.healthy.join(" to ")} %.`,
     rank && `Rank ${rank.grade + 1} of 8, ${rank.score}/100. ${rank.axes.map((a) => `${a.key} ${a.score} (${a.value} ${a.unit})`).join(", ")}.`,
-    ...goals.map((g) => `- Target: ${g.name}${g.subject ? ` / ${g.subject}` : ""} ${g.start ?? "?"} at the start, ${g.now ?? "?"} now, ${g.value} ${g.unit}${g.per ? ` a ${g.per}` : ""} wanted${g.by ? ` by ${g.by}` : ""}.`),
+    ...goals.map((g) => `- Target: ${g.name}${g.subject ? ` / ${g.subject}` : ""} ${wanted(g)}.`),
   ].filter((x) => typeof x === "string");
 }
 
@@ -206,6 +225,7 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
     section("Check-up", checkUp(await profile(store))),
     section("Last 7 days, program", (await store.planned(addDays(today, -7), addDays(today, -1))).slice(0, 20).map(plannedLine)),
     section("Last 7 days, journal", (await store.entries(addDays(today, -7), today, undefined, 25)).map(entryLine)),
+    (await store.person()).watch === "sport" && "The watch is only worn for sport: its sleep, resting heart rate, steps, stress and energy are left out everywhere. Do not ask why they are missing.",
     section("Watch, last 7 days", await watchWeek(store, today)),
     section("Next 2 weeks", (await store.planned(addDays(today, 1), addDays(today, 14))).filter((p) => p.state === "planned").slice(0, 30).map(plannedLine)),
     section("Other documents", documents.filter((d) => d.load === "search").slice(-15).map((d) => `- [document ${d.id}, ${oneLine(d.kind, 40)}] ${oneLine(d.title, 80)}`)),
@@ -213,7 +233,7 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
     section("Views of the page", views.slice(0, 15).map((v) => `- [view ${v.id}] ${v.spec.type}: ${oneLine(v.spec.title, 80)}`)),
     section(
       `Measures followed (${measures.length})`,
-      [oneLine(measures.map((m) => `${m.name}${m.subject ? ` / ${m.subject}` : ""}${m.unit && ` (${m.unit})`}`).join("; "), 1500)].filter(Boolean),
+      [oneLine(followed(measures), 2000)].filter(Boolean),
     ),
   ]);
   const cutLists = cut(lists, Math.floor(limit * 0.6));
@@ -236,6 +256,7 @@ export async function turn(store: Store, message: { id: number; at: string }): P
     await clockLine(store),
     await silenceAlert(store, message.at),
     `Today: ${await titles(today)}. Tomorrow: ${await titles(addDays(today, 1))}.`,
+    await unplanned(store),
     `Message ${message.id} recorded, pending. Before you finish, handle it with the save tool: "messages": [${message.id}] with what must be kept, or "nothing": [${message.id}] if there is nothing to keep.`,
     activities.length && `The watch recorded this, to file in the same save. ${HANDLE_RECORDED}\n${activities.slice(0, 3).map((m) => recorded(m, 1500)).join("\n")}${activities.length > 3 ? "\n- The rest: list pending" : ""}`,
   ]

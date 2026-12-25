@@ -16,8 +16,9 @@ const MONDAY = "2024-01-01";
 const dayAt = (n: number) => addDays(MONDAY, n - 1);
 const WEEK = [1, 2, 3, 4, 5, 6, 7];
 
-function when({ when, days = [] }: Session): string {
+function when({ when, days = [], or_days: others = [] }: Session): string {
   if (when) return when;
+  if (others.length) return capital(days.concat(others).map((d) => weekday(dayAt(d))).join(t.program.or));
   if (days.length === 7) return t.program.every_day;
   return capital(days.map((d) => (days.length > 2 ? weekdayDay(dayAt(d)).split(/[\s.,]/)[0]! : weekday(dayAt(d)))).join(", "));
 }
@@ -87,16 +88,17 @@ function Phases({ phases }: { phases: Phase[] }) {
 
 function Sessions({ name, sessions }: { name: string; sessions: Session[] }) {
   const busy = new Set(sessions.flatMap((s) => s.days ?? []));
-  const first = (s: Session) => Math.min(...(s.days ?? [8]));
+  const possible = new Set(sessions.flatMap((s) => s.or_days ?? []));
+  const first = (s: Session) => Math.min(...(s.days ?? s.or_days ?? [8]));
   return (
     <>
       <h2 className="group">{name}</h2>
       <section className="documents sessions">
-        {busy.size > 0 && (
-          <p className="busy" aria-hidden="true">{WEEK.map((d) => <span key={d} className={busy.has(d) ? "on" : undefined}>{weekdayLetter(dayAt(d))}</span>)}</p>
+        {busy.size + possible.size > 0 && (
+          <p className="busy" aria-hidden="true">{WEEK.map((d) => <span key={d} className={busy.has(d) ? "on" : possible.has(d) ? "maybe" : undefined}>{weekdayLetter(dayAt(d))}</span>)}</p>
         )}
         {sessions.toSorted((a, b) => first(a) - first(b)).map((s, i) => {
-          const line = [when(s), s.duration].filter(Boolean).join(" · ");
+          const line = [when(s), s.times && t.program.times(s.times), s.duration].filter(Boolean).join(" · ");
           const head = <span>{line && <span className="note">{line}</span>}<b>{s.title}</b></span>;
           return s.aim || s.content ? (
             <details key={i}>

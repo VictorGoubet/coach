@@ -26,6 +26,10 @@ export function Settings({ onSignOut }: { onSignOut: () => void }) {
             <label className="line">{t.about_you.show_body}<input type="checkbox" checked={person.body} onChange={(e) => change({ body: e.target.checked })} /></label>
           </section>
           <p className="note">{t.about_you.show_body_note}</p>
+          <section className="documents">
+            <label className="line">{t.about_you.watch}<input type="checkbox" checked={person.watch === "sport"} onChange={(e) => change({ watch: e.target.checked ? "sport" : "always" })} /></label>
+          </section>
+          <p className="note">{t.about_you.watch_note}</p>
         </>
       )}
       <section className="documents">

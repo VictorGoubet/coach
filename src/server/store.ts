@@ -26,7 +26,7 @@ import {
   searchSchema,
 } from "./schemas.ts";
 import { currentValue } from "./profile.ts";
-import { saveProgram } from "./program.ts";
+import { saveProgram, unplanned } from "./program.ts";
 import { addDays, localDay } from "./time.ts";
 
 export type Author = "coach" | "person";
@@ -42,11 +42,14 @@ export interface Person {
   height: number | null;
   shape: BodyShape | null;
   body: boolean;
+  watch: "always" | "sport";
 }
 export interface Target {
   measure: MeasureRow;
   value: number;
-  per: "week" | "month" | null;
+  /** With it, the target is a range to stay in. */
+  max: number | null;
+  per: "day" | "week" | "month" | null;
   by: string | null;
   start_value: number | null;
   start_day: string;
@@ -179,6 +182,9 @@ export interface Activity {
 /** Without one of these, the watch was not worn at night: its resting heart rate comes from the day and is often far too high. */
 const NIGHT: (WatchKey | null)[] = ["sleep", "sleep_score", "hrv"];
 
+/** Means nothing when the watch is only worn for sport. The rest comes from the activities, or from a scale. */
+const ALL_DAY: (WatchKey | null)[] = [...NIGHT, "resting_heart_rate", "body_battery", "steps", "pushes", "energy", "stress"];
+
 /** A day a watch filled, next to what is usual for this person. */
 export interface WatchToday {
   day: string;
@@ -276,7 +282,7 @@ export class Store {
     return this.clock();
   }
   async person(): Promise<Person> {
-    return (this.known.person ??= (await this.db.get<Person>("SELECT name, timezone, language, born, sex, height, shape, body FROM person WHERE id = ?", this.personId))!);
+    return (this.known.person ??= (await this.db.get<Person>("SELECT name, timezone, language, born, sex, height, shape, body, watch FROM person WHERE id = ?", this.personId))!);
   }
   async today(): Promise<string> {
     return localDay(this.now(), (await this.person()).timezone);
@@ -456,10 +462,23 @@ export class Store {
 
   /** The days a watch filled, latest first. They stay out of the journal. */
   async watchDays(from: string, to: string): Promise<Entry[]> {
-    return this.db.all<Entry>(
+    const days = await this.db.all<Entry>(
       `${ENTRY_QUERY} WHERE e.person_id = ? AND e.replaced_by IS NULL AND e.auto = 'day' AND e.day BETWEEN ? AND ? ORDER BY e.day DESC, e.id`,
       this.personId, from, to,
     );
+    const ignored = await this.ignored();
+    if (!ignored.length) return days;
+    return days.map((e) => ({ ...e, text: "", measures: e.measures.filter((m) => !ignored.includes(m.measure_id)) })).filter((e) => e.measures.length);
+  }
+
+  /** The measures a watch only worn for sport cannot fill. What the person says of them still counts. */
+  private async ignored(): Promise<number[]> {
+    return (await this.person()).watch === "always" ? [] : (await this.measures()).filter((m) => ALL_DAY.includes(watchKey(m))).map((m) => m.id);
+  }
+
+  /** A condition on values `v` and their entry `e`, for whoever reads them without `watchDays`. */
+  async trusted(): Promise<string> {
+    return `NOT coalesce(e.auto = 'day' AND v.measure_id IN (${[0, ...(await this.ignored())].join(", ")}), false)`;
   }
 
   /** The latest of yesterday and today. */
@@ -564,7 +583,7 @@ export class Store {
   async targets(): Promise<Target[]> {
     const measures = new Map((await this.measures()).map((m) => [m.id, m]));
     const rows = await this.db.all<Omit<Target, "measure"> & { measure_id: number }>(
-      'SELECT measure_id, value, per, by_day AS "by", start_value, start_day FROM target ORDER BY start_day, measure_id',
+      'SELECT measure_id, value, max, per, by_day AS "by", start_value, start_day FROM target ORDER BY start_day, measure_id',
     );
     return rows.flatMap(({ measure_id, ...row }) => (measures.has(measure_id) ? [{ ...row, measure: measures.get(measure_id)! }] : []));
   }
@@ -688,7 +707,7 @@ export class Store {
       if (s.person?.name) await db.all("UPDATE person SET name = ? WHERE id = ?", s.person.name, this.personId);
       if (s.person?.timezone) await db.all("UPDATE person SET timezone = ? WHERE id = ?", s.person.timezone, this.personId);
       if (s.person?.language) await this.setLanguage(s.person.language);
-      for (const key of ["born", "sex", "height", "shape", "body"] as const) {
+      for (const key of ["born", "sex", "height", "shape", "body", "watch"] as const) {
         const value = s.person?.[key];
         if (value !== undefined) await db.all(`UPDATE person SET ${key} = ? WHERE id = ?`, value !== null && typeof value === "object" ? JSON.stringify(value) : value, this.personId);
       }
@@ -752,6 +771,7 @@ export class Store {
         pending_messages: (await this.leftover()).map((m) => m.id),
         ...(missed.length ? { still_missed: missed } : {}),
         ...(unlearnt.length ? { types_without_layout: unlearnt } : {}),
+        ...(s.program ? { to_do: await unplanned(this) } : {}),
       };
     });
   }
@@ -820,6 +840,11 @@ export class Store {
 
   private async supersede(old: number, id: number): Promise<void> {
     await this.db.all("UPDATE entry SET replaced_by = ? WHERE id = ?", id, old);
+    const details = new Set((await this.measures()).filter((m) => DETAILS.includes(watchKey(m))).map((m) => m.id));
+    if (details.size) {
+      const values = await this.db.all<{ measure_id: number; value: number }>("SELECT measure_id, value FROM measure_value WHERE entry_id = ? ORDER BY id", old);
+      await this.addDetails(id, values.filter((v) => details.has(v.measure_id)));
+    }
     await this.db.all("UPDATE photo SET entry_id = ? WHERE entry_id = ?", id, old);
     await this.db.all(
       `INSERT INTO message_link SELECT message_id, 'entry', ?::int FROM message_link WHERE kind = 'entry' AND ref = ?
@@ -964,15 +989,16 @@ export class Store {
     return this.insert("INSERT INTO view (person_id, position, spec) VALUES (?, ?, ?)", this.personId, v.position ?? last + 1, JSON.stringify(v.spec));
   }
 
-  private async saveTarget({ name, subject, value, per, by }: Save["targets"][number]): Promise<void> {
+  private async saveTarget({ name, subject, value, max, per, by }: Save["targets"][number]): Promise<void> {
     const measure = await this.findMeasure(name, subject);
     if (value === null) return void (await this.db.all("DELETE FROM target WHERE measure_id = ?", measure.id));
+    if (typeof max === "number" && max <= value) throw new UserError(`The target of "${name}" needs a max above its value.`);
     const start = await currentValue(this, measure, per ?? null);
     await this.db.all(
-      `INSERT INTO target (measure_id, value, per, by_day, start_value, start_day) VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT (measure_id) DO UPDATE SET value = excluded.value, per = excluded.per, by_day = excluded.by_day,
+      `INSERT INTO target (measure_id, value, max, per, by_day, start_value, start_day) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (measure_id) DO UPDATE SET value = excluded.value, max = excluded.max, per = excluded.per, by_day = excluded.by_day,
          start_day = CASE WHEN target.start_value IS NULL THEN excluded.start_day ELSE target.start_day END, start_value = coalesce(target.start_value, excluded.start_value)`,
-      measure.id, value, per ?? null, by ?? null, start, await this.today(),
+      measure.id, value, max ?? null, per ?? null, by ?? null, start, await this.today(),
     );
   }
 
@@ -1035,7 +1061,10 @@ export class Store {
       for (const a of activities) {
         const uid = `${source}-activity-${a.id}`;
         let message = waiting.get(uid);
-        if (seen.has(uid) && message === undefined) continue;
+        if (seen.has(uid) && message === undefined) {
+          await this.completeActivity(uid, a.values.filter((v) => DETAILS.includes(v.key) && !refused(v)));
+          continue;
+        }
         const unsure = (await db.get(
           `SELECT 1 FROM entry WHERE person_id = ? AND day = ? AND replaced_by IS NULL AND (auto IS NULL OR (auto <> 'day' AND data->>'source' <> ?))
            UNION ALL SELECT 1 FROM planned WHERE person_id = ? AND start_day <= ? AND end_day >= ? AND silence = 'done' AND said IS DISTINCT FROM 'cancelled' LIMIT 1`,
@@ -1059,6 +1088,24 @@ export class Store {
         if (message !== undefined) await db.all("INSERT INTO message_link (message_id, kind, ref) VALUES (?, 'entry', ?)", message, id);
       }
     });
+  }
+
+  /** Gives a known activity, or what the coach wrote in its place, the details it lacks. */
+  private async completeActivity(uid: string, values: WatchValue[]): Promise<void> {
+    if (!values.length) return;
+    const last = await this.db.get<{ id: number }>(
+      `WITH RECURSIVE chain(id, next) AS (SELECT id, replaced_by FROM entry WHERE uid = ? UNION ALL SELECT e.id, e.replaced_by FROM entry e JOIN chain c ON e.id = c.next)
+       SELECT id FROM chain WHERE next IS NULL`, uid,
+    );
+    if (last) await this.addDetails(last.id, await inOrder(values, async (v) => ({ measure_id: await this.watchMeasure(v), value: v.value! })));
+  }
+
+  /** Details under a name the entry already uses are left out: what was told wins. */
+  private async addDetails(entry: number, values: { measure_id: number; value: number }[]): Promise<void> {
+    const names = new Map((await this.measures()).map((m) => [m.id, m.name]));
+    const told = new Set((await this.db.all<{ measure_id: number }>("SELECT measure_id FROM measure_value WHERE entry_id = ?", entry)).map((v) => names.get(v.measure_id)));
+    for (const v of values)
+      if (!told.has(names.get(v.measure_id))) await this.db.all("INSERT INTO measure_value (measure_id, entry_id, value) VALUES (?, ?, ?)", v.measure_id, entry, v.value);
   }
 
   /** The figures the person erased. */
@@ -1296,6 +1343,8 @@ const watchName = ({ key, subject }: { key: WatchKey; subject?: string | undefin
 };
 /** A sport in the person's language when it is a common one, otherwise in the words of the source. */
 const subjectName = (kind: string, language: Language) => LANGUAGES[language].watch.subjects[kind] ?? kind.replaceAll("_", " ");
+/** What an activity is made of. It follows the activity when the coach files it, without having to be copied. */
+export const DETAILS: (WatchKey | null)[] = ["muscle_sets", "exercise_load", "exercise_sets", "exercise_reps"];
 /** Which of the watch's figures a measure holds, whatever the language it was named in. */
 export const watchKey = (m: MeasureRow): WatchKey | null => {
   const names = new Set([m.name, ...m.aliases].map(normal));
@@ -1324,8 +1373,19 @@ async function inOrder<T, R>(items: T[], work: (item: T) => Promise<R>): Promise
   return results;
 }
 
+/** A tool that does not know a key yet sends its content as text. */
+function unpacked(value: unknown): unknown {
+  if (typeof value !== "string" || !/^\s*[[{]/.test(value)) return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
 function parseSave(input: SaveInput) {
-  return parse(saveSchema, input);
+  const given = input !== null && typeof input === "object" && !Array.isArray(input);
+  return parse(saveSchema, given ? Object.fromEntries(Object.entries(input).map(([key, value]) => [key, unpacked(value)])) : input);
 }
 
 type PlannedInput = { id?: number | undefined } & Partial<z.output<typeof plannedItem>>;
