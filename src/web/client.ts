@@ -83,6 +83,7 @@ const sport = (subject: string | null) => {
     for (const [kind, name] of Object.entries(watch.subjects)) if (name === subject) return t.watch.subjects[kind]!;
   return subject;
 };
+export const subjectName = ({ key, subject }: { key?: WatchKey | null; subject: string | null }) => (key ? sport(subject) : subject) ?? "";
 /** Named in the language of the page when it is a figure a source gives, whatever the language it was created in. */
 export const measureName = ({ key, name, subject }: { key?: WatchKey | null; name: string; subject: string | null }, short = false) =>
   capital([(short && key && t.watch.short[key]) || (key ? t.watch.measures[key] : name), key ? sport(subject) : subject].filter(Boolean).join(", "));

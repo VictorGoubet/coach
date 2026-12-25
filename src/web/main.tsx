@@ -8,15 +8,17 @@ import { Known } from "./Known.tsx";
 import { Me } from "./Me.tsx";
 import { Program } from "./Program.tsx";
 import { Photos } from "./Photos.tsx";
+import { Ranks } from "./Rank.tsx";
 import { Settings } from "./Settings.tsx";
+import { Share } from "./Share.tsx";
 import "./style.css";
 import { Today } from "./Today.tsx";
 import { Stats } from "./Trends.tsx";
 
 const TABS = ["today", "program", "trends", "me"] as const;
 /** These open from a tab, without one of their own. */
-const UNDER = { history: "trends", photos: "me", known: "me", settings: "me" } as const;
-const SCREENS = [...TABS, "history", "photos", "known", "settings"] as const;
+const UNDER = { history: "trends", photos: "me", known: "me", rank: "me", share: "me", settings: "me" } as const;
+const SCREENS = [...TABS, "history", "photos", "known", "rank", "share", "settings"] as const;
 const currentScreen = () => SCREENS.find((name) => name === location.hash.slice(1)) ?? "today";
 
 function App() {
@@ -55,6 +57,8 @@ function Pages({ onSignOut }: { onSignOut: () => void }) {
         {tab === "known" && <Known />}
         {tab === "photos" && <Photos />}
         {tab === "me" && <Me />}
+        {tab === "rank" && <Ranks />}
+        {tab === "share" && <Share />}
         {tab === "settings" && <Settings onSignOut={onSignOut} />}
       </main>
       <nav>

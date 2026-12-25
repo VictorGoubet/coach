@@ -7,7 +7,7 @@ import { addDays, weekStart } from "./time.ts";
 export type ResolvedView =
   | { type: "line" | "bars"; title: string; by: "day" | "week" | "month"; stats: StatsResult }
   | { type: "number"; title: string; days: number; stats: StatsResult; previous: number | null }
-  | { type: "calendar"; title: string; from: string; to: string; planned: Planned[] }
+  | { type: "calendar"; title: string; from: string; to: string; planned: Planned[]; /** The days with an activity, planned or not. */ active: string[] }
   | { type: "list"; title: string; items: string[]; entries: Entry[] }
   | { type: "text"; title: string; body: string }
   | { type: "error"; title: string; message: string };
@@ -49,7 +49,7 @@ async function resolve(store: Store, spec: ViewSpec): Promise<ResolvedView> {
     case "calendar": {
       const to = addDays(weekStart(today), 6);
       const from = addDays(to, 1 - 7 * spec.weeks);
-      return { type: "calendar", title, from, to, planned: await store.planned(from, to) };
+      return { type: "calendar", title, from, to, planned: await store.planned(from, to), active: await store.activeDays(from, today) };
     }
     case "list":
       return {

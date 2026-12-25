@@ -58,7 +58,7 @@ function ViewBody({ view }: { view: ResolvedView }) {
               Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((day) => (
                 <div key={day} title={weekdayDay(day)}>
                   {visible.filter((p) => p.end === day).map((p) => <Dot key={p.id} state={p.state} />)}
-                  {!visible.some((p) => p.end === day) && <i />}
+                  {!visible.some((p) => p.end === day) && (view.active.includes(day) ? <Dot state="confirmed" /> : <i />)}
                 </div>
               )),
             )}

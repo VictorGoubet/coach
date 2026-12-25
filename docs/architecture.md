@@ -49,7 +49,8 @@ set. A new sort of block goes in `layoutSpec` (`schemas.ts`), `layout.ts` and `w
 
 ## The check-up on Me
 `norms.ts` holds the published norms with their sources, `profile.ts` what is worked out from them. The rank is the mean of
-the axes that are known, at least three, so it never calls a model. The coach gives what a formula cannot: the text (a
+the axes that are known, at least three, so it never calls a model. `LADDER` sets the points
+and the number of known axes each rank asks for, their names are in the language files and their colours in `web/Rank.tsx`. The coach gives what a formula cannot: the text (a
 document of kind `assessment`), the targets, a share of fat seen in photos, and the proportions of the silhouette.
 `web/Silhouette.tsx` draws the body in a WebGL shader, without a library: a lean core sized by lean mass, and around it a
 layer whose volume is the kilos of fat. Nothing about the body is sent for someone under 18 or who turned it off.

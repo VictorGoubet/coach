@@ -2,7 +2,7 @@ import { LANGUAGES } from "../languages/index.ts";
 import { type Profile, profile } from "./profile.ts";
 import { describeProgram, program, unplanned } from "./program.ts";
 import { sourceStatus } from "./sources/index.ts";
-import { DETAILS, type Doc, type Entry, type MeasureRow, type Message, type NamedValue, type Planned, type PlannedState, type Store, watchKey } from "./store.ts";
+import { type Person, DETAILS, type Doc, type Entry, type MeasureRow, type Message, type NamedValue, type Planned, type PlannedState, type Store, watchKey } from "./store.ts";
 import { addDays, diffDays, longDay, localDay, localTime, weekStart } from "./time.ts";
 
 /** Claude Code cuts a hook's output at 10,000 characters. */
@@ -166,14 +166,14 @@ function followed(measures: MeasureRow[]): string {
 }
 
 /** The figures behind the check-up the person sees, so that what the coach writes agrees with them. */
-function checkUp({ person, age, minor, missing, body, rank, goals }: Profile): string[] {
+function checkUp({ person, age, minor, missing, body, rank, goals }: Profile, language: Person["language"]): string[] {
   if (minor) return ["Under 18: their page shows no silhouette, no body fat and no rank. Do not bring them up."];
   if (!person.body) return ["The silhouette and the rank are turned off. Do not bring up weight, body fat or rank."];
   return [
     `Age ${age ?? "unknown"}, sex ${person.sex ?? "not given"}, height ${person.height === null ? "unknown" : `${person.height} cm`}.`,
     missing.length && `Still missing for the page: ${missing.join(", ")}.`,
     body && `Body: ${body.weight} kg, fat ${body.low} to ${body.high} % (${body.from}), healthy ${body.healthy.join(" to ")} %.`,
-    rank && `Rank ${rank.grade + 1} of 8, ${rank.score}/100. ${rank.axes.map((a) => `${a.key} ${a.score} (${a.value} ${a.unit})`).join(", ")}.`,
+    rank && `Rank ${rank.grade + 1} of ${rank.ladder.length}, ${LANGUAGES[language].me.grades[rank.grade]!.name}, ${rank.score}/100${rank.missing === null ? "" : `, ${rank.missing} points before the next`}. ${rank.axes.map((a) => `${a.key} ${a.score} (${a.value} ${a.unit}${a.step ? `, a step: ${a.step.value} for +${a.step.points}` : ""})`).join(", ")}.`,
     ...goals.map((g) => `- Target: ${g.name}${g.subject ? ` / ${g.subject}` : ""} ${wanted(g)}.`),
   ].filter((x) => typeof x === "string");
 }
@@ -222,7 +222,7 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
   const views = await store.views();
   const lists = join([
     section("Traits", (await store.traits()).slice(0, 40).map((x) => `- ${x.topic && `${oneLine(x.topic, 40)} / `}${oneLine(x.name, 60)}: ${oneLine(x.value, 160)}${x.author === "person" ? " (written by the person)" : ""}`)),
-    section("Check-up", checkUp(await profile(store))),
+    section("Check-up", checkUp(await profile(store), (await store.person()).language)),
     section("Last 7 days, program", (await store.planned(addDays(today, -7), addDays(today, -1))).slice(0, 20).map(plannedLine)),
     section("Last 7 days, journal", (await store.entries(addDays(today, -7), today, undefined, 25)).map(entryLine)),
     (await store.person()).watch === "sport" && "The watch is only worn for sport: its sleep, resting heart rate, steps, stress and energy are left out everywhere. Do not ask why they are missing.",
