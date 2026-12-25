@@ -60,7 +60,7 @@ page React servie par le même serveur. La session appelle l'API par `bin/coach`
 - [x] Jeton, mot de passe, cookie, limite d'essais, photos, export
 - [x] Tests : toute route refuse sans accès ; blocage après échecs ; faux type d'image refusé
 
-### 6. Session — `coach-session/` : `bin/coach`, `.claude/settings.json`, `CLAUDE.md`
+### 6. Session — alors dans un second dépôt : `bin/coach`, `.claude/settings.json`, `CLAUDE.md`
 - [x] Tests de `bin/coach` contre un vrai serveur ; coupure puis reprise ; blocage unique de `Stop`
 - [x] Vraies sessions Claude Code avec un faux profil
 

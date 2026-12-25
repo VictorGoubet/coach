@@ -1,5 +1,6 @@
 # Données personnelles : jamais dans git
 data/
+.coach/
 *.tar.gz*
 .env*
 !.env.example
