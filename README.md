@@ -12,14 +12,15 @@
   <a href="https://github.com/VictorGoubet/coach/actions/workflows/ci.yml"><img src="https://github.com/VictorGoubet/coach/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
 </p>
 
-Coach turns the AI agent you already use, such as Claude Code or Codex, into a personal coach for sport and nutrition. It brings two things:
+Coach turns the AI agent you already use into your sports and nutrition coach. You talk to it in your usual chat: Claude Code, Codex or another. It brings three things:
 
-- **A coach's brain**: instructions that make your agent behave like a real coach, and a knowledge base drawn from [about 500 scientific papers](knowledge/README.md).
-- **A coach's tools**: a database that remembers everything, a web page to see your plan and your progress, and a link to your watch.
+- **A coach**: instructions that teach your agent the job and, most of all, a knowledge base drawn from [about 500 scientific papers](knowledge/README.md).
+- **A notebook for the coach**: a server and its database, where it writes down everything about you, as a human coach would. Nothing is lost when a conversation gets long or ends.
+- **A page for you**: what to do today, your plan and your progress.
 
 **Why not just a chat?**
 
-- **It remembers for years**, and keeps learning about you and your habits.
+- **It remembers for years.** What you say today still counts in two years.
 - **It adapts to your life.** When something comes up, say it in your own words and the plan changes.
 - **It checks that the plan works**, and changes it with you when you stop improving.
 
@@ -47,7 +48,7 @@ Then choose a password on the page that opens, start a **new** conversation in t
 
 ## How it works
 
-The brain is plain Markdown, starting with [COACH.md](COACH.md). The tools reach your agent through MCP.
+The coach is plain Markdown, starting with [COACH.md](COACH.md). It reads and writes its notebook through MCP. The server also brings in the data of your watch.
 
 <p align="center">
   <img src="docs/images/how-it-works.svg" alt="You talk to the coach. It checks its advice against the knowledge base and keeps everything in its memory, fed by your watch. Your page shows it." width="860" />
