@@ -5,8 +5,9 @@ import { createApp } from "../src/server/api.ts";
 import { restoreArchive } from "../src/server/archive.ts";
 import { stats } from "../src/server/stats.ts";
 import { trends } from "../src/server/trends.ts";
-import { Store } from "../src/server/store.ts";
 import { PASSWORD, TOKEN, fakeStore } from "./helpers.ts";
+import { Store } from "../src/server/store.ts";
+import { save } from "../src/server/save.ts";
 
 const KEY = "a-key-shown-once-by-garmin";
 
@@ -144,7 +145,7 @@ test("any sport comes in with everything the watch measured, and never where the
 });
 
 test("an activity waits until the coach files it, comes once, and does not come back after being erased", async () => {
-  const plan = await t.store.save({ measures: [{ name: "duration", unit: "min", daily: "sum" }], planned: [{ title: "Judo", type: "session", start: "2026-12-23", silence: "done", measures: [{ name: "duration", value: 90 }] }] });
+  const plan = await save(t.store, { measures: [{ name: "duration", unit: "min", daily: "sum" }], planned: [{ title: "Judo", type: "session", start: "2026-12-23", silence: "done", measures: [{ name: "duration", value: 90 }] }] });
   const planned = t.ids(plan, "planned")[0]!;
   g.activities = [activity(7, "judo", "2026-12-23T19:00", { duration: 5100 })];
   await connect();
@@ -186,7 +187,7 @@ test("nights and days become figures, updated in place and kept out of the journ
   g.hrv = [{ calendarDate: "2026-12-24", lastNightAvg: 62, status: "BALANCED", baseline: { balancedLow: 55, balancedUpper: 70 } }];
   g.weight = [{ calendarDate: "2026-12-24", weight: 71200, timestampGMT: 2 }, { calendarDate: "2026-12-24", weight: 71900, timestampGMT: 1 }];
   g.vo2 = [{ generic: { calendarDate: "2026-12-22", vo2MaxPreciseValue: 51.3 }, cycling: { calendarDate: "2026-12-22", vo2MaxValue: 55 }, rowing: null }];
-  await t.store.save({ measures: [{ name: "Poids du matin", unit: "kg", daily: "mean", aliases: ["poids"] }, { name: "pas", unit: "thousands", daily: "sum" }] });
+  await save(t.store, { measures: [{ name: "Poids du matin", unit: "kg", daily: "mean", aliases: ["poids"] }, { name: "pas", unit: "thousands", daily: "sum" }] });
   await connect();
 
   const value = async (name: string, subject?: string) => (await stats(t.store, { name, agg: "last", ...(subject ? { subject } : {}) })).value;
@@ -241,14 +242,14 @@ test("a watch only worn for sport says nothing of the rest of the day, and nothi
   await settled();
   const seen = async () => [(await trends(t.store, "28")).map((x) => x.key), (await t.store.watchFigures("2026-12-22", "2026-12-24")).flatMap((d) => d.values.map((v) => v.key))];
   assert.ok((await seen())[1]!.includes("steps"));
-  await t.store.save({ person: { watch: "sport" } });
+  await save(t.store, { person: { watch: "sport" } });
   assert.deepEqual(await seen(), [[], ["weight"]]);
   assert.match((await send("GET", "context?level=more")).text, /only worn for sport/);
   const heart = async () => (await stats(t.store, { name: "fréquence cardiaque au repos", agg: "last" })).value;
   assert.equal(await heart(), null);
-  await t.store.save({ entries: [{ type: "note", title: "Pulse at the doctor's", measures: [{ name: "fréquence cardiaque au repos", value: 52 }] }] });
+  await save(t.store, { entries: [{ type: "note", title: "Pulse at the doctor's", measures: [{ name: "fréquence cardiaque au repos", value: 52 }] }] });
   assert.equal(await heart(), 52, "what the person says still counts");
-  await t.store.save({ person: { watch: "always" } });
+  await save(t.store, { person: { watch: "always" } });
   assert.ok((await seen())[1]!.includes("steps"));
 });
 
@@ -259,7 +260,7 @@ test("exercises come in with their muscle, follow the activity when it is filed,
   await settled();
   const value = async (name: string, subject: string) => (await stats(t.store, { name, subject, agg: "sum" })).value;
   const watch = (await send("GET", "pending")).json.find((m: { source: string }) => m.source === "watch").id;
-  await t.store.save({ messages: [watch], entries: [{ type: "gym", title: "Back", day: "2026-12-23", measures: [{ name: "durée", value: 60 }] }] });
+  await save(t.store, { messages: [watch], entries: [{ type: "gym", title: "Back", day: "2026-12-23", measures: [{ name: "durée", value: 60 }] }] });
   assert.equal(await value("séries par muscle", "dos"), 7);
   assert.equal((await stats(t.store, { name: "charge max par exercice", subject: "tirage vertical", agg: "max" })).value, 55);
 
@@ -456,7 +457,7 @@ test("the watch's figures are named in the person's language, and stay the same 
 });
 
 test("an activity never counts twice with what was told or planned, and gives way to what the coach writes", async () => {
-  const plan = await t.store.save({ measures: [{ name: "durée", unit: "min", daily: "sum" }], planned: [{ title: "Run", type: "run", start: "2026-12-22", silence: "done", measures: [{ name: "durée", value: 45 }] }] });
+  const plan = await save(t.store, { measures: [{ name: "durée", unit: "min", daily: "sum" }], planned: [{ title: "Run", type: "run", start: "2026-12-22", silence: "done", measures: [{ name: "durée", value: 45 }] }] });
   g.activities = [activity(1, "running", "2026-12-22T18:00"), activity(2, "yoga", "2026-12-23T18:00"), activity(3, "walking", "2026-12-23T08:00")];
   await connect();
   const total = async () => (await stats(t.store, { name: "durée", agg: "sum" })).value;

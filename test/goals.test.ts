@@ -3,11 +3,15 @@ import { test } from "node:test";
 import { allCards } from "../src/server/cards.ts";
 import { essential, more } from "../src/server/context.ts";
 import { direction } from "../src/server/direction.ts";
-import { agreedSessions } from "../src/server/program.ts";
 import { rhythmOf } from "../src/server/sources/fit.ts";
 import { stats } from "../src/server/stats.ts";
 import { addDays } from "../src/server/time.ts";
 import { fakeStore } from "./helpers.ts";
+import { save } from "../src/server/save.ts";
+import { forget } from "../src/server/forget.ts";
+import { show } from "../src/server/show.ts";
+import { saveActivities } from "../src/server/watch.ts";
+
 
 const TODAY = "2026-12-24";
 const rising = (name: string, values: number[]) => values.map((value, i) => ({ type: "bilan", title: "Bilan", day: addDays(TODAY, -40 + i * 9), measures: [{ name, value }] }));
@@ -15,78 +19,78 @@ const session = { title: "Footing", type: "course à pied", silence: "done" as c
 
 test("the verdict answers for the first goal, never from a figure tied to something else", async () => {
   const { store } = await fakeStore();
-  await store.save({
+  await save(store, {
     measures: [{ name: "VO2 max", unit: "", daily: "mean" }, { name: "tour de taille", unit: "cm", daily: "mean" }],
     entries: rising("VO2 max", [44, 45, 46, 47, 48]), planned: [2, 5, 9, 12, 16, 19].map((n) => ({ ...session, start: addDays(TODAY, -n) })),
     documents: [{ kind: "goal", title: "Buts", body: "Plus sec, puis un semi.", load: "always" }],
   });
   assert.equal((await direction(store))!.verdict, "unmeasured", "more breath alone proves nothing");
   assert.match(await essential(store), /goals are only in words/);
-  await assert.rejects(store.save({ goals: [{ title: "Plus sec", measures: [{ name: "tour de taille" }] }] }), /say where "tour de taille" should go/);
-  await store.save({ goals: [{ title: "Plus sec" }, { title: "Un semi", measures: [{ name: "VO2 max" }] }] });
+  await assert.rejects(save(store, { goals: [{ title: "Plus sec", measures: [{ name: "tour de taille" }] }] }), /say where "tour de taille" should go/);
+  await save(store, { goals: [{ title: "Plus sec" }, { title: "Un semi", measures: [{ name: "VO2 max" }] }] });
   const found = (await direction(store))!;
   assert.deepEqual([found.verdict, found.goals.map((g) => g.way), found.beside], ["unmeasured", [null, 1], []]);
   assert.match(await essential(store), /UNMEASURED for their first goal, "Plus sec"[\s\S]*Goal 1, "Plus sec": UNMEASURED, nothing is linked[\s\S]*Goal 2, "Un semi": VO2 max going the right way/);
-  await store.save({ goals: [{ title: "Plus sec", measures: [{ name: "tour de taille", better: "down" }] }] });
+  await save(store, { goals: [{ title: "Plus sec", measures: [{ name: "tour de taille", better: "down" }] }] });
   assert.match(await essential(store), /UNMEASURED so far: tour de taille must be noted 4 times[\s\S]*tied to no goal[^\n]*VO2 max/);
-  await store.save({ entries: rising("tour de taille", [90, 89, 88, 87, 86]) });
+  await save(store, { entries: rising("tour de taille", [90, 89, 88, 87, 86]) });
   assert.equal((await direction(store))!.verdict, "forward");
-  await store.save({ person: { body: false } });
+  await save(store, { person: { body: false } });
   assert.deepEqual((await direction(store))!.goals, [], "a goal of the body is hidden with it");
 });
 
 test("a goal follows its measure when two are merged, and loses it when it is erased", async () => {
   const { store } = await fakeStore();
-  await store.save({ measures: [{ name: "taille", unit: "cm", daily: "mean" }, { name: "tour", unit: "cm", daily: "mean" }], goals: [{ title: "Plus sec", measures: [{ name: "tour", better: "down" }] }] });
+  await save(store, { measures: [{ name: "taille", unit: "cm", daily: "mean" }, { name: "tour", unit: "cm", daily: "mean" }], goals: [{ title: "Plus sec", measures: [{ name: "tour", better: "down" }] }] });
   const [into, from] = (await store.measures()).map((m) => m.id);
-  await store.save({ merge_measures: [{ from: from!, into: into! }] });
+  await save(store, { merge_measures: [{ from: from!, into: into! }] });
   assert.deepEqual((await store.person()).goals[0]!.measures.map((m) => m.id), [into]);
 });
 
 test("until a way is chosen, nothing of the program shows and nothing counts", async () => {
   const { store, ids } = await fakeStore();
   const program = { title: "Course", sessions: [{ ...session, silence: undefined, exercises: [{ name: "allure soutenue", reps: 10, unit: "km" }] }].map(({ silence: _, ...s }) => s) };
-  const [id] = ids(await store.save({ program, measures: [{ name: "distance", unit: "km", daily: "sum" }], planned: [{ ...session, silence: "optional", start: "2026-12-25", measures: [{ name: "distance", value: 10 }], choices: [
+  const [id] = ids(await save(store, { program, measures: [{ name: "distance", unit: "km", daily: "sum" }], planned: [{ ...session, silence: "optional", start: "2026-12-25", measures: [{ name: "distance", value: 10 }], choices: [
     { if: "tu es en forme", title: "10 km", measures: [{ name: "distance", value: 10 }] }, { if: "tu es fatigué", title: "5 km", measures: [{ name: "distance", value: 5 }] },
   ] }] }), "planned");
   const [open] = await store.plannedById([id!]);
   assert.deepEqual([open!.exercises, open!.measures, open!.adapted], [[], [], false]);
   const context = await essential(store);
   assert.match(context, /## Tomorrow\n[^\n]*NOT CHOSEN YET, ask that day: 1, if tu es en forme: 10 km; 2, if tu es fatigué: 5 km/);
-  await store.save({ planned: [{ id: id!, said: "confirmed", start: "2026-12-23" }] });
+  await save(store, { planned: [{ id: id!, said: "confirmed", start: "2026-12-23" }] });
   assert.equal((await stats(store, { name: "distance", agg: "sum" })).value, null);
-  await store.save({ planned: [{ id: id!, choose: 2 }] });
+  await save(store, { planned: [{ id: id!, choose: 2 }] });
   assert.equal((await stats(store, { name: "distance", agg: "sum" })).value, 5);
 });
 
 test("what a watch recorded is only quoted by the entry that took its place", async () => {
   const { store, ids, say } = await fakeStore();
-  await store.saveActivities("garmin", ["1", "2"].map((n) => ({ id: n, kind: "running", name: "", day: `2026-12-2${n}`, text: `course ${n}`, values: [] })), true);
+  await saveActivities(store, "garmin", ["1", "2"].map((n) => ({ id: n, kind: "running", name: "", day: `2026-12-2${n}`, text: `course ${n}`, values: [] })), true);
   const watch = (await store.pending()).map((m) => m.id);
   const words = await say("Pour la montre, regarde les répétitions et les séries de lundi.");
-  const written = ids(await store.save({ messages: [...watch, words], entries: ["1", "2"].map((n) => ({ type: "course", title: `Footing ${n}`, day: `2026-12-2${n}` })).concat({ type: "musculation", title: "Dos", day: "2026-12-23" }) }), "entries");
-  const said = async (id: number) => ((await store.show("entry", id)).said as { text: string }[]).map((m) => m.text.slice(0, 8));
+  const written = ids(await save(store, { messages: [...watch, words], entries: ["1", "2"].map((n) => ({ type: "course", title: `Footing ${n}`, day: `2026-12-2${n}` })).concat({ type: "musculation", title: "Dos", day: "2026-12-23" }) }), "entries");
+  const said = async (id: number) => ((await show(store, "entry", id)).said as { text: string }[]).map((m) => m.text.slice(0, 8));
   assert.deepEqual(await Promise.all(written.map(said)), [["course 1", "Pour la "], ["course 2", "Pour la "], ["Pour la "]]);
-  const brief = await store.show("entry", written[0]!, true) as { said: { text: string }[]; other_messages: number[] };
+  const brief = await show(store, "entry", written[0]!, true) as { said: { text: string }[]; other_messages: number[] };
   assert.deepEqual([brief.said.map((m) => m.text), brief.other_messages], [["course 1"], [words]]);
 });
 
 test("an event only asks for its sessions again when something changes for them", async () => {
   const { store, ids } = await fakeStore();
-  await store.save({ planned: [{ ...session, start: "2026-12-26" }] });
-  const saved = await store.save({ events: [{ title: "Mollet", end: null, effect: "adapt", pain: { place: "mollet", level: 5 } }] });
+  await save(store, { planned: [{ ...session, start: "2026-12-26" }] });
+  const saved = await save(store, { events: [{ title: "Mollet", end: null, effect: "adapt", pain: { place: "mollet", level: 5 } }] });
   const [id] = ids(saved, "events");
-  const asks = async (change: object) => "sessions_during" in (await store.save({ events: [{ id: id!, ...change }] }));
+  const asks = async (change: object) => "sessions_during" in (await save(store, { events: [{ id: id!, ...change }] }));
   assert.ok("sessions_during" in saved);
   assert.deepEqual([await asks({ note: "Un peu mieux" }), await asks({ pain: { level: 3, day: "2026-12-25" } }), await asks({ pain: { level: 6, day: "2026-12-26" } }), await asks({ effect: "lighter" })], [false, false, true, true]);
 });
 
 test("the coach sees exercises only, with the load of the program until one is noted", async () => {
   const { store } = await fakeStore();
-  await store.save({ program: { title: "Tout", sessions: [{ title: "Mix", exercises: [
+  await save(store, { program: { title: "Tout", sessions: [{ title: "Mix", exercises: [
     { name: "départ tranquille", reps: 10, unit: "min" }, { name: "yoga", reps: 30, unit: "min" }, { name: "leg curl", sets: 3, reps: 10, load: 45 }, { name: "gainage", sets: 3, reps: 45, unit: "s" }, { name: "exercice maison", sets: 3, reps: 12 },
   ] }] } });
-  const cards = (await allCards(store, (await agreedSessions(store)).flatMap((s) => s.exercises ?? []))) as { name: string; usual: number | null; usual_from?: string }[];
+  const cards = (await allCards(store, (await store.agreedSessions()).flatMap((s) => s.exercises ?? []))) as { name: string; usual: number | null; usual_from?: string }[];
   assert.deepEqual(cards.map((c) => c.name), ["leg curl", "gainage", "exercice maison"]);
   assert.deepEqual([cards[0]!.usual, cards[1]!.usual], [45, null]);
   assert.match(cards[0]!.usual_from!, /program/);
@@ -94,7 +98,7 @@ test("the coach sees exercises only, with the load of the program until one is n
 
 test("a view left without figures is named", async () => {
   const { store } = await fakeStore();
-  const saved = await store.save({ measures: [{ name: "pas", unit: "", daily: "sum" }], views: [{ spec: { type: "bars", title: "Pas", name: "pas", agg: "sum", by: "week", days: 28 } }] });
+  const saved = await save(store, { measures: [{ name: "pas", unit: "", daily: "sum" }], views: [{ spec: { type: "bars", title: "Pas", name: "pas", agg: "sum", by: "week", days: 28 } }] });
   assert.match(JSON.stringify(saved.views_without_figures), /"Pas"/);
   assert.match(await more(store), /Pas \(EMPTY/);
 });
@@ -107,34 +111,34 @@ test("as planned means the load they lifted since, not the one the program still
   const { store, on } = await fakeStore();
   const program = { title: "Force", sessions: [{ title: "Haut", exercises: [{ name: "développé couché", sets: 4, reps: 8, load: 60 }] }] };
   on("2026-12-01");
-  await store.save({ program });
+  await save(store, { program });
   const entry = (day: string, load?: number) => ({ type: "musculation", title: "Haut", day, as_planned: true, ...(load ? { except: [{ was: "développé couché", is: { load } }] } : {}) });
   on("2026-12-08");
-  await store.save({ entries: [entry("2026-12-08", 65)] });
+  await save(store, { entries: [entry("2026-12-08", 65)] });
   on("2026-12-15");
-  assert.match(JSON.stringify((await store.save({ entries: [entry("2026-12-15")] })).noted_as_planned), /65 kg/);
+  assert.match(JSON.stringify((await save(store, { entries: [entry("2026-12-15")] })).noted_as_planned), /65 kg/);
   assert.match(await more(store), /Lifted more than the program says[^\n]*65 kg on 2026-12-15, 60 in the program/);
-  await store.save({ adjust: [{ session: "Haut", was: "développé couché", is: { load: 50 }, why: "Semaine légère" }] });
+  await save(store, { adjust: [{ session: "Haut", was: "développé couché", is: { load: 50 }, why: "Semaine légère" }] });
   on("2026-12-22");
-  assert.match(JSON.stringify((await store.save({ entries: [entry("2026-12-22")] })).noted_as_planned), /50 kg/, "a load agreed since wins");
+  assert.match(JSON.stringify((await save(store, { entries: [entry("2026-12-22")] })).noted_as_planned), /50 kg/, "a load agreed since wins");
 });
 
 test("a session moved in the program shows what its summary still says", async () => {
   const { store } = await fakeStore();
-  await store.save({ program: { title: "Force", summary: "Renfo le mercredi.", sessions: [{ title: "Renfo", days: [3] }] } });
-  const saved = await store.save({ adjust: [{ session: "Renfo", set: { days: [2] }, why: "Mercredi ne va plus" }] });
+  await save(store, { program: { title: "Force", summary: "Renfo le mercredi.", sessions: [{ title: "Renfo", days: [3] }] } });
+  const saved = await save(store, { adjust: [{ session: "Renfo", set: { days: [2] }, why: "Mercredi ne va plus" }] });
   assert.equal(saved.program_summary_still_says, "Renfo le mercredi.");
 });
 
 test("after a deletion, a document with nothing to change is settled by purge_history alone", async () => {
   const { store, say, ids } = await fakeStore();
-  const saved = await store.save({
+  const saved = await save(store, {
     messages: [await say("something private")],
     documents: [{ kind: "goal", title: "Goal", body: "Swim a mile", load: "always" }],
   });
   const [id] = ids(saved, "documents");
-  await store.forget({ messages: [1] });
+  await forget(store, { messages: [1] });
   assert.equal((await store.documents()).find((d) => d.id === id)?.to_rewrite, true);
-  await store.save({ documents: [{ id: id!, purge_history: true }] });
+  await save(store, { documents: [{ id: id!, purge_history: true }] });
   assert.equal((await store.documents()).find((d) => d.id === id)?.to_rewrite, false);
 });

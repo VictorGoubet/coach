@@ -1,9 +1,11 @@
 import type { WatchKey } from "../languages/index.ts";
 import { LEAN_INDEX, activityScore, fatFromBmi, fatFromTape, fatScore, healthyFat, heartScore, leanScore, sleepScore, vo2Percentile } from "./norms.ts";
 import { stats } from "./stats.ts";
-import { type Doc, type MeasureRow, type Person, type Store, type Target, watchKey } from "./store.ts";
 import { addDays, weekStart } from "./time.ts";
 import { type Trend, trends } from "./trends.ts";
+import type { Doc, MeasureRow, Person, Target } from "./model.ts";
+import type { Store } from "./store.ts";
+import { watchKey } from "./vocabulary.ts";
 
 export interface Body {
   weight: number;

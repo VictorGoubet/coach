@@ -5,8 +5,11 @@ import { more } from "../src/server/context.ts";
 import { page } from "../src/server/page.ts";
 import { FIGURES } from "../src/server/names.ts";
 import { stats } from "../src/server/stats.ts";
-import type { Activity, WatchValue } from "../src/server/store.ts";
 import { fakeStore } from "./helpers.ts";
+import type { Activity, WatchValue } from "../src/server/model.ts";
+import { save } from "../src/server/save.ts";
+import { show } from "../src/server/show.ts";
+import { saveActivities } from "../src/server/watch.ts";
 
 const did = (subject: string, of: string, part: string, sets: number, reps: number, load: number): WatchValue[] => [
   { ...FIGURES.sets, subject, of, part, value: sets },
@@ -20,7 +23,7 @@ const legs = () => gym("1", "2026-12-20", [
 ]);
 async function setup() {
   const fake = await fakeStore();
-  await fake.store.saveActivities("garmin", [legs()], false);
+  await saveActivities(fake.store, "garmin", [legs()], false);
   const [entry] = await fake.store.entries("2026-12-20", "2026-12-20");
   const of = async (name: string, subject: string) => (await stats(fake.store, { name, subject, agg: "sum" })).value;
   return { ...fake, entry: entry!, of };
@@ -29,43 +32,43 @@ async function setup() {
 test("what the watch recognised is said to be a guess, until the person says what it was", async () => {
   const { store, entry, of } = await setup();
   assert.equal((await stats(store, { name: "séries par exercice", subject: "squat", agg: "sum" })).estimated, true);
-  await assert.rejects(store.save({ exercises: [{ entry_id: entry.id, was: "squat", is: "machine étrange" }] }), /say in "muscle".*cuisses/);
-  await assert.rejects(store.save({ exercises: [{ entry_id: entry.id, was: "vélo" }] }), /There are: squat, rowing assis à la poulie/);
-  await store.save({ exercises: [{ entry_id: entry.id, was: "squat", is: "leg curl", muscle: "ischios", sets: 3 }] });
+  await assert.rejects(save(store, { exercises: [{ entry_id: entry.id, was: "squat", is: "machine étrange" }] }), /say in "muscle".*cuisses/);
+  await assert.rejects(save(store, { exercises: [{ entry_id: entry.id, was: "vélo" }] }), /There are: squat, rowing assis à la poulie/);
+  await save(store, { exercises: [{ entry_id: entry.id, was: "squat", is: "leg curl", muscle: "ischios", sets: 3 }] });
   assert.deepEqual([await of("séries par exercice", "leg curl"), await of("charge max par exercice", "leg curl"), await of("séries par exercice", "squat")], [3, 120, null]);
   assert.deepEqual([await of("séries par muscle", "ischios"), await of("séries par muscle", "cuisses"), await of("séries par muscle", "dos")], [3, null, 3]);
   assert.equal((await stats(store, { name: "séries par exercice", subject: "leg curl", agg: "sum" })).estimated, undefined);
 
-  await store.saveActivities("garmin", [legs()], true);
+  await saveActivities(store, "garmin", [legs()], true);
   assert.deepEqual([await of("séries par exercice", "squat"), await of("séries par muscle", "cuisses")], [null, null], "the watch does not bring its mistake back");
-  await store.save({ entries: [{ type: "musculation", title: "Jambes", day: "2026-12-20", replaces: entry.id }] });
-  await store.saveActivities("garmin", [legs()], true);
+  await save(store, { entries: [{ type: "musculation", title: "Jambes", day: "2026-12-20", replaces: entry.id }] });
+  await saveActivities(store, "garmin", [legs()], true);
   assert.equal(await of("séries par muscle", "ischios"), 3, "nor when the entry is rewritten");
 });
 
 test("an exercise can be removed, added, joined with another or confirmed", async () => {
   const { store, entry, of } = await setup();
-  await store.save({ exercises: [{ entry_id: entry.id, was: "seated cable row", is: "squat" }] });
+  await save(store, { exercises: [{ entry_id: entry.id, was: "seated cable row", is: "squat" }] });
   assert.deepEqual([await of("séries par exercice", "squat"), await of("charge max par exercice", "squat"), await of("séries par muscle", "cuisses"), await of("séries par muscle", "dos")], [7, 120, 7, null]);
-  await store.save({ exercises: [{ entry_id: entry.id, was: "squat", is: null }, { entry_id: entry.id, is: "tractions lestées", muscle: "dos", sets: 5, reps: 25, load: 15 }] });
+  await save(store, { exercises: [{ entry_id: entry.id, was: "squat", is: null }, { entry_id: entry.id, is: "tractions lestées", muscle: "dos", sets: 5, reps: 25, load: 15 }] });
   assert.deepEqual([await of("séries par exercice", "squat"), await of("séries par muscle", "dos")], [null, 5]);
   const other = await setup();
-  await other.store.save({ exercises: [{ entry_id: other.entry.id }] });
+  await save(other.store, { exercises: [{ entry_id: other.entry.id }] });
   assert.equal((await stats(other.store, { name: "séries par muscle", subject: "dos", agg: "sum" })).estimated, undefined);
 });
 
 test("a correction can go with the filing of the activity", async () => {
   const { store, of } = await fakeStore().then(async (f) => ({ ...f, of: async (name: string, subject: string) => (await stats(f.store, { name, subject, agg: "sum" })).value }));
-  await store.saveActivities("garmin", [legs()], true);
+  await saveActivities(store, "garmin", [legs()], true);
   const [message] = await store.pending();
-  await store.save({ messages: [message!.id], entries: [{ type: "musculation", title: "Jambes", day: "2026-12-20" }], exercises: [{ was: "squat", is: "presse à cuisses", muscle: "cuisses" }] });
+  await save(store, { messages: [message!.id], entries: [{ type: "musculation", title: "Jambes", day: "2026-12-20" }], exercises: [{ was: "squat", is: "presse à cuisses", muscle: "cuisses" }] });
   assert.deepEqual([await of("séries par exercice", "presse à cuisses"), await of("séries par muscle", "cuisses")], [4, 4]);
 });
 
 test("exercises are named in the person's language, known before or not", async () => {
   const { store } = await fakeStore();
-  await store.save({ measures: [{ name: "séries par exercice", subject: "seated cable row", unit: "", daily: "sum" }], entries: [{ type: "gym", title: "Old", day: "2026-12-01", measures: [{ name: "séries par exercice", subject: "seated cable row", value: 2 }] }] });
-  await store.saveActivities("garmin", [legs()], false);
+  await save(store, { measures: [{ name: "séries par exercice", subject: "seated cable row", unit: "", daily: "sum" }], entries: [{ type: "gym", title: "Old", day: "2026-12-01", measures: [{ name: "séries par exercice", subject: "seated cable row", value: 2 }] }] });
+  await saveActivities(store, "garmin", [legs()], false);
   const row = (await store.measures()).filter((m) => m.name === "séries par exercice" && m.subject!.includes("ow"));
   assert.deepEqual(row.map((m) => [m.subject, m.part]), [["rowing assis à la poulie", "muscle_back"]]);
   assert.equal((await stats(store, { name: "séries par exercice", subject: "seated cable row", agg: "sum" })).value, 5);
@@ -81,8 +84,8 @@ test("one exercise the source writes in two ways is counted once", async () => {
   const lift = () => gym("1", "2026-12-20", did("tricep_extension", "triceps_extension", "muscle_triceps", 3, 30, 20));
   const measures = ["extension triceps", "tricep extension"].map((subject) => ({ name: "séries par exercice", subject, unit: "", daily: "sum" as const }));
   const values = (sets: number[]) => sets.map((value, i) => ({ name: "séries par exercice", subject: measures[i]!.subject, value }));
-  await store.save({ measures, entries: [{ type: "gym", title: "Told twice", day: "2026-12-20", measures: values([3, 3]) }, { type: "gym", title: "Two of them", day: "2026-12-21", measures: values([2, 4]) }] });
-  await store.saveActivities("garmin", [{ ...lift(), day: "2026-12-22" }], false);
+  await save(store, { measures, entries: [{ type: "gym", title: "Told twice", day: "2026-12-20", measures: values([3, 3]) }, { type: "gym", title: "Two of them", day: "2026-12-21", measures: values([2, 4]) }] });
+  await saveActivities(store, "garmin", [{ ...lift(), day: "2026-12-22" }], false);
   assert.equal((await store.measures()).filter((m) => m.name === "séries par exercice").length, 1);
   assert.equal((await stats(store, { name: "séries par exercice", subject: "extension triceps", agg: "sum" })).value, 3 + 2 + 4 + 3);
 });
@@ -99,41 +102,41 @@ test("planned exercises meet what was done, alternatives included", async () => 
     { name: "rowing", sets: [3, 4] as [number, number] },
     { name: "suspension au doigt", sets: 5, reps: 10, unit: "s", effort: "réglette 20 mm" },
   ];
-  const saved = await store.save({ program: { title: "Force", sessions: [{ title: "Jambes", exercises }, { title: "HIIT", optional: true }] }, planned: [{ title: "Jambes", type: "musculation", start: "2026-12-20", silence: "done", exercises }] });
+  const saved = await save(store, { program: { title: "Force", sessions: [{ title: "Jambes", exercises }, { title: "HIIT", optional: true }] }, planned: [{ title: "Jambes", type: "musculation", start: "2026-12-20", silence: "done", exercises }] });
   const planned = ids(saved, "planned")[0]!;
-  await store.save({ entries: [{ type: "musculation", title: "Jambes", day: "2026-12-20", replaces: entry.id, planned_id: planned }] });
+  await save(store, { entries: [{ type: "musculation", title: "Jambes", day: "2026-12-20", replaces: entry.id, planned_id: planned }] });
   const [last] = await store.entries("2026-12-20", "2026-12-20");
-  const { compared } = (await store.show("entry", last!.id)) as { compared: { done: unknown }[] };
+  const { compared } = (await show(store, "entry", last!.id)) as { compared: { done: unknown }[] };
   assert.deepEqual(compared.map((c) => c.done), [
     { name: "squat", sets: 4, reps: 8, load: 120, guessed: true }, { name: "rowing assis à la poulie", sets: 3, reps: 10, load: 50, guessed: true }, null,
   ]);
   assert.match(await more(store), /hip thrust or squat: 4 sets of 8-12 reps, 110 kg[\s\S]*5 sets of 10 s, réglette 20 mm[\s\S]*HIIT \(optional\)/);
-  await store.save({ planned: [{ id: planned, exercises: null, content: null }] });
+  await save(store, { planned: [{ id: planned, exercises: null, content: null }] });
   assert.equal((await store.planned("2026-12-20", "2026-12-20"))[0]!.exercises.length, 3, "without its own, those of the program");
-  await assert.rejects(store.save({ planned: [{ id: planned, exercises: [{ name: "x", sets: [4, 2] }] }] }), /Invalid request/);
+  await assert.rejects(save(store, { planned: [{ id: planned, exercises: [{ name: "x", sets: [4, 2] }] }] }), /Invalid request/);
 });
 
 test("sets noted one by one by the coach compare as well", async () => {
   const { store } = await fakeStore();
   const measures = [15, 20].map((value, i) => ({ name: "charge", subject: "traction lestée", value, group: i + 1 }));
-  const saved = await store.save({
+  const saved = await save(store, {
     measures: [{ name: "charge", subject: "traction lestée", unit: "kg", daily: "max" }],
     planned: [{ title: "Dos", type: "gym", start: "2026-12-24", silence: "done", exercises: [{ name: "Traction lestée", sets: 3 }] }],
   });
-  const { entries } = (await store.save({ entries: [{ type: "gym", title: "Dos", planned_id: (saved.planned as number[])[0]!, measures }] })) as { entries: number[] };
-  const { compared } = (await store.show("entry", entries[0]!)) as { compared: { done: object }[] };
+  const { entries } = (await save(store, { entries: [{ type: "gym", title: "Dos", planned_id: (saved.planned as number[])[0]!, measures }] })) as { entries: number[] };
+  const { compared } = (await show(store, "entry", entries[0]!)) as { compared: { done: object }[] };
   assert.deepEqual(compared[0]!.done, { name: "traction lestée", sets: 2, reps: null, load: 20, guessed: false });
 });
 
 test("an optional session never counts without news, and counts once done", async () => {
   const { store, on, ids } = await fakeStore();
-  await store.save({ measures: [{ name: "durée", unit: "min", daily: "sum" }] });
-  const planned = ids(await store.save({ planned: [{ title: "HIIT", type: "HIIT", start: "2026-12-24", silence: "optional", measures: [{ name: "durée", value: 20 }] }] }), "planned")[0]!;
+  await save(store, { measures: [{ name: "durée", unit: "min", daily: "sum" }] });
+  const planned = ids(await save(store, { planned: [{ title: "HIIT", type: "HIIT", start: "2026-12-24", silence: "optional", measures: [{ name: "durée", value: 20 }] }] }), "planned")[0]!;
   on("2026-12-26");
   const total = async () => (await stats(store, { name: "durée", agg: "sum" })).value;
   assert.equal((await store.planned("2026-12-24", "2026-12-24"))[0]!.state, "unknown");
   assert.deepEqual([await total(), await store.activeDays("2026-12-20", "2026-12-26")], [null, []]);
   assert.equal((await page(store)).week.flatMap((d) => d.planned).length, 1);
-  await store.save({ planned: [{ id: planned, said: "confirmed" }] });
+  await save(store, { planned: [{ id: planned, said: "confirmed" }] });
   assert.deepEqual([await total(), await store.activeDays("2026-12-20", "2026-12-26")], [20, ["2026-12-24"]]);
 });

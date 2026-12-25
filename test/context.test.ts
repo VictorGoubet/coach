@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { HOOK_LIMIT, essential, more, turn } from "../src/server/context.ts";
 import { addDays } from "../src/server/time.ts";
 import { fakeStore } from "./helpers.ts";
+import { save } from "../src/server/save.ts";
 
 const run = (start: string) => ({ title: "Run 10 km", type: "run", start, silence: "done" as const, content: "Easy pace" });
 const constraints = { kind: "constraints", title: "Constraints", body: "Fixed volume: 4 × 2 km and 3 × 45 min.", load: "always" as const };
@@ -15,7 +16,7 @@ test("a first start asks for the setup and knows the date", async () => {
 
 test("today, tomorrow and the constraints are there", async () => {
   const { store } = await fakeStore();
-  await store.save({ person: { name: "Alex" }, documents: [constraints], planned: [run("2026-12-24"), { ...run("2026-12-25"), title: "Strength B" }, run("2027-01-02")] });
+  await save(store, { person: { name: "Alex" }, documents: [constraints], planned: [run("2026-12-24"), { ...run("2026-12-25"), title: "Strength B" }, run("2027-01-02")] });
   const text = await essential(store);
   assert.match(text, /Coach context for Alex/);
   assert.match(text, /## Today\n- \[planned 1\].*Run 10 km \(planned\)\nEasy pace/);
@@ -26,7 +27,7 @@ test("today, tomorrow and the constraints are there", async () => {
 
 test("a program about to run out and a review due are announced", async () => {
   const { store } = await fakeStore();
-  await store.save({
+  await save(store, {
     documents: [constraints, { kind: "strategy", title: "Less leg volume", body: "…", load: "session", review_on: "2026-12-20" }],
     planned: [run("2026-12-27")],
   });
@@ -37,15 +38,15 @@ test("a program about to run out and a review due are announced", async () => {
 
 test("a far-off race does not hide that the program runs out", async () => {
   const { store } = await fakeStore();
-  await store.save({ documents: [constraints], planned: [run("2026-12-25"), run("2027-04-11")] });
+  await save(store, { documents: [constraints], planned: [run("2026-12-25"), run("2027-04-11")] });
   assert.match(await essential(store), /last planned item is on Friday,? 25 December/);
-  await store.save({ planned: [run("2027-01-02")] });
+  await save(store, { planned: [run("2027-01-02")] });
   assert.doesNotMatch(await essential(store), /program ends/);
 });
 
 test("a long silence is noticed when starting and when a conversation resumes", async () => {
   const { store, say, on } = await fakeStore();
-  await store.save({ documents: [constraints] });
+  await save(store, { documents: [constraints] });
   await say("see you tomorrow");
   on("2026-12-31");
   assert.doesNotMatch(await essential(store), /Nothing said for/);
@@ -59,7 +60,7 @@ test("a long silence is noticed when starting and when a conversation resumes", 
 test("five years of data still fit in a hook, with the essentials", async () => {
   const { store, say } = await fakeStore();
   const long = "A rather long sentence on how the training is going, day after day. ".repeat(80);
-  await store.save({
+  await save(store, {
     documents: [
       constraints,
       { kind: "goal", title: "Goal", body: long, load: "always" },
@@ -69,9 +70,9 @@ test("five years of data still fit in a hook, with the essentials", async () => 
     measures: Array.from({ length: 200 }, (_, i) => ({ name: "load", subject: `exercise number ${i}`, unit: "kg", daily: "max" as const })),
   });
   const planned = Array.from({ length: 1860 }, (_, i) => ({ ...run(addDays("2021-12-25", i)), content: long }));
-  await store.save({ planned });
+  await save(store, { planned });
   for (let i = 0; i < 1800; i += 100)
-    await store.save({
+    await save(store, {
       entries: Array.from({ length: 100 }, (_, j) => ({ type: "meal", title: "Meal", day: addDays("2021-12-25", i + j), text: long })),
     });
   for (let i = 0; i < 40; i++) await say(long);
@@ -92,8 +93,8 @@ test("the coach is told the person's language at the start and with every messag
   const { store, say } = await fakeStore();
   assert.equal((await store.person()).language, "fr", "French unless the person chooses otherwise");
   assert.match(await essential(store), /Speak French/);
-  await store.save({ person: { language: "en" } });
+  await save(store, { person: { language: "en" } });
   assert.match(await essential(store), /Speak English/);
   assert.match(await turn(store, { id: await say("hello"), at: store.now().toISOString() }), /Speak English/);
-  await assert.rejects(() => store.save({ person: { language: "xx" as never } }), /person\.language/);
+  await assert.rejects(() => save(store, { person: { language: "xx" as never } }), /person\.language/);
 });

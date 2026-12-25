@@ -2,7 +2,10 @@ import { LANGUAGES } from "../languages/index.ts";
 import { type Card, cards, cardOf, muscleKey } from "./cards.ts";
 import { type Did, type ExerciseFigure, FIGURES, type Option, didOf, kindOf, near, optionsOf, same } from "./names.ts";
 import { type Correction, type Exercise, UserError } from "./schemas.ts";
-import { BELIEVED, type MeasureRow, type NamedValue, type Store, watchKey } from "./store.ts";
+import type { MeasureRow, NamedValue } from "./model.ts";
+import { type Store, BELIEVED } from "./store.ts";
+import { watchKey } from "./vocabulary.ts";
+import { watchMeasure } from "./watch.ts";
 
 const TOLD = ["sets", "reps", "load"] as const;
 
@@ -57,7 +60,7 @@ const exercisesOf = async (store: Store, entry: number, noted = false) => {
 };
 
 const adder = (store: Store, entry: number) => async (figure: ExerciseFigure, subject: string, value: number, part?: string) => {
-  const measure = await store.watchMeasure({ ...FIGURES[figure], subject, value, ...(part === undefined ? {} : { part }) });
+  const measure = await watchMeasure(store, { ...FIGURES[figure], subject, value, ...(part === undefined ? {} : { part }) });
   await store.db.all("INSERT INTO measure_value (measure_id, entry_id, value, guessed) VALUES (?, ?, ?, false)", measure, entry, value);
 };
 

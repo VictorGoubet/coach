@@ -1,6 +1,6 @@
-import type { Planned, PlannedState } from "../server/store.ts";
 import { capital } from "./client.ts";
 import { t } from "./language.ts";
+import type { Planned, PlannedState } from "../server/model.ts";
 
 /** Shape carries the state, colour only supports it. */
 export function Dot({ state }: { state: PlannedState }) {

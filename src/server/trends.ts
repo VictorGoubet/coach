@@ -1,8 +1,10 @@
 import { type WatchKey } from "../languages/index.ts";
 import { type Bucket, type Reduction, UserError } from "./schemas.ts";
 import { type StatsResult, stats } from "./stats.ts";
-import { DETAILS, type MeasureRow, type Store, watchKey } from "./store.ts";
 import { addDays, weekStart } from "./time.ts";
+import type { MeasureRow } from "./model.ts";
+import type { Store } from "./store.ts";
+import { DETAILS, watchKey } from "./vocabulary.ts";
 
 /** A measure over a period, summed up the way its own data allows. */
 export interface Trend {

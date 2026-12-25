@@ -1,8 +1,10 @@
 import { type Block, blocks } from "./cards.ts";
-import { type AgreedSession, agreedSessions, program, sessionNamed } from "./program.ts";
 import { UserError } from "./schemas.ts";
-import { type Planned, type Store, normal, pausing } from "./store.ts";
 import { addDays, diffDays, weekStart } from "./time.ts";
+import type { AgreedSession, Planned } from "./model.ts";
+import { program } from "./program.ts";
+import { type Store, pausing } from "./store.ts";
+import { normal, sessionNamed } from "./vocabulary.ts";
 
 /** One session of the week as it really goes: from the program, unless something was planned, moved or cancelled. */
 export interface WeekItem extends Omit<Planned, "id"> {
@@ -79,7 +81,7 @@ export interface SessionPage {
 /** A session to follow: as agreed in the program, or as it stands for one day. */
 export async function sessionPage(store: Store, from: string, id: number): Promise<SessionPage> {
   if (from !== "program" && from !== "planned") throw new UserError("Unknown kind. Use program or planned.");
-  const sessions = await agreedSessions(store);
+  const sessions = await store.agreedSessions();
   const planned = from === "planned" ? ((await store.plannedById([id]))[0] ?? null) : null;
   const agreed = (from === "program" ? sessions[id - 1] : planned && sessionNamed(sessions, planned.title)) ?? null;
   const shown = planned ?? agreed;

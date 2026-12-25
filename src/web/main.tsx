@@ -1,6 +1,5 @@
 import { type FormEvent, StrictMode, useEffect, useReducer, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { Person } from "../server/store.ts";
 import { api, useApi } from "./client.ts";
 import { Icon } from "./Icon.tsx";
 import { setLanguage, t } from "./language.ts";
@@ -16,6 +15,7 @@ import { ChoosePassword } from "./Start.tsx";
 import "./style.css";
 import { Today } from "./Today.tsx";
 import { Stats } from "./Trends.tsx";
+import type { Person } from "../server/model.ts";
 
 const TABS = ["today", "program", "trends", "me"] as const;
 /** These open from a tab, without one of their own. */

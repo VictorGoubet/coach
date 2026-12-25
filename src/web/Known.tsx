@@ -1,5 +1,4 @@
 import { type ReactNode, useState } from "react";
-import type { Doc } from "../server/store.ts";
 import { api, capital, shortDay, useApi } from "./client.ts";
 import { Dishes } from "./Dishes.tsx";
 import { Confirm } from "./Confirm.tsx";
@@ -7,6 +6,7 @@ import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
 import { Text } from "./Text.tsx";
 import { Traits } from "./Traits.tsx";
+import type { Doc } from "../server/model.ts";
 
 /** Everything the coach remembers, to read and to correct. */
 export function Known() {

@@ -1,13 +1,13 @@
 import { type ReactNode, useDeferredValue, useState } from "react";
 import type { Compared } from "../server/exercises.ts";
 import type { Drawn } from "../server/layout.ts";
-import type { Entry, Journal } from "../server/store.ts";
 import { api, capital, fullDay, monthName, shortWeekday, spoken, useApi } from "./client.ts";
 import { Blocks } from "./Activity.tsx";
 import { Confirm } from "./Confirm.tsx";
 import { Icon } from "./Icon.tsx";
 import { PlannedAndDone } from "./Plan.tsx";
 import { t } from "./language.ts";
+import type { Entry, Journal } from "../server/model.ts";
 
 /** Everything noted, one by one. */
 export function History({ top, type: wanted, setType }: { top: ReactNode; type: string; setType: (type: string) => void }) {

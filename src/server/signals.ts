@@ -1,8 +1,8 @@
 import { type Step, known } from "./cards.ts";
 import { FIGURES, optionsOf } from "./names.ts";
-import { agreedSessions } from "./program.ts";
-import { BELIEVED, type Store, watchKey } from "./store.ts";
 import { addDays, diffDays } from "./time.ts";
+import { type Store, BELIEVED } from "./store.ts";
+import { watchKey } from "./vocabulary.ts";
 
 const WEEKS = 4;
 const ends = (v: number | [number, number]): [number, number] => (typeof v === "number" ? [v, v] : v);
@@ -29,7 +29,7 @@ export async function signals(store: Store): Promise<string[]> {
     }
   }
 
-  const sessions = await agreedSessions(store);
+  const sessions = await store.agreedSessions();
   const step = sessions.some((s) => s.exercises?.length) ? await known(store) : null;
   const planned = new Map<string, number>();
   const ready = new Map<string, Step>();

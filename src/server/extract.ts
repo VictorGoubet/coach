@@ -1,4 +1,4 @@
-import { indexable } from "./store.ts";
+import { indexable } from "./vocabulary.ts";
 
 const WHOLE = 300;
 const LONGEST = 500;

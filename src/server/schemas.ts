@@ -510,3 +510,20 @@ export function parse<T extends z.ZodType>(schema: T, value: unknown): z.output<
   if (result.success) return result.data;
   throw new UserError(`Invalid request.\n${z.prettifyError(result.error)}`);
 }
+
+/** A tool that does not know a key yet sends its content as text. */
+function unpacked(value: unknown): unknown {
+  if (typeof value !== "string" || !/^\s*[[{]/.test(value)) return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
+export function parseSave(input: SaveInput) {
+  const given = input !== null && typeof input === "object" && !Array.isArray(input);
+  return parse(saveSchema, given ? Object.fromEntries(Object.entries(input).map(([key, value]) => [key, unpacked(value)])) : input);
+}
+
+export type Save = ReturnType<typeof parseSave>;

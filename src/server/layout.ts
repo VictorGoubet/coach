@@ -1,5 +1,6 @@
 import type { LayoutItem, LayoutSpec } from "./schemas.ts";
-import type { NamedValue } from "./store.ts";
+import type { NamedValue } from "./model.ts";
+import { isDeepStrictEqual } from "node:util";
 
 export interface Figure {
   name: string;
@@ -123,4 +124,26 @@ export function draw({ type, measures: given }: { type: string; measures: NamedV
 export function card(measures: NamedValue[], layout?: LayoutSpec | null): Figure[] {
   const chosen = layout?.card ? readAll(measures, layout.card) : [];
   return chosen.length ? chosen : readAll(measures, unique(measures.map((m) => m.name))).slice(0, 3);
+}
+
+/** What is left of a layout once some measures are gone. Null when it says nothing any more. */
+export function only({ card, blocks }: LayoutSpec, names: Set<string>): LayoutSpec | null {
+  const known = (i: LayoutItem) => (typeof i === "string" ? names.has(i) : names.has(i.divide) && names.has(i.by));
+  const left = blocks.flatMap((b): LayoutSpec["blocks"] => {
+    if (b.type === "text") return [b];
+    if (b.type === "bars") return known(b.measure) ? [b] : [];
+    const block = b.type === "table" ? { ...b, measures: b.measures.filter(known) } : { ...b, measures: b.measures.filter(known) };
+    return block.measures.length ? [block] : [];
+  });
+  const first = card?.filter(known) ?? [];
+  return left.some((b) => b.type !== "text") || first.length || isDeepStrictEqual(left, blocks) ? { ...(first.length ? { card: first } : {}), blocks: left.length ? left : [{ type: "text" }] } : null;
+}
+
+/** The same layout, with the name of each measure changed. */
+export function renamed(spec: LayoutSpec, change: (name: string) => string): LayoutSpec {
+  const item = (i: LayoutItem): LayoutItem => (typeof i === "string" ? change(i) : { ...i, divide: change(i.divide), by: change(i.by) });
+  const blocks = spec.blocks.map((b): LayoutSpec["blocks"][number] =>
+    b.type === "text" ? b : b.type === "bars" ? { ...b, title: b.title ?? b.measure, measure: change(b.measure) } : b.type === "table" ? { ...b, measures: b.measures.map(change) } : { ...b, measures: b.measures.map(item) },
+  );
+  return { ...spec, ...(spec.card ? { card: spec.card.map(item) } : {}), blocks };
 }

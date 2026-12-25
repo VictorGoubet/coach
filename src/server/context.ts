@@ -5,12 +5,14 @@ import { describeDish, shownDishes } from "./dishes.ts";
 import { describeExercise } from "./exercises.ts";
 import { type Profile, profile } from "./profile.ts";
 import { unsaid, week } from "./session.ts";
-import { ahead, describeProgram, program, unplanned } from "./program.ts";
 import { signals } from "./signals.ts";
 import { start } from "./start.ts";
 import { sourceStatus } from "./sources/index.ts";
-import { type Person, DETAILS, type Doc, type Entry, type LifeEvent, type MeasureRow, type Message, type NamedValue, type Planned, type PlannedState, type Store, watchKey } from "./store.ts";
 import { addDays, diffDays, longDay, localDay, localTime, weekStart } from "./time.ts";
+import type { Doc, Entry, LifeEvent, MeasureRow, Message, NamedValue, Person, Planned, PlannedState } from "./model.ts";
+import { ahead, describeProgram, program, unplanned } from "./program.ts";
+import type { Store } from "./store.ts";
+import { DETAILS, watchKey } from "./vocabulary.ts";
 
 /** Claude Code cuts a hook's output at 10,000 characters. */
 export const HOOK_LIMIT = 9_000;

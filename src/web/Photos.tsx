@@ -1,9 +1,9 @@
 import { type ChangeEvent, useRef, useState } from "react";
-import type { Photo } from "../server/store.ts";
 import { api, capital, fullDay, shortDay, useApi } from "./client.ts";
 import { Confirm } from "./Confirm.tsx";
 import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
+import type { Photo } from "../server/model.ts";
 
 const MAX_SIDE = 2048;
 

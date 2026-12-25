@@ -1,8 +1,8 @@
 import type { Goal } from "../server/profile.ts";
-import type { Doc } from "../server/store.ts";
 import { amount, capital, measureName, shortDay, spoken, useApi } from "./client.ts";
 import { Correctable } from "./Known.tsx";
 import { t } from "./language.ts";
+import type { Doc } from "../server/model.ts";
 
 /** Where they want to go: in words first, then as figures. */
 export function Goals() {

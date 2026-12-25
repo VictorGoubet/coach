@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import type { PageData } from "../server/page.ts";
 import type { SourceStatus } from "../server/sources/index.ts";
 import type { WeekItem } from "../server/session.ts";
-import type { Carded } from "../server/store.ts";
 import { addDays } from "../server/time.ts";
 import { api, capital, dayMonth, spoken, useApi, weekday, weekdayDay, weekdayLetter } from "./client.ts";
 import { Direction } from "./Direction.tsx";
@@ -15,6 +14,7 @@ import { Welcome } from "./Start.tsx";
 import { t } from "./language.ts";
 import { Text } from "./Text.tsx";
 import { Views } from "./Views.tsx";
+import type { Carded } from "../server/model.ts";
 
 /** Nobody waits for an optional session: until it is done, it is only possible. */
 const said = (p: WeekItem) =>

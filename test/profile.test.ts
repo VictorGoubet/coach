@@ -9,6 +9,8 @@ import type { SaveInput } from "../src/server/schemas.ts";
 import { LANGUAGES } from "../src/languages/index.ts";
 import { addDays } from "../src/server/time.ts";
 import { fakeStore } from "./helpers.ts";
+import { save } from "../src/server/save.ts";
+import { forget } from "../src/server/forget.ts";
 
 const measures: SaveInput["measures"] = [
   { name: "poids", unit: "kg", daily: "mean" },
@@ -38,21 +40,21 @@ test("nothing is guessed about someone who said nothing", async () => {
 
 test("the body rests on the best that is known, and says on what", async () => {
   const { store } = await fakeStore();
-  await store.save({ person, measures, entries: [said("2026-12-20", ["poids", 80])] });
+  await save(store, { person, measures, entries: [said("2026-12-20", ["poids", 80])] });
   const first = await profile(store);
   assert.deepEqual([first.age, first.missing, first.body?.from, first.body?.fat], [29, [], "formula", 20.1]);
-  await store.save({ entries: [said("2026-12-21", ["tour de taille", 84], ["tour de cou", 38])] });
+  await save(store, { entries: [said("2026-12-21", ["tour de taille", 84], ["tour de cou", 38])] });
   assert.equal((await profile(store)).body?.from, "tape");
-  await store.save({ entries: [{ type: "photo", title: "Photos", estimated: true, measures: [{ name: "masse grasse", value: 17, low: 14, high: 20 }] }] });
+  await save(store, { entries: [{ type: "photo", title: "Photos", estimated: true, measures: [{ name: "masse grasse", value: 17, low: 14, high: 20 }] }] });
   const { body } = await profile(store);
   assert.deepEqual([body?.from, body?.low, body?.high, body?.waist], ["coach", 14, 20, 84]);
 });
 
 test("a rank needs enough to compare, and only counts what is known", async () => {
   const { store } = await fakeStore();
-  await store.save({ person, measures, entries: [said("2026-12-20", ["poids", 80])] });
+  await save(store, { person, measures, entries: [said("2026-12-20", ["poids", 80])] });
   assert.equal((await profile(store)).rank, null);
-  await store.save({ entries: [said("2026-12-21", ["VO2 max", 54]), run("2026-12-15"), run("2026-12-17"), run("2026-12-18")] });
+  await save(store, { entries: [said("2026-12-21", ["VO2 max", 54]), run("2026-12-15"), run("2026-12-17"), run("2026-12-18")] });
   const { rank } = await profile(store);
   assert.deepEqual(rank?.axes.map((a) => [a.key, a.value]), [["endurance", 54], ["activity", 45], ["regularity", 1], ["composition", 20.1]]);
   assert.ok(rank.grade >= 0 && rank.grade < rank.ladder.length && rank.missing! > 0);
@@ -66,52 +68,52 @@ test("a rank needs enough to compare, and only counts what is known", async () =
 test("the top asks for proof, and nobody healthy is told to lose fat", async () => {
   const { store } = await fakeStore();
   const weeks = Array.from({ length: 13 }, (_, w) => addDays("2026-12-22", -7 * w)).flatMap((day) => [0, 1].map((d) => ({ ...run(addDays(day, d)), measures: [{ name: "durée", value: 300 }] })));
-  await store.save({ person, measures, entries: [said("2026-12-20", ["poids", 80], ["masse grasse", 18], ["VO2 max", 70]), ...weeks] });
+  await save(store, { person, measures, entries: [said("2026-12-20", ["poids", 80], ["masse grasse", 18], ["VO2 max", 70]), ...weeks] });
   const { rank } = await profile(store);
   assert.ok(rank!.score < 100 && rank!.grade < 8, "seven axes are asked for at the top");
   assert.equal(rank!.axes.find((a) => a.key === "composition")!.step, null);
-  await store.save({ entries: [said("2026-12-21", ["VO2 max", 42])] });
+  await save(store, { entries: [said("2026-12-21", ["VO2 max", 42])] });
   const oxygen = (await profile(store)).rank!.axes.find((a) => a.key === "endurance")!;
   assert.ok(oxygen.step!.value < 62, "a step stops where the points do");
   assert.equal((await profile(store)).rank!.axes.find((a) => a.key === "activity")!.step, null, "ten hours a week are enough");
-  await store.save({ entries: [said("2026-12-21", ["masse grasse", 30])] });
+  await save(store, { entries: [said("2026-12-21", ["masse grasse", 30])] });
   const heavy = (await profile(store)).rank!.axes.find((a) => a.key === "composition")!;
   assert.ok(heavy.step!.value < heavy.value && heavy.step!.value >= 20);
 });
 
 test("a target remembers where it started, and moves with the measure", async () => {
   const { store, on } = await fakeStore();
-  await store.save({ person, measures, entries: [said("2026-12-20", ["poids", 80])] });
-  await store.save({ targets: [{ name: "poids", value: 76, by: "2027-03-01" }, { name: "durée", value: 180, per: "week" }] });
+  await save(store, { person, measures, entries: [said("2026-12-20", ["poids", 80])] });
+  await save(store, { targets: [{ name: "poids", value: 76, by: "2027-03-01" }, { name: "durée", value: 180, per: "week" }] });
   on("2027-01-20");
-  await store.save({ entries: [said("2027-01-20", ["poids", 78]), run("2027-01-19"), run("2027-01-20")] });
-  await store.save({ targets: [{ name: "poids", value: 75 }] });
+  await save(store, { entries: [said("2027-01-20", ["poids", 78]), run("2027-01-19"), run("2027-01-20")] });
+  await save(store, { targets: [{ name: "poids", value: 75 }] });
   const p = await profile(store);
   assert.deepEqual(p.goals.map((g) => [g.start, g.now, g.value, g.progress]), [[80, 78, 75, 0.4], [null, 30, 180, null]]);
   assert.equal(p.body_goal?.weight, 75);
   assert.match(await more(store), /Target: poids 75 kg wanted[^\n]*, 80 at the start, 78 now/);
-  await store.save({ targets: [{ name: "poids", value: null }] });
+  await save(store, { targets: [{ name: "poids", value: null }] });
   assert.equal((await profile(store)).goals.length, 1);
 });
 
 test("no figure of the body for a minor, or for someone who turned it off", async () => {
   const { store } = await fakeStore();
   const known = { measures, entries: ["2026-12-20", "2026-12-21"].map((day) => said(day, ["poids", 60], ["masse grasse", 15], ["tour de taille", 70], ["VO2 max", 50])), targets: [{ name: "poids", value: 58 }, { name: "tour de taille", value: 68 }] };
-  await store.save({ person: { ...person, born: "2010-01-01" }, ...known });
+  await save(store, { person: { ...person, born: "2010-01-01" }, ...known });
   const hidden = async () => {
     const p = await profile(store);
     assert.deepEqual([p.body, p.body_goal, p.rank, p.goals], [null, null, null, []]);
     assert.deepEqual((await evolution(store, { days: "28", health: "" })).trends.map((h) => h.key), ["vo2_max"]);
   };
   await hidden();
-  await store.save({ person: { ...person, body: false } });
+  await save(store, { person: { ...person, body: false } });
   await hidden();
   assert.match(await more(store), /turned off/);
 });
 
 test("the check-up is archived, and an erased measure takes its target away", async () => {
   const { store, database, ids } = await fakeStore();
-  const saved = await store.save({ person: { ...person, shape: { shoulders: 1.1 } }, measures, entries: [said("2026-12-20", ["poids", 80])], targets: [{ name: "poids", value: 76.25 }], documents: [{ kind: "assessment", title: "Bilan", body: "Ça avance.", load: "session" }] });
+  const saved = await save(store, { person: { ...person, shape: { shoulders: 1.1 } }, measures, entries: [said("2026-12-20", ["poids", 80])], targets: [{ name: "poids", value: 76.25 }], documents: [{ kind: "assessment", title: "Bilan", body: "Ça avance.", load: "session" }] });
   assert.ok(ids(saved, "documents").length);
   const copy = Buffer.from(await new Response(exportArchive(database, true)).arrayBuffer());
   const again = await fakeStore();
@@ -119,21 +121,21 @@ test("the check-up is archived, and an erased measure takes its target away", as
   const p = await profile(again.store);
   assert.deepEqual([p.person.shape, p.goals[0]?.value, p.assessment?.body], [{ shoulders: 1.1 }, 76.25, "Ça avance."]);
   const weight = (await again.store.measures()).find((m) => m.name === "poids")!;
-  await again.store.forget({ measures: [weight.id] });
+  await forget(again.store, { measures: [weight.id] });
   assert.equal((await profile(again.store)).goals.length, 0);
   assert.doesNotMatch(await again.everything(), /76\.25/);
 });
 
 test("an erased weighing does not survive as the start of a target", async () => {
   const { store, ids, everything } = await fakeStore();
-  const [id] = ids(await store.save({ person, measures, entries: [said("2026-12-20", ["poids", 83.75])], targets: [{ name: "poids", value: 76 }] }), "entries");
+  const [id] = ids(await save(store, { person, measures, entries: [said("2026-12-20", ["poids", 83.75])], targets: [{ name: "poids", value: 76 }] }), "entries");
   assert.match(await everything(), /83\.75/);
-  const later = ids(await store.save({ entries: [said("2027-01-02", ["poids", 82])] }), "entries");
-  await store.forget({ entries: later });
+  const later = ids(await save(store, { entries: [said("2027-01-02", ["poids", 82])] }), "entries");
+  await forget(store, { entries: later });
   assert.equal((await profile(store)).goals[0]?.start, 83.75, "what came after changes nothing");
-  await store.forget({ entries: [id!] });
+  await forget(store, { entries: [id!] });
   assert.doesNotMatch(await everything(), /83\.75/);
-  await store.save({ entries: [said("2026-12-23", ["poids", 82])], targets: [{ name: "poids", value: 76 }] });
+  await save(store, { entries: [said("2026-12-23", ["poids", 82])], targets: [{ name: "poids", value: 76 }] });
   assert.equal((await profile(store)).goals[0]?.start, 82, "the next one starts it again");
 });
 
@@ -141,7 +143,7 @@ test("the build goes with the last photo it was read in", async () => {
   const { store } = await fakeStore();
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
   await store.addPhoto(new Uint8Array(png), undefined, "");
-  await store.save({ person: { shape: { shoulders: 1.1 } } });
-  await store.forget({ photos: (await store.photos()).map((p) => p.id) });
+  await save(store, { person: { shape: { shoulders: 1.1 } } });
+  await forget(store, { photos: (await store.photos()).map((p) => p.id) });
   assert.equal((await store.person()).shape, null);
 });

@@ -3,41 +3,42 @@ import { test } from "node:test";
 import { exportArchive, restoreArchive } from "../src/server/archive.ts";
 import { essential, more, turn } from "../src/server/context.ts";
 import { goalsOf, profile } from "../src/server/profile.ts";
-import { program } from "../src/server/program.ts";
 import { fakeStore } from "./helpers.ts";
+import { program } from "../src/server/program.ts";
+import { save } from "../src/server/save.ts";
 
 const first = { title: "Force", summary: "Three a week", from: "2026-12-28", sessions: [{ title: "Upper", days: [1], content: "- Pull-ups: 4 × 6" }, { title: "Easy run", when: "Whenever" }] };
 
 test("a program can be nearly nothing, or something nobody thought of", async () => {
   const { store } = await fakeStore();
   assert.equal(await program(store), null);
-  await assert.rejects(() => store.save({ program: { summary: "No title" } }), /needs a title/);
-  await store.save({ program: { title: "Whatever comes" } });
+  await assert.rejects(() => save(store, { program: { summary: "No title" } }), /needs a title/);
+  await save(store, { program: { title: "Whatever comes" } });
   assert.equal((await program(store))!.sessions, undefined);
   const blocks = [{ type: "table", title: "Moon days", columns: ["Moon", "Do"], rows: [["full", "handstands"]] }, { type: "list", title: "Rules", items: ["Barefoot"] }] as const;
-  await store.save({ program: { why: "You follow the moon.", blocks: blocks.map((b) => ({ ...b })) as never } });
+  await save(store, { program: { why: "You follow the moon.", blocks: blocks.map((b) => ({ ...b })) as never } });
   assert.match(await more(store), /Program agreed\nWhatever comes[\s\S]*Moon \| Do; full \| handstands[\s\S]*You follow the moon/);
 });
 
 test("only the given parts change, with a reason, and sending again changes nothing", async () => {
   const { store, on } = await fakeStore();
-  await store.save({ program: { ...first, why: "Ignored: nothing changed yet" } });
+  await save(store, { program: { ...first, why: "Ignored: nothing changed yet" } });
   assert.deepEqual((await program(store))!.changes, []);
   on("2027-01-05");
-  await assert.rejects(() => store.save({ program: { sessions: [] } }), /Say why/);
+  await assert.rejects(() => save(store, { program: { sessions: [] } }), /Say why/);
   const change = { program: { why: "Your knee.", summary: null, sessions: [{ title: "Upper", days: [2] }] } };
-  await store.save(change);
-  await store.save(change);
+  await save(store, change);
+  await save(store, change);
   const now = (await program(store))!;
   assert.deepEqual([now.title, now.summary, now.from, now.sessions!.length], ["Force", undefined, "2026-12-28", 1]);
   assert.deepEqual(now.changes.map((c) => c.why), ["Your knee."]);
-  await assert.rejects(() => store.save({ program: { why: "x", to: "2026-01-01" } }), /ends before/);
+  await assert.rejects(() => save(store, { program: { why: "x", to: "2026-01-01" } }), /ends before/);
 });
 
 test("what was erased leaves the program and the traits for good, and copies carry both", async () => {
   const { store, database, everything, migrate: _ } = await fakeStore();
-  await store.save({ program: { title: "Secret plan" }, traits: [{ name: "Secret", value: "scar" }, { name: "Hand", value: "left", topic: "Body" }] });
-  await store.save({ program: { title: "Plan", why: "Renamed.", purge_history: true }, traits: [{ name: "secret", value: null }] });
+  await save(store, { program: { title: "Secret plan" }, traits: [{ name: "Secret", value: "scar" }, { name: "Hand", value: "left", topic: "Body" }] });
+  await save(store, { program: { title: "Plan", why: "Renamed.", purge_history: true }, traits: [{ name: "secret", value: null }] });
   assert.doesNotMatch(await everything(), /Secret|scar/);
   const copy = Buffer.from(await new Response(exportArchive(database)).arrayBuffer());
   const empty = await fakeStore();
@@ -48,20 +49,20 @@ test("what was erased leaves the program and the traits for good, and copies car
 
 test("any fact has a place, one value per name, and the person's word wins", async () => {
   const { store } = await fakeStore();
-  await store.save({ traits: [{ name: "Main forte", value: "droite", topic: "corps" }] });
-  await store.save({ traits: [{ name: "main FORTE", value: "gauche" }] });
+  await save(store, { traits: [{ name: "Main forte", value: "droite", topic: "corps" }] });
+  await save(store, { traits: [{ name: "main FORTE", value: "gauche" }] });
   const [trait, ...others] = await store.traits();
   assert.deepEqual([trait!.value, trait!.topic, others.length], ["gauche", "corps", 0]);
-  await store.save({ traits: [{ name: "Main forte", value: "les deux" }] }, "person");
-  for (const value of ["gauche", null]) await assert.rejects(() => store.save({ traits: [{ name: "Main forte", value }] }), /themselves.*"was": "les deux"/);
-  await store.save({ traits: [{ name: "Main forte", value: "gauche", was: "les deux" }] });
+  await save(store, { traits: [{ name: "Main forte", value: "les deux" }] }, "person");
+  for (const value of ["gauche", null]) await assert.rejects(() => save(store, { traits: [{ name: "Main forte", value }] }), /themselves.*"was": "les deux"/);
+  await save(store, { traits: [{ name: "Main forte", value: "gauche", was: "les deux" }] });
   assert.match(await more(store), /corps \/ Main forte: gauche/);
-  await assert.rejects(() => store.save({ traits: [{ name: "Unknown", value: null }] }), /Nothing is known/);
+  await assert.rejects(() => save(store, { traits: [{ name: "Unknown", value: null }] }), /Nothing is known/);
 });
 
 test("a long program says where the rest is", async () => {
   const { store } = await fakeStore();
-  await store.save({ program: { title: "Long", blocks: [{ type: "text", title: "Notes", body: "word ".repeat(5000) }] }, documents: [{ kind: "portrait", title: "Portrait", body: "Climber", load: "session" }] });
+  await save(store, { program: { title: "Long", blocks: [{ type: "text", title: "Notes", body: "word ".repeat(5000) }] }, documents: [{ kind: "portrait", title: "Portrait", body: "Climber", load: "session" }] });
   const text = await more(store, 9000);
   assert.ok(text.length <= 9000);
   assert.match(text, /more: list program/);
@@ -70,30 +71,30 @@ test("a long program says where the rest is", async () => {
 
 test("what is agreed must reach the calendar", async () => {
   const { store } = await fakeStore();
-  const saved = await store.save({ program: { title: "Loose", sessions: [{ title: "Run", days: [3], or_days: [4] }] }, documents: [{ kind: "goal", title: "Goal", body: "Finish smiling", load: "always" }] });
+  const saved = await save(store, { program: { title: "Loose", sessions: [{ title: "Run", days: [3], or_days: [4] }] }, documents: [{ kind: "goal", title: "Goal", body: "Finish smiling", load: "always" }] });
   assert.match(String(saved.to_do), /create the planned items now/);
   assert.match(await more(store), /Wednesday, can be Thursday/);
   const spoken = async () => (await essential(store)) + (await turn(store, { id: 1, at: "2026-12-24T09:00:00Z" }));
   assert.equal((await spoken()).match(/create the planned items now/g)?.length, 2);
-  await store.save({ planned: [{ title: "Run", type: "run", start: "2026-12-30", end: "2026-12-31", silence: "done" }] });
+  await save(store, { planned: [{ title: "Run", type: "run", start: "2026-12-30", end: "2026-12-31", silence: "done" }] });
   assert.doesNotMatch(await spoken(), /create the planned items now/);
   assert.equal((await goalsOf(store)).aim?.body, "Finish smiling");
 });
 
 test("a rhythm to keep is not a line to cross", async () => {
   const { store } = await fakeStore();
-  await store.save({ measures: [{ name: "distance", unit: "km", daily: "sum" }], entries: [{ type: "run", title: "Run", measures: [{ name: "distance", value: 40 }] }], targets: [{ name: "distance", value: 30, per: "week" }] });
+  await save(store, { measures: [{ name: "distance", unit: "km", daily: "sum" }], entries: [{ type: "run", title: "Run", measures: [{ name: "distance", value: 40 }] }], targets: [{ name: "distance", value: 30, per: "week" }] });
   const [goal] = (await profile(store)).goals;
   assert.deepEqual([goal!.now, goal!.so_far, goal!.value, goal!.progress], [10, 40, 30, null]);
-  await store.save({ targets: [{ name: "distance", value: 27, max: 33, per: "week" }] });
+  await save(store, { targets: [{ name: "distance", value: 27, max: 33, per: "week" }] });
   assert.match(await more(store), /between 27 and 33 km a week wanted, 10 on average over 4 weeks, 40 so far this week/);
-  await assert.rejects(store.save({ targets: [{ name: "distance", value: 27, max: 20 }] }), /max above/);
+  await assert.rejects(save(store, { targets: [{ name: "distance", value: 27, max: 20 }] }), /max above/);
 });
 
 test("a tool that sends its lists as text is understood", async () => {
   const { store } = await fakeStore();
-  await store.save({ traits: JSON.stringify([{ name: "Hand", value: "left" }]), program: JSON.stringify({ title: "Base" }) } as never);
+  await save(store, { traits: JSON.stringify([{ name: "Hand", value: "left" }]), program: JSON.stringify({ title: "Base" }) } as never);
   assert.equal((await store.traits())[0]!.value, "left");
   assert.equal((await program(store))!.title, "Base");
-  await assert.rejects(store.save({ traits: "[broken" } as never), /Invalid request/);
+  await assert.rejects(save(store, { traits: "[broken" } as never), /Invalid request/);
 });

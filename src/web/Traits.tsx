@@ -1,9 +1,9 @@
 import { type FormEvent, useState } from "react";
-import type { Trait } from "../server/store.ts";
 import { api, capital, shortDay, useApi } from "./client.ts";
 import { Confirm } from "./Confirm.tsx";
 import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
+import type { Trait } from "../server/model.ts";
 
 /** Whatever the conversation taught the coach about the person, under the names it chose. */
 export function Traits() {

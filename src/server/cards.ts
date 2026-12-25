@@ -3,7 +3,8 @@ import { type Did, FIGURES, type Option, didOf, kindOf, optionsOf, same } from "
 import { closePictures, pictureOf } from "./pictures.ts";
 import type { CardData, CardInput, Exercise } from "./schemas.ts";
 import { UserError } from "./schemas.ts";
-import { BELIEVED, type Store, normal, watchKey } from "./store.ts";
+import { type Store, BELIEVED } from "./store.ts";
+import { normal, watchKey } from "./vocabulary.ts";
 
 /** What is true of an exercise whatever the session. */
 export type Card = CardData & { name: string };

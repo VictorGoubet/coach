@@ -3,8 +3,13 @@ import { known } from "./cards.ts";
 import { describeExercise } from "./exercises.ts";
 import { type Option, optionsOf, same } from "./names.ts";
 import { type Adjustment, type Changed, type Exercise, type ProgramInput, type ProgramSpec, UserError, parseExercises } from "./schemas.ts";
-import { type Planned, type Store, normal } from "./store.ts";
 import { addDays, diffDays, longDay, weekStart } from "./time.ts";
+import type { Planned } from "./model.ts";
+import type { Store } from "./store.ts";
+import { normal } from "./vocabulary.ts";
+import type { AgreedSession } from "./model.ts";
+import { sessionNamed } from "./vocabulary.ts";
+import { savePlanned } from "./planned.ts";
 
 export interface Program extends ProgramSpec {
   updated_at: string;
@@ -12,13 +17,6 @@ export interface Program extends ProgramSpec {
   changes: { at: string; why: string }[];
 }
 
-export type AgreedSession = NonNullable<ProgramSpec["sessions"]>[number];
-export const sessionNamed = (sessions: AgreedSession[] | undefined, title: string) => sessions?.find((s) => normal(s.title) === normal(title));
-
-/** The sessions agreed, without the rest: each planned item of the same name shows theirs until it has its own content. */
-export async function agreedSessions(store: Store): Promise<AgreedSession[]> {
-  return (await store.db.get<{ sessions: AgreedSession[] | null }>("SELECT spec->'sessions' AS sessions FROM program WHERE person_id = ? ORDER BY id DESC LIMIT 1", store.personId))?.sessions ?? [];
-}
 
 /** What is over, or no longer in the program, keeps the content it had. */
 async function keepPast(store: Store, before: AgreedSession[], after: AgreedSession[]): Promise<void> {
@@ -127,7 +125,7 @@ async function reshape(store: Store, session: AgreedSession, sessions: AgreedSes
     const day = p.start === p.end ? added[gone.indexOf(weekday(p.start))] : undefined;
     const start = day === undefined ? p.start : addDays(weekStart(p.start), day - 1);
     const change = { ...(start !== p.start && start >= today ? { start, end: start } : {}), ...(next.title === session.title ? {} : { title: next.title }) };
-    if (Object.keys(change).length) await store.savePlanned({ id: p.id, ...change });
+    if (Object.keys(change).length) await savePlanned(store, { id: p.id, ...change });
     changed.push(p.id);
   }
   await saveProgram(store, { sessions: sessions.map((s) => (s === session ? next : s)), why });
@@ -140,7 +138,7 @@ export async function adjust(store: Store, changes: Adjustment[]): Promise<numbe
   const write = async (id: number, exercises: Exercise[]) => {
     // The first change of a day stops following the program, so it takes the words along.
     const [item] = await store.plannedById([id]);
-    await store.savePlanned({ id, exercises, content: item!.content, aim: item!.aim, duration: item!.duration });
+    await savePlanned(store, { id, exercises, content: item!.content, aim: item!.aim, duration: item!.duration });
     changed.push(id);
   };
   const must = (result: Exercise[] | string) => {
@@ -155,7 +153,7 @@ export async function adjust(store: Store, changes: Adjustment[]): Promise<numbe
       await write(item.id, must(adjusted(item.exercises, change)));
       continue;
     }
-    const sessions = await agreedSessions(store);
+    const sessions = await store.agreedSessions();
     const session = sessionNamed(sessions, change.session!);
     if (!session) throw new UserError(`Adjust: no session of the program is called "${change.session}". There are: ${sessions.map((s) => s.title).join(", ") || "none"}.`);
     const today = await store.today();

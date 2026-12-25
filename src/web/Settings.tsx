@@ -1,13 +1,13 @@
 import { type FormEvent, useState } from "react";
 import { LANGUAGES, LANGUAGE_CODES, type Language } from "../languages/index.ts";
 import type { PageData } from "../server/page.ts";
-import type { Person } from "../server/store.ts";
 import { api, shortDay, useApi } from "./client.ts";
 import { Icon } from "./Icon.tsx";
 import { language, setLanguage, t } from "./language.ts";
 import { Reminders } from "./Reminders.tsx";
 import { Sources } from "./Sources.tsx";
 import { Talk } from "./Start.tsx";
+import type { Person } from "../server/model.ts";
 
 export function Settings({ onSignOut }: { onSignOut: () => void }) {
   const page = useApi<PageData>("page").data;

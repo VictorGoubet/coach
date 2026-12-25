@@ -1,6 +1,7 @@
 import type { DishData, DishInput, MeasureValueInput } from "./schemas.ts";
 import { UserError } from "./schemas.ts";
-import { type Store, normal } from "./store.ts";
+import type { Store } from "./store.ts";
+import { normal } from "./vocabulary.ts";
 
 /** What a dish they often eat is worth, for one portion. */
 export type Dish = DishData & { name: string };

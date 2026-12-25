@@ -3,8 +3,9 @@ import { type WeekItem, week } from "./session.ts";
 import { type SourceStatus, sourceStatus } from "./sources/index.ts";
 import { start } from "./start.ts";
 import { type StatsResult, stats } from "./stats.ts";
-import type { Carded, Entry, LifeEvent, Planned, Store } from "./store.ts";
 import { addDays, weekStart } from "./time.ts";
+import type { Carded, Entry, LifeEvent, Planned } from "./model.ts";
+import type { Store } from "./store.ts";
 
 export type ResolvedView =
   | { type: "line" | "bars"; title: string; by: "day" | "week" | "month"; stats: StatsResult }

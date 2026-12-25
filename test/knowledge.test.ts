@@ -5,6 +5,8 @@ import { more } from "../src/server/context.ts";
 import { FIGURES } from "../src/server/names.ts";
 import { signals } from "../src/server/signals.ts";
 import { fakeStore } from "./helpers.ts";
+import { save } from "../src/server/save.ts";
+import { saveActivities } from "../src/server/watch.ts";
 
 const HOME = new URL("../knowledge/", import.meta.url);
 const read = (name: string) => readFileSync(new URL(name, HOME), "utf8");
@@ -30,7 +32,7 @@ test("the playbook only points to findings that exist", () => {
 test("the figures to compare with it are worked out, not guessed", async () => {
   const { store } = await fakeStore();
   assert.deepEqual(await signals(store), []);
-  await store.save({
+  await save(store, {
     measures: [
       { name: "charge", subject: "développé couché", unit: "kg", daily: "max" }, { name: "répétitions", subject: "développé couché", unit: "", daily: "sum" }, { name: "distance", unit: "km", daily: "sum" },
     ],
@@ -44,7 +46,7 @@ test("the figures to compare with it are worked out, not guessed", async () => {
       ...[["2026-11-10", 30], ["2026-12-05", 14], ["2026-12-20", 10]].map(([day, value]) => ({ type: "course à pied", title: "Sortie", day: String(day), measures: [{ name: "distance", value: Number(value) }] })),
     ],
   });
-  await store.saveActivities("garmin", [{ id: "1", kind: "strength_training", name: "", day: "2026-12-15", text: "gym", values: [{ ...FIGURES.muscle, subject: "muscle_chest", value: 12 }] }], false);
+  await saveActivities(store, "garmin", [{ id: "1", kind: "strength_training", name: "", day: "2026-12-15", text: "gym", values: [{ ...FIGURES.muscle, subject: "muscle_chest", value: 12 }] }], false);
   const [done, planned, ready, longest] = await signals(store);
   assert.match(done!, /over 2 weeks.*pectoraux 6/);
   assert.match(planned!, /pectoraux 8, triceps 4; 6 of exercises whose muscle is unknown/);

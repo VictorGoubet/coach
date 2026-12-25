@@ -3,13 +3,14 @@ import { test } from "node:test";
 import { stats } from "../src/server/stats.ts";
 import { addDays } from "../src/server/time.ts";
 import { fakeStore } from "./helpers.ts";
+import { save } from "../src/server/save.ts";
 
 const km = (value: number) => [{ name: "distance", value }];
 const run = (start: string) => ({ title: "Run", type: "run", start, silence: "done" as const, measures: km(10) });
 
 async function runner() {
   const fake = await fakeStore();
-  const saved = await fake.store.save({
+  const saved = await save(fake.store, {
     measures: [{ name: "distance", unit: "km", daily: "sum" }],
     planned: [run("2026-12-14"), run("2026-12-16"), run("2026-12-18")],
   });
@@ -25,7 +26,7 @@ test("a silent week counts its planned volume, shown as supposed", async () => {
 
 test("told, missed and vaguely told sessions each count for what they are", async () => {
   const { store, planned } = await runner();
-  await store.save({
+  await save(store, {
     entries: [
       { type: "run", title: "12 km", day: "2026-12-14", planned_id: planned[0]!, measures: km(12) },
       { type: "run", title: "Heavy legs", day: "2026-12-19", planned_id: planned[2]! },
@@ -39,20 +40,20 @@ test("told, missed and vaguely told sessions each count for what they are", asyn
 
 test("a session confirmed as planned is not supposed", async () => {
   const { store, planned } = await runner();
-  await store.save({ planned: [{ id: planned[0]!, said: "confirmed" }] });
+  await save(store, { planned: [{ id: planned[0]!, said: "confirmed" }] });
   assert.equal((await stats(store, week)).supposed, 20);
 });
 
 test("a session open for the week counts as soon as it is confirmed", async () => {
   const { store } = await runner();
-  await store.save({ planned: [{ ...run("2026-12-21"), end: "2026-12-27", said: "confirmed" }] });
+  await save(store, { planned: [{ ...run("2026-12-21"), end: "2026-12-27", said: "confirmed" }] });
   const s = await stats(store, { name: "distance", from: "2026-12-21" });
   assert.deepEqual([s.value, s.supposed], [10, 0]);
 });
 
 test("future sessions never count", async () => {
   const { store } = await runner();
-  await store.save({ planned: [run("2026-12-24"), run("2026-12-30")] });
+  await save(store, { planned: [run("2026-12-24"), run("2026-12-30")] });
   assert.equal((await stats(store, { name: "distance", to: "2026-12-31" })).value, 30);
 });
 
@@ -61,7 +62,7 @@ test("only complete days enter the food average", async () => {
   const meal = (day: string, value: number, range = {}) => ({
     type: "meal", title: "Meal", day, estimated: true, measures: [{ name: "energy", value, ...range }],
   });
-  await store.save({
+  await save(store, {
     measures: [{ name: "energy", unit: "kcal", daily: "sum", domain: "Nutrition" }],
     entries: [
       meal("2026-12-20", 900, { low: 800, high: 1000 }),
@@ -85,7 +86,7 @@ test("only complete days enter the food average", async () => {
 
 test("weight is averaged per day and its trend is per week", async () => {
   const { store } = await fakeStore();
-  await store.save({
+  await save(store, {
     measures: [{ name: "weight", unit: "kg", daily: "mean" }],
     entries: Array.from({ length: 15 }, (_, i) => ({
       type: "measurement", title: "Weigh-in", day: addDays("2026-12-01", i), measures: [{ name: "weight", value: 80 - i / 7 }],
@@ -99,15 +100,15 @@ test("weight is averaged per day and its trend is per week", async () => {
 
 test("no data gives no figure instead of zero", async () => {
   const { store } = await fakeStore();
-  await store.save({ measures: [{ name: "weight", unit: "kg", daily: "mean" }] });
+  await save(store, { measures: [{ name: "weight", unit: "kg", daily: "mean" }] });
   assert.deepEqual([(await stats(store, { name: "weight" })).value, (await stats(store, { name: "weight" })).trend_per_week], [null, null]);
 });
 
 test("a guess says that it is one, and a measured figure after it does not", async () => {
   const { store } = await fakeStore();
   const weigh = (day: string, value: number, estimated: boolean) => ({ type: "weight", title: "Weight", day, estimated, measures: [{ name: "weight", value }] });
-  await store.save({ measures: [{ name: "weight", unit: "kg", daily: "mean" }], entries: [weigh("2026-12-20", 83, true)] });
+  await save(store, { measures: [{ name: "weight", unit: "kg", daily: "mean" }], entries: [weigh("2026-12-20", 83, true)] });
   assert.equal((await stats(store, { name: "weight", agg: "last" })).estimated, true);
-  await store.save({ entries: [weigh("2026-12-21", 81, false)] });
+  await save(store, { entries: [weigh("2026-12-21", 81, false)] });
   assert.equal((await stats(store, { name: "weight", agg: "last" })).estimated, undefined);
 });
