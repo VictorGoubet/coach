@@ -1,8 +1,8 @@
 import { LANGUAGES } from "../languages/index.ts";
 import { type Card, cards, cardOf, muscleKey } from "./cards.ts";
-import { type Did, type ExerciseFigure, FIGURES, didOf, kindOf, near, optionsOf, same } from "./names.ts";
+import { type Did, type ExerciseFigure, FIGURES, type Option, didOf, kindOf, near, optionsOf, same } from "./names.ts";
 import { type Correction, type Exercise, UserError } from "./schemas.ts";
-import { type MeasureRow, type NamedValue, type Store, watchKey } from "./store.ts";
+import { BELIEVED, type MeasureRow, type NamedValue, type Store, watchKey } from "./store.ts";
 
 const TOLD = ["sets", "reps", "load"] as const;
 
@@ -45,7 +45,7 @@ export async function correctExercises(store: Store, corrections: Correction[], 
 
 async function rowsOf(store: Store, entry: number): Promise<Row[]> {
   const measures = new Map((await store.measures()).map((m) => [m.id, m]));
-  const rows = await store.db.all<{ id: number; measure_id: number; value: number }>("SELECT id, measure_id, value FROM measure_value WHERE entry_id = ? ORDER BY id", entry);
+  const rows = await store.db.all<{ id: number; measure_id: number; value: number }>(`SELECT v.id, v.measure_id, v.value FROM measure_value v WHERE v.entry_id = ? AND ${BELIEVED} ORDER BY v.id`, entry);
   return rows.map((r) => ({ id: r.id, value: r.value, measure: measures.get(r.measure_id)! }));
 }
 const about = (rows: Row[], figure: ExerciseFigure, subject?: string) =>
@@ -56,13 +56,47 @@ const exercisesOf = async (store: Store, entry: number, noted = false) => {
   return [...new Set(TOLD.flatMap((f) => about(rows, f)).flatMap((r) => r.measure.subject ?? []))];
 };
 
+const adder = (store: Store, entry: number) => async (figure: ExerciseFigure, subject: string, value: number, part?: string) => {
+  const measure = await store.watchMeasure({ ...FIGURES[figure], subject, value, ...(part === undefined ? {} : { part }) });
+  await store.db.all("INSERT INTO measure_value (measure_id, entry_id, value, guessed) VALUES (?, ?, ?, false)", measure, entry, value);
+};
+
+const least = (v: number | [number, number] | undefined) => (typeof v === "object" ? v[0] : v);
+
+/** Writes what was done, told by the person, in place of all that a watch recognised. A range counts for its low end. Gives it back in words. */
+export async function noteExercises(store: Store, entry: number, exercises: Option[]): Promise<string[]> {
+  const sheets = await cards(store);
+  const found = new Map<string, { name: string; sets: number; reps: number; load: number }>();
+  const gear: Record<string, string> = {};
+  for (const e of exercises) {
+    // A distance or a time is followed by its own measure.
+    if (e.unit === "km" || e.unit === "min") continue;
+    const name = cardOf(sheets, e.name)?.name ?? e.name;
+    const one = found.get(kindOf(name)) ?? { name, sets: 0, reps: 0, load: 0 };
+    const sets = least(e.sets) ?? 0;
+    found.set(kindOf(name), { name, sets: one.sets + sets, reps: one.reps + (e.unit ? 0 : (least(e.reps) ?? 0) * (sets || 1)), load: Math.max(one.load, least(e.load) ?? 0) });
+    if (e.gear) gear[name] = e.gear;
+  }
+  const details = (await store.measures()).filter((m) => (Object.values(FIGURES) as { key: string }[]).some((f) => f.key === watchKey(m))).map((m) => m.id);
+  await store.db.all(`DELETE FROM measure_value WHERE entry_id = ? AND measure_id IN (${[0, ...details].join(", ")})`, entry);
+  const add = adder(store, entry);
+  const muscles = new Map<string, number>();
+  for (const [kind, { name, sets, reps, load }] of found) {
+    const part = await knownMuscle(store, name, sheets);
+    if (sets) await add("sets", kind, sets, part);
+    if (reps) await add("reps", kind, reps);
+    if (load) await add("load", kind, load);
+    if (part && sets) muscles.set(part, (muscles.get(part) ?? 0) + sets);
+  }
+  for (const [part, sets] of muscles) await add("muscle", part, sets);
+  await store.db.all("UPDATE entry SET data = data || ?::jsonb WHERE id = ?", JSON.stringify({ checked: true, ...(Object.keys(gear).length ? { gear } : {}) }), entry);
+  return [...found.values()].map(({ name, sets, reps, load }) => [name, sets && `${sets} sets`, reps && `${reps} reps in all`, load && `${load} kg`].filter(Boolean).join(", "));
+}
+
 async function correct(store: Store, entry: number, c: Correction, sheets: Card[], was: string | undefined): Promise<void> {
   const { db } = store;
   const before = await rowsOf(store, entry);
-  const add = async (figure: ExerciseFigure, subject: string, value: number, part?: string) => {
-    const measure = await store.watchMeasure({ ...FIGURES[figure], subject, value, ...(part === undefined ? {} : { part }) });
-    await db.all("INSERT INTO measure_value (measure_id, entry_id, value, guessed) VALUES (?, ?, ?, false)", measure, entry, value);
-  };
+  const add = adder(store, entry);
   const shift = async (part: string | null | undefined, sets: number) => {
     if (!part || !sets) return;
     const own = about(await rowsOf(store, entry), "muscle").find((r) => kindOf(r.measure.subject ?? "") === part);
@@ -101,15 +135,19 @@ async function correct(store: Store, entry: number, c: Correction, sheets: Card[
   if (!left.length) for (const r of about(await rowsOf(store, entry), "muscle")) await db.all("UPDATE measure_value SET guessed = false WHERE id = ?", r.id);
 }
 
-/** Known from its card, the watch or an earlier answer. Otherwise the coach says it once. */
+/** From its card, the watch or an earlier answer. Empty when it is the whole body. */
+async function knownMuscle(store: Store, exercise: string, sheets: Card[]): Promise<string | undefined> {
+  const part = (await store.measures()).find((m) => watchKey(m) === FIGURES.sets.key && m.subject !== null && same(m.subject, exercise))?.part;
+  return part ?? (muscleKey(cardOf(sheets, exercise) ?? { name: exercise }) || undefined);
+}
+
+/** When nobody knows, the coach says it once. */
 async function muscleOf(store: Store, exercise: string, said: string | null | undefined, sheets: Card[]): Promise<string> {
   if (said === null) return "";
   const muscle = said === undefined ? undefined : kindOf(said);
   if (muscle?.startsWith("muscle_")) return muscle;
-  const known = (await store.measures()).find((m) => watchKey(m) === FIGURES.sets.key && m.subject !== null && same(m.subject, exercise))?.part;
-  if (said === undefined && known !== null && known !== undefined) return known;
-  const own = said === undefined && muscleKey(cardOf(sheets, exercise) ?? { name: exercise });
-  if (own) return own;
+  const known = said === undefined ? await knownMuscle(store, exercise, sheets) : undefined;
+  if (known !== undefined) return known;
   const { subjects } = LANGUAGES[(await store.person()).language].watch;
   const muscles = Object.keys(subjects).filter((k) => k.startsWith("muscle_")).map((k) => subjects[k]);
   throw new UserError(`Exercises: say in "muscle" what "${exercise}" works most, among: ${muscles.join(", ")}. Null when it is the whole body.`);

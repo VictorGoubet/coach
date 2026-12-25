@@ -92,7 +92,7 @@ function Detail({ id, onClose }: { id: number; onClose: () => void }) {
           {data.auto === "waiting" && <p className="note">{t.sources.waiting_for_coach}</p>}
           {data.estimated && <p className="note">{t.estimate}</p>}
           {data.measures.some((m) => m.guessed) && <p className="note">{t.watch.guessed}</p>}
-          {data.compared && data.compared.length > 0 && <PlannedAndDone compared={data.compared} entry={id} onChange={reload} />}
+          {data.compared?.some((c) => c.done || c.maybe) && <PlannedAndDone compared={data.compared} entry={id} onChange={reload} />}
           <Blocks blocks={data.blocks} text={data.text} />
           {data.others.length > 0 && (
             <details className="others">

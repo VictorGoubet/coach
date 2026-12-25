@@ -124,11 +124,19 @@ export const toolsOf = ({ request, get, post, session, readFile }) => ({
       text(await (await request("POST", `photos?${new URLSearchParams(rest)}`, readFile(file), SLOW_MS)).text()),
   },
   see_photo: {
-    ...object("Shows a photo stored on the platform.", { id: ids }, ["id"]),
-    run: async ({ id }) => {
-      const response = await request("GET", `photos/${encodeURIComponent(id)}/file`, undefined, SLOW_MS);
-      const data = Buffer.from(await response.arrayBuffer()).toString("base64");
-      return [{ type: "image", data, mimeType: response.headers.get("content-type") }];
+    ...object("Shows a photo of the person, with `id`, or with `exercise` the picture of an exercise on their page, then up to four others close to it, each under its name. To keep one of these, give its name in `picture` with `exercise_cards`.", {
+      id: ids, exercise: string("The exercise, as they call it"), like: string("What to look for in the collection, in English, when none is right: cable hip abduction"),
+    }),
+    run: async ({ id, exercise, like }) => {
+      const image = async (route) => {
+        const response = await request("GET", route, undefined, SLOW_MS);
+        return { type: "image", data: Buffer.from(await response.arrayBuffer()).toString("base64"), mimeType: response.headers.get("content-type") };
+      };
+      if (!exercise) return [await image(`photos/${encodeURIComponent(id)}/file`)];
+      const { chosen, others } = JSON.parse(await get(`pictures?${new URLSearchParams({ name: exercise, ...(like ? { like } : {}) })}`));
+      if (!chosen && !others.length) return text("No picture comes close. Try `like` with other English words.");
+      const seen = await Promise.all([chosen, ...others].filter(Boolean).map(async (name) => [...text(`${name}${name === chosen ? ", the one they see" : ""}`), await image(`pictures/${encodeURIComponent(name)}/0`)]));
+      return [...(chosen ? [] : text("They see no picture for it. Close ones:")), ...seen.flat()];
     },
   },
   forget: {

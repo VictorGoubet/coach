@@ -26,6 +26,10 @@ matched them. Nothing counts twice.
 The watch often takes one exercise for another. The coach and the page suggest what it most likely was, from the session planned, the order, the
 muscle and the load, and nothing changes until you say yes.
 
+If it is wrong most of the time, turn off "Trust the exercises my watch recognises" ("Faire confiance aux exercices reconnus par ma montre") in the settings.
+Only the time, the heart rate and the totals of sets and repetitions then count. The details come from what you say, "done as planned, except the bench press at 65" being enough.
+Nothing is erased: turned on again, everything comes back.
+
 Reading happens when the page or the discussion is opened, at most every ten minutes. The watch must have
 synced with the phone before. If Garmin does not answer, the rest works normally.
 

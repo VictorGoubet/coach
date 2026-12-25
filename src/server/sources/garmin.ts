@@ -3,7 +3,7 @@ import { UserError } from "../schemas.ts";
 import type { Activity, WatchDay, WatchSource, WatchValue } from "../store.ts";
 import { addDays, isDay, longDay } from "../time.ts";
 import { type WatchSet, setsOf } from "./fit.ts";
-import { describeActivities, describeActivity, readAny } from "./garmin-text.ts";
+import { describeActivities, describeActivity, describeSets, readAny } from "./garmin-text.ts";
 import { type Connector, type Http, type Reader, RefusedKey, SourceError, call, collect, download } from "./source.ts";
 
 /** Garmin's official, read-only API for one's own data: https://developer.garmin.com/gc-developer-program/personal/ */
@@ -283,14 +283,21 @@ class GarminReader implements Reader {
         if (!isDay(day)) return [];
         return [{
           id: String(a.activityId), kind: kind(a), name: String(a.activityName ?? ""), day, time: /^\d\d:\d\d/.test(time) ? time.slice(0, 5) : undefined,
-          values: [...activityValues(a), ...exerciseValues(a)].filter((v) => v.value !== undefined), text: describeActivity(a, timezone),
+          values: [...activityValues(a), ...exerciseValues(a)].filter((v) => v.value !== undefined), text: describeActivity(a, timezone), recognised: describeSets(a, timezone),
         }];
       });
   }
 
-  /** Set by set, from the file the watch sent. Its totals still help when there is no such file. */
-  private sets(id: string): Promise<WatchSet[]> {
-    return this.signedIn((authorization) => download(this.http, `${HOST}/download-service/files/activity/${id}`, authorization)).then(setsOf).catch(() => []);
+  /** Set by set, from the file the watch sent, or why not: its totals still help then. */
+  private async sets(id: string): Promise<{ set_by_set: WatchSet[] } | { no_set_by_set: string }> {
+    try {
+      const sets = setsOf(await this.signedIn((authorization) => download(this.http, `${HOST}/download-service/files/activity/${id}`, authorization)));
+      return sets.length ? { set_by_set: sets } : { no_set_by_set: "The file of this activity holds no set." };
+    } catch (error) {
+      if (error instanceof RefusedKey) throw error;
+      console.warn(JSON.stringify({ level: "warn", message: "sets", source: "garmin", error: String(error) }));
+      return { no_set_by_set: error instanceof SourceError ? `Garmin does not give the file of this activity (${error.status}).` : "The file of this activity could not be read." };
+    }
   }
 
   /** Garmin only keeps the exercises in its list of activities, and `workouts` is empty unless a planned one was followed. */
@@ -298,7 +305,7 @@ class GarminReader implements Reader {
     const [activity, followed, sets] = await Promise.all([this.get(READS.activity!.path({ id, day: "", from: "", to: "" })), this.get(`/activity-service/activity/${id}/workouts`).catch(() => null), this.sets(id)]);
     const day = String((activity as Json | null)?.summaryDTO?.startTimeLocal ?? "").slice(0, 10);
     const listed = isDay(day) ? (await collect(this.pages(day, day))).find((a) => String(a.activityId) === id) : undefined;
-    return { workout_followed: followed, summarizedExerciseSets: listed?.summarizedExerciseSets, ...(sets.length ? { set_by_set: sets } : {}) };
+    return { workout_followed: followed, summarizedExerciseSets: listed?.summarizedExerciseSets, ...("set_by_set" in sets || listed?.summarizedExerciseSets ? sets : {}) };
   }
 
   async read(what: string, input: Record<string, string | undefined>, today: string, timezone: string): Promise<unknown> {

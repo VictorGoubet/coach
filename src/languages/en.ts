@@ -269,6 +269,8 @@ export const en = {
     show_body: "Show the silhouette and the rank",
     watch: "I only wear my watch for sport",
     watch_note: "Sleep, resting heart rate, steps, stress and energy of the day are then no longer shown or counted. Your sessions still are.",
+    watch_exercises: "Trust the exercises my watch recognises",
+    watch_exercises_note: "Without it, only the time, the heart rate and the total of sets and repetitions count. The details come from what you tell your coach.",
     show_body_note: "Without them, Me shows no weight, no body fat and no rank.",
   },
 

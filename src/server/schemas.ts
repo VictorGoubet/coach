@@ -11,6 +11,7 @@ const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "expected a time writ
 const id = z.number().int().positive().max(2_147_483_647);
 const label = z.string().trim().min(1).max(200);
 const text = z.string().max(50_000);
+const aim = z.string().max(1000);
 
 const measureKey = { name: label, subject: label.optional() };
 
@@ -67,12 +68,15 @@ export const parseExercises = (value: unknown): Exercise[] => parse(exercises, v
 
 /** Null removes a field. */
 const nullable = <T extends z.ZodRawShape>(shape: T) => Object.fromEntries(Object.entries(shape).map(([k, v]) => [k, (v as z.ZodType).nullable()])) as unknown as { [K in keyof T]: z.ZodNullable<T[K]> };
+/** An exercise done or written otherwise. Null when it goes away. */
+const changed = { was: label.optional(), is: z.strictObject({ ...nullable(exercise.shape), name: label.optional() }).nullable() };
+export type Changed = z.output<z.ZodObject<typeof changed>>;
 /** One exercise of a session, without sending the others. */
 const adjustment = z.strictObject({
   session: label.optional(),
   planned_id: id.optional(),
-  was: label.optional(),
-  is: z.strictObject({ ...nullable(exercise.shape), name: label.optional() }).nullable().optional(),
+  was: changed.was,
+  is: changed.is.optional(),
   /** What changes of the session itself: its day, its length, its aim. */
   set: z.lazy(() => z.strictObject({ ...nullable(sessionFields), title: label.optional() })).optional(),
   after: label.optional(),
@@ -133,6 +137,8 @@ const choice = z.strictObject({
   title: label,
   /** Nothing to do then. */
   rest: z.boolean().optional(),
+  duration: label.optional(),
+  aim: aim.optional(),
   content: text.optional(),
   exercises: exercises.optional(),
   measures: z.array(measureValue).optional(),
@@ -145,6 +151,8 @@ const plannedFields = {
   start: day,
   end: day.optional(),
   time: time.nullable().optional(),
+  duration: label.nullable().optional(),
+  aim: aim.nullable().optional(),
   content: text.nullable().optional(),
   exercises: exercises.nullable().optional(),
   silence: z.enum(["done", "optional", "unknown"]),
@@ -300,7 +308,7 @@ const sessionFields = {
   times: z.number().int().min(1).max(21).optional(),
   duration: label.optional(),
   group: label.optional(),
-  aim: z.string().max(1000).optional(),
+  aim: aim.optional(),
   content: text.optional(),
   exercises: exercises.optional(),
   /** Done now and then: nothing is expected. */
@@ -357,6 +365,8 @@ export const saveSchema = z.strictObject({
       body: z.boolean().optional(),
       /** When a watch is worn. Only for sport, what it says of the rest of the day means nothing. */
       watch: z.enum(["always", "sport"]).optional(),
+      /** Whether the exercises it recognises count, or only the time, the heart rate and the totals. */
+      watch_exercises: z.boolean().optional(),
     })
     .optional(),
   measures: z
@@ -377,9 +387,12 @@ export const saveSchema = z.strictObject({
         planned_id: id.nullable().optional(),
         replaces: id.optional(),
         measures: z.array(measureValue).default([]),
+        /** Its exercises are those planned, but for the exceptions. */
+        as_planned: z.boolean().optional(),
+        except: z.array(z.strictObject(changed)).max(40).default([]),
         /** What they ate, when a dish says what it is worth. */
         dishes: z.array(z.strictObject({ name: label, portions: z.number().positive().max(50).default(1) })).max(20).default([]),
-      }),
+      }).refine((e) => e.as_planned || !e.except.length, "`except` goes with `as_planned: true`"),
     )
     .default([]),
   planned: z

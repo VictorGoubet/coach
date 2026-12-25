@@ -129,6 +129,7 @@ export function Today() {
       {!extra.length && !shown.planned.length && !shown.moved.length && shown.day < data.today && <section><p className="note">{t.nothing_noted}</p></section>}
 
       <div className="board">
+        <div className="side">
         {shown.day === data.today && <Direction />}
         <section className="rows">
           {sessions.length > 0 && (
@@ -151,6 +152,7 @@ export function Today() {
           ))}
           {shown.day === data.today && <Next events={data.events} today={data.today} />}
         </section>
+        </div>
 
         <Views views={data.views} />
       </div>

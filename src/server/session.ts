@@ -85,7 +85,7 @@ export async function sessionPage(store: Store, from: string, id: number): Promi
   const shown = planned ?? agreed;
   if (!shown) throw new UserError("This session does not exist.", 404);
   return {
-    title: shown.title, type: shown.type ?? "", today: await store.today(), agreed, planned, aim: agreed?.aim ?? null, duration: agreed?.duration ?? null,
+    title: shown.title, type: shown.type ?? "", today: await store.today(), agreed, planned, aim: shown.aim ?? null, duration: shown.duration ?? null,
     content: shown.content ?? "", blocks: await blocks(store, shown.exercises ?? []),
   };
 }

@@ -17,6 +17,8 @@ ALTER TABLE person ADD COLUMN IF NOT EXISTS height DOUBLE PRECISION;
 ALTER TABLE person ADD COLUMN IF NOT EXISTS body BOOLEAN NOT NULL DEFAULT true;
 ALTER TABLE person ADD COLUMN IF NOT EXISTS shape JSONB;
 ALTER TABLE person ADD COLUMN IF NOT EXISTS watch TEXT NOT NULL DEFAULT 'always' CHECK (watch IN ('always', 'sport'));
+-- Whether the exercises a watch recognises by itself are worth something for this person.
+ALTER TABLE person ADD COLUMN IF NOT EXISTS watch_exercises BOOLEAN NOT NULL DEFAULT true;
 INSERT INTO person (id) VALUES (1) ON CONFLICT DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS message (
@@ -61,6 +63,9 @@ ALTER TABLE planned ADD COLUMN IF NOT EXISTS why TEXT NOT NULL DEFAULT '';
 -- What it depends on, in the order to ask it, and which one it was, from 1.
 ALTER TABLE planned ADD COLUMN IF NOT EXISTS choices JSONB NOT NULL DEFAULT '[]';
 ALTER TABLE planned ADD COLUMN IF NOT EXISTS chosen INTEGER;
+-- Its own, when that day differs from the program.
+ALTER TABLE planned ADD COLUMN IF NOT EXISTS aim TEXT;
+ALTER TABLE planned ADD COLUMN IF NOT EXISTS duration TEXT;
 CREATE INDEX IF NOT EXISTS planned_days ON planned(person_id, end_day);
 
 CREATE TABLE IF NOT EXISTS entry (

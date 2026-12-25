@@ -48,6 +48,9 @@ An activity counts at once, unless that day already has something told, planned 
 waits for the coach, so that nothing counts twice. What the coach writes about it takes its place. What the person
 erases does not come back.
 
+What a source recognised by itself is marked `guessed` until the person confirms it. For who does not trust it
+(`person.watch_exercises`), every reading leaves it out: `BELIEVED` in `store.ts` is that condition.
+
 ### Add a source
 1. Write a `Connector` (`sources/source.ts`) in its own file. `garmin.ts` is the example.
 2. Add it to `CONNECTORS` in `sources/index.ts`.

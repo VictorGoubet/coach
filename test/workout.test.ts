@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allCards } from "../src/server/cards.ts";
+import { allCards, picturesFor } from "../src/server/cards.ts";
 import { essential, more } from "../src/server/context.ts";
 import { FIGURES } from "../src/server/names.ts";
 import { closePictures, pictureOf, readPicture } from "../src/server/pictures.ts";
@@ -163,4 +163,14 @@ test("the program fills each week by itself, and a change stays in its own week"
   assert.equal(legs!.adapted, false);
   await store.save({ adjust: [{ planned_id: legs!.id!, was: "squat", is: { sets: 2 } }] });
   assert.equal((await week(store)).items.find((x) => x.title === "Legs")!.adapted, true);
+});
+
+test("the coach sees the picture an exercise has, next to others close to it", async () => {
+  const { store } = await fakeStore();
+  await store.save({ exercise_cards: [{ name: "rowing sur banc", picture: "dumbbell incline row" }] });
+  const { chosen, others } = await picturesFor(store, "rowing sur banc");
+  assert.equal(chosen, "Dumbbell_Incline_Row");
+  assert.ok(others.length > 1 && others.length <= 4 && !others.includes(chosen!));
+  assert.ok((await picturesFor(store, "rowing sur banc", "hip thrust")).others[0]!.includes("Hip_Thrust"));
+  assert.deepEqual(await picturesFor(store, "zzz"), { chosen: null, others: [] });
 });
