@@ -81,3 +81,7 @@ Node, TypeScript, Hono, React and Postgres, on Vercel and Neon or any machine wi
 | [Architecture](docs/architecture.md) | The code, its modules, how to develop and extend it |
 | [Contributing](.github/CONTRIBUTING.md) | Report a problem, suggest a change |
 | [Design notes](docs/history/) | How it was thought out: vision, decisions, first specification |
+
+## License
+
+[MIT](LICENSE)

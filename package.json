@@ -2,6 +2,7 @@
   "name": "coach",
   "private": true,
   "version": "1.21.0",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.18"
