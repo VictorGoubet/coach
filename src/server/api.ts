@@ -7,9 +7,12 @@ import { Auth, type Credentials } from "./auth.ts";
 import { HOOK_LIMIT, essential, more, turn } from "./context.ts";
 import type { Database } from "./db.ts";
 import { SECURITY_HEADERS } from "./headers.ts";
+import { allCards } from "./cards.ts";
 import { page } from "./page.ts";
+import { readPicture } from "./pictures.ts";
 import { goalsOf, profile } from "./profile.ts";
-import { program } from "./program.ts";
+import { agreedSessions, program } from "./program.ts";
+import { sessionPage, week } from "./session.ts";
 import { type MessageInput, UserError, messageSchema, parse } from "./schemas.ts";
 import { type SourceOptions, Sources } from "./sources/index.ts";
 import { stats } from "./stats.ts";
@@ -63,8 +66,8 @@ export function createApp(database: Database, credentials: Credentials, options:
   app.get("/health", (c) => c.json({ ok: true }));
 
   app.use("/api/*", async (c, next) => {
-    c.header("Cache-Control", "no-store");
     await next();
+    if (!c.res.headers.has("Cache-Control")) c.header("Cache-Control", "no-store");
   });
 
   app.post("/api/login", bodyLimit({ maxSize: 10_000, onError: tooLarge }), async (c) => {
@@ -113,6 +116,11 @@ export function createApp(database: Database, credentials: Credentials, options:
   });
   app.get("/api/sources/:source/:what", async (c) => c.json(await sources.get(c.req.param("source")).read(c.req.param("what"), c.req.query())));
 
+  app.get("/api/pictures/:id/:frame", async (c) => {
+    const bytes = await readPicture(c.req.param("id"), c.req.param("frame"), options.sources?.fetch ?? fetch);
+    return c.body(bytes, 200, { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=31536000, immutable" });
+  });
+
   /** The coach always starts from what the watch knows now. */
   app.on(["GET", "POST"], ["/api/context", "/api/messages"], async (c, next) => {
     if (c.req.query("level") !== "more") await sources.refresh();
@@ -159,6 +167,7 @@ export function createApp(database: Database, credentials: Credentials, options:
   app.get("/api/trends/:id", async (c) => c.json(await trend(c.get("store"), number(c, "id"), c.req.query("days"), c.req.query("type"))));
   app.get("/api/show/:kind/:id", async (c) => c.json(await c.get("store").show(c.req.param("kind"), number(c, "id"))));
   app.get("/api/program", async (c) => c.json(await program(c.get("store"))));
+  app.get("/api/exercises", async (c) => c.json(await allCards(c.get("store"), (await agreedSessions(c.get("store"))).flatMap((s) => s.exercises ?? []))));
   app.get("/api/traits", async (c) => c.json(await c.get("store").traits()));
   app.get("/api/documents", async (c) => c.json(await c.get("store").documents()));
 
@@ -177,6 +186,8 @@ export function createApp(database: Database, credentials: Credentials, options:
   // --- for the page ---
 
   app.get("/api/person", async (c) => c.json(await c.get("store").person()));
+  app.get("/api/week", async (c) => c.json(await week(c.get("store"))));
+  app.get("/api/session/:from/:id", async (c) => c.json(await sessionPage(c.get("store"), c.req.param("from"), number(c, "id"))));
   app.get("/api/goals", async (c) => c.json(await goalsOf(c.get("store"))));
   app.get("/api/profile", async (c) => c.json(await profile(c.get("store"))));
   app.get("/api/page", async (c) => c.json(await page(c.get("store"))));

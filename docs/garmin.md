@@ -23,6 +23,9 @@ Garmin has some. It takes a few openings of the page: the settings say how far b
 An activity on a day with a planned session, or with one you already told, does not count until the coach has
 matched them. Nothing counts twice.
 
+The watch often takes one exercise for another. The coach and the page suggest what it most likely was, from the session planned, the order, the
+muscle and the load, and nothing changes until you say yes.
+
 Reading happens when the page or the discussion is opened, at most every ten minutes. The watch must have
 synced with the phone before. If Garmin does not answer, the rest works normally.
 

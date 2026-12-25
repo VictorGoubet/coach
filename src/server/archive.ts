@@ -8,7 +8,7 @@ import { indexable } from "./store.ts";
 /** In an order that respects the links between tables. Sign-ins and failures are not the person's data. */
 const TABLES = [
   "person", "message", "message_link", "planned", "entry", "measure", "measure_value", "target", "day_coverage",
-  "document", "document_version", "photo", "view", "layout", "program", "trait", "search_index", "source_seen", "backup_run",
+  "document", "document_version", "photo", "view", "layout", "program", "exercise", "trait", "search_index", "source_seen", "backup_run",
 ];
 /** `words` is computed again on the way back; photos travel as files. */
 const LEFT_OUT = new Set(["bytes", "words"]);

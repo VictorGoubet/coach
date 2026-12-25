@@ -42,6 +42,7 @@ question per screen: what now, where you are going, what happened, and who you a
   own.
 - **Where you are**: a silhouette in 3D shaped by your figures, a rank for your age and sex from Mortal to Zeus, your
   goals, and what the coach makes of it.
+- **A session to follow**: each exercise with its pictures, sets, rest and your last time. Machine taken or a pain? Say it, and the session changes.
 - **Nothing to fill in**: a planned session you say nothing about is done, and food you say nothing about is unknown.
 - **Your watch comes along**: Garmin connects in two minutes, with every past activity, sleep and recovery. Other
   sources can be added beside it.

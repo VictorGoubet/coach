@@ -9,6 +9,7 @@ import { Me } from "./Me.tsx";
 import { Program } from "./Program.tsx";
 import { Photos } from "./Photos.tsx";
 import { Ranks } from "./Rank.tsx";
+import { Session } from "./Session.tsx";
 import { Settings } from "./Settings.tsx";
 import { Share } from "./Share.tsx";
 import "./style.css";
@@ -17,9 +18,13 @@ import { Stats } from "./Trends.tsx";
 
 const TABS = ["today", "program", "trends", "me"] as const;
 /** These open from a tab, without one of their own. */
-const UNDER = { history: "trends", photos: "me", known: "me", rank: "me", share: "me", settings: "me" } as const;
-const SCREENS = [...TABS, "history", "photos", "known", "rank", "share", "settings"] as const;
-const currentScreen = () => SCREENS.find((name) => name === location.hash.slice(1)) ?? "today";
+const UNDER = { history: "trends", photos: "me", known: "me", rank: "me", share: "me", settings: "me", session: "program", planned: "today" } as const;
+const SCREENS = [...TABS, "history", "photos", "known", "rank", "share", "settings", "session", "planned"] as const;
+/** "#session-2" opens the second session of the program, "#planned-12" one planned item. */
+const currentScreen = () => {
+  const [name, id = ""] = location.hash.slice(1).split("-");
+  return { tab: SCREENS.find((s) => s === name) ?? "today", id } as const;
+};
 
 function App() {
   const [signedOut, setSignedOut] = useState(false);
@@ -37,20 +42,27 @@ function App() {
 }
 
 function Pages({ onSignOut }: { onSignOut: () => void }) {
-  const [tab, setTab] = useState(currentScreen);
+  const [{ tab, id }, setTab] = useState(currentScreen);
+  const [last, setLast] = useState<"today" | "program">(currentScreen().tab === "program" ? "program" : "today");
   const { data: person } = useApi<Person>("person");
   useEffect(() => {
     if (person) setLanguage(person.language);
   }, [person]);
   useEffect(() => {
-    const onTab = () => (setTab(currentScreen()), scrollTo(0, 0));
+    const onTab = () => {
+      const next = currentScreen();
+      if (next.tab === "today" || next.tab === "program") setLast(next.tab);
+      setTab(next);
+      scrollTo(0, 0);
+    };
     addEventListener("hashchange", onTab);
     return () => removeEventListener("hashchange", onTab);
   }, []);
-  const under = tab in UNDER ? UNDER[tab as keyof typeof UNDER] : tab;
+  const from = tab === "session" ? "program" : tab === "planned" ? last : null;
+  const under = from ?? (tab in UNDER ? UNDER[tab as keyof typeof UNDER] : tab);
   return (
     <>
-      <main key={under === "trends" ? under : tab}>
+      <main key={under === "trends" ? under : `${tab}${id}`}>
         {tab === "today" && <Today />}
         {tab === "program" && <Program />}
         {under === "trends" && <Stats journal={tab === "history"} />}
@@ -59,6 +71,7 @@ function Pages({ onSignOut }: { onSignOut: () => void }) {
         {tab === "me" && <Me />}
         {tab === "rank" && <Ranks />}
         {tab === "share" && <Share />}
+        {from && <Session from={tab === "session" ? "program" : "planned"} id={id} back={from} />}
         {tab === "settings" && <Settings onSignOut={onSignOut} />}
       </main>
       <nav>
