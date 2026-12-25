@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { describeExercise } from "./exercises.ts";
 import { optionsOf, same } from "./names.ts";
 import { type Adjustment, type Exercise, type ProgramInput, type ProgramSpec, UserError, parseExercises } from "./schemas.ts";
-import { type Store, normal } from "./store.ts";
+import { type Planned, type Store, normal } from "./store.ts";
 import { addDays, longDay } from "./time.ts";
 
 export interface Program extends ProgramSpec {
@@ -104,7 +104,7 @@ export async function adjust(store: Store, changes: Adjustment[]): Promise<numbe
     if (!session) throw new UserError(`Adjust: no session of the program is called "${change.session}". There are: ${sessions.map((s) => s.title).join(", ") || "none"}.`);
     const exercises = must(adjusted(session.exercises ?? [], change));
     const today = await store.today();
-    const coming = (await store.planned(today, "9999-12-31")).filter((p) => p.state === "planned" && normal(p.title) === normal(session.title));
+    const coming = (await store.planned(today, "9999-12-31")).filter((p) => ahead(p) && normal(p.title) === normal(session.title));
     const own = new Set((await store.db.all<{ id: number }>("SELECT id FROM planned WHERE person_id = ? AND (content <> '' OR exercises <> '[]'::jsonb)", store.personId)).map((r) => r.id));
     if (!change.upcoming) for (const p of coming) if (!own.has(p.id)) await write(p.id, p.exercises);
     await saveProgram(store, { sessions: sessions.map((s) => (s === session ? { ...s, exercises } : s)), why: change.why });
@@ -120,12 +120,15 @@ export async function adjust(store: Store, changes: Adjustment[]): Promise<numbe
   return [...new Set(changed)];
 }
 
+/** Still to come, even if something in life puts it on hold. */
+export const ahead = (p: Planned) => p.state === "planned" || p.state === "paused";
+
 /** What is agreed must reach the calendar, or Today stays empty. */
 export async function unplanned(store: Store): Promise<string | undefined> {
   const agreed = await program(store);
   const today = await store.today();
   if (!agreed?.sessions?.length || (agreed.to && agreed.to < today)) return undefined;
-  if ((await store.planned(addDays(today, 1), addDays(today, 14))).some((p) => p.state === "planned")) return undefined;
+  if ((await store.planned(addDays(today, 1), addDays(today, 14))).some(ahead)) return undefined;
   return "The program is agreed but none of its sessions is planned for the next two weeks, so their page is empty: create the planned items now, 3 to 4 weeks ahead. When the day is free, give a start and an end.";
 }
 

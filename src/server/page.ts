@@ -1,7 +1,7 @@
 import { UserError, type ViewSpec } from "./schemas.ts";
 import { type SourceStatus, sourceStatus } from "./sources/index.ts";
 import { type StatsResult, stats } from "./stats.ts";
-import type { Carded, Entry, Planned, Store, WatchToday } from "./store.ts";
+import type { Carded, Entry, LifeEvent, Planned, Store, WatchToday } from "./store.ts";
 import { addDays, weekStart } from "./time.ts";
 
 export type ResolvedView =
@@ -19,6 +19,8 @@ export interface PageData {
   today: string;
   week: { day: string; planned: Planned[]; entries: Carded[]; watch: WatchToday | null }[];
   this_week: Planned[];
+  /** Those of the week, then what comes. */
+  events: LifeEvent[];
   planned_today: Planned[];
   planned_tomorrow: Planned[];
   sources: SourceStatus[];
@@ -96,6 +98,7 @@ export async function page(store: Store): Promise<PageData> {
       watch: watch.find((w) => w.day === day) ?? null,
     })),
     this_week: visible.filter((p) => p.start !== p.end && p.start <= addDays(monday, 6)),
+    events: (await store.events()).filter((e) => (e.end ?? "9999") >= monday && e.start <= addDays(today, 21)),
     planned_today: on(today).filter((p) => p.start === p.end),
     planned_tomorrow: on(addDays(today, 1)).filter((p) => p.start === p.end),
     sources: await sourceStatus(store.db),

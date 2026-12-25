@@ -1,5 +1,5 @@
 import { type Reduction, type StatsInput, parse, statsSchema } from "./schemas.ts";
-import type { Store } from "./store.ts";
+import type { LifeEvent, Store } from "./store.ts";
 import { diffDays, weekStart } from "./time.ts";
 
 interface Contribution {
@@ -32,6 +32,8 @@ export interface StatsResult extends Figure {
   /** Days with data not marked complete. A sum still counts them, so it is too low; other figures leave them out. */
   days_incomplete: number;
   incomplete_counted: boolean;
+  /** What was going on in their life meanwhile. */
+  events: Pick<LifeEvent, "title" | "start" | "end">[];
   /** Days of the period without any usable data. */
   days_unknown: number | null;
 }
@@ -122,6 +124,7 @@ export async function stats(store: Store, input: StatsInput): Promise<StatsResul
   const start = (day: string) =>
     q.by === "week" ? weekStart(day) : q.by === "month" ? `${day.slice(0, 7)}-01` : day;
 
+  const during = q.by === "total" || !from ? [] : (await store.events()).filter((e) => !e.feeling && e.start <= to && (e.end ?? to) >= from);
   return {
     measure: measure.subject ? `${measure.name} / ${measure.subject}` : measure.name,
     unit: measure.unit,
@@ -133,6 +136,7 @@ export async function stats(store: Store, input: StatsInput): Promise<StatsResul
     days_supposed: days.filter((d) => d.supposed).length,
     days_incomplete: incomplete,
     incomplete_counted: counted,
+    events: during.map(({ title, start, end }) => ({ title, start, end })),
     days_unknown: from ? diffDays(from, to) + 1 - days.length - (counted ? 0 : incomplete) : null,
   };
 }

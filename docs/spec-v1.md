@@ -62,6 +62,7 @@ Everything carries `person_id`. No table or field name is about sport.
 | `layout` | How a type of activity is shown: validated JSON description, one per type |
 | `program` | What is agreed for now, as validated JSON: only the title is required. One row per change, with its reason |
 | `exercise` | What was said of an exercise whatever the session: other names, muscles, gear, usual load, picture, free fields. Its last time, best and progress are computed from the journal |
+| `event` | What life brings: free title and type, first and last day (none while nobody knows), effect on the sessions, feeling, note, and when to ask how it went |
 | `trait` | Any fact about the person that is not a figure to follow: free name, value and topic, and who wrote it |
 | `source` | For each connected source: encrypted key and state of the reading. Never in the export |
 | `source_seen` | What has already arrived from a source, or what the person erased and must not come back |
@@ -75,6 +76,7 @@ the discussions in Claude is deleted in Claude: the coach reminds the person of 
 Full rules in [time.md](time.md).
 - The state of a planned item is computed when reading: if nothing is said and the period is over, `silence`
   decides. A session is `done`, nutrition is `unknown`. An `optional` session is unknown too, and counts once confirmed.
+- A session that falls inside an event with the effect `pause` is `paused`: neither done nor missed, even when the event is told afterwards.
 - Answers always distinguish "assumed" and "confirmed".
 - An assumed session counts with its **planned** volume (10 km, 1 h). Totals give both parts.
 - After more than 7 days without any message, the rule does not change, but the coach asks a single question
@@ -147,13 +149,14 @@ In the language the person chooses in the settings, French by default. Designed 
 
 Each screen answers one question, and each thing has one place.
 
-- **Today**, what now: any day of the week with what was planned, done and measured, one tap to say that a session was done or not, tomorrow, then the coach's views without
+- **Today**, what now: what is going on in their life, whether they are getting closer to their goal, any day of the week with what was planned, done and measured, one tap to say that a session was done or not, tomorrow, then the coach's views without
   figures.
 - **A session**, opened from Today or Program: its steps in order with pictures, sets, load, rest and gear, those done one after the other
   held together, alternatives with their own load, and for each one the last time, the best and the notes. It follows what the coach changes while it is being done.
-- **Program**, where they are going, in three parts:
+- **Program**, where they are going, in four parts:
   - The week: its sessions whatever the day, each one to open or tick, with a choice by type when there are many.
   - The goals, in one card: in words, then as figures.
+  - What is coming in their life, if anything is.
   - The details, folded: what the person and the coach agreed on, with its phases and free blocks, and what changed with the reason. Nothing
     still being discussed shows.
 - **Stats**, what happened, with one filter by type of activity:
@@ -167,6 +170,13 @@ Each screen answers one question, and each thing has one place.
 - **Photos**, opened from Me next to the silhouette: add from the phone, gallery by date. Also a fallback if the photos of
   the discussion cannot be retrieved.
 - **Settings**, opened from Me: sources, birth date, sex and height, language, export.
+
+### Towards the goal
+`src/server/direction.ts` answers one question, in the same words for the page and for the coach. It keeps two things apart, because one proves nothing without the other:
+- **The work**, over 4 weeks: sessions done out of those planned, or active days next to their usual when few are planned. About a third holds, three quarters builds.
+- **The results**, over 8 weeks: each target without a rhythm, the strength on the exercises of the program, VO2 max. A change counts when it stands out from the scatter of the points around their line.
+
+Good work without results gives "stalled", which questions the plan. Work without any figure gives "unmeasured". Two weeks or more of pause in four give no verdict.
 
 View components: curve, bars, key figure, calendar, list, text.
 

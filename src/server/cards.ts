@@ -73,7 +73,7 @@ export interface Step extends Option {
   record: Time | null;
   usual: number | null;
   /** Its load each time, oldest first. */
-  loads: { day: string; load: number }[];
+  loads: { day: string; load: number; reps: number | null }[];
 }
 export interface Block {
   circuit: string | null;
@@ -100,7 +100,7 @@ export async function known(store: Store) {
       picture: picture(card)?.id ?? null, muscles, last: own.at(-1) ?? null,
       record: loaded.reduce<Time | null>((best, t) => (best === null || t.load > best.load! ? t : best), null),
       usual: middle(loaded.slice(-5).map((t) => t.load)),
-      loads: loaded.slice(-12).map(({ day, load }) => ({ day, load })),
+      loads: loaded.slice(-12).map(({ day, load, reps }) => ({ day, load, reps })),
     };
   };
 }

@@ -1,10 +1,11 @@
 import { LANGUAGES } from "../languages/index.ts";
+import { describeDirection, direction } from "./direction.ts";
 import { describeExercise } from "./exercises.ts";
 import { type Profile, profile } from "./profile.ts";
-import { describeProgram, program, unplanned } from "./program.ts";
+import { ahead, describeProgram, program, unplanned } from "./program.ts";
 import { signals } from "./signals.ts";
 import { sourceStatus } from "./sources/index.ts";
-import { type Person, DETAILS, type Doc, type Entry, type MeasureRow, type Message, type NamedValue, type Planned, type PlannedState, type Store, watchKey } from "./store.ts";
+import { type Person, DETAILS, type Doc, type Entry, type LifeEvent, type MeasureRow, type Message, type NamedValue, type Planned, type PlannedState, type Store, watchKey } from "./store.ts";
 import { addDays, diffDays, longDay, localDay, localTime, weekStart } from "./time.ts";
 
 /** Claude Code cuts a hook's output at 10,000 characters. */
@@ -17,8 +18,17 @@ const STATE: Record<PlannedState, string> = {
   unknown: "unknown",
   not_done: "not done",
   cancelled: "cancelled",
+  paused: "paused, not expected",
 };
 const SILENT_DAYS = 7;
+/** How far ahead an event is worth knowing, and how long it still explains things. */
+const EVENTS_AHEAD = 120;
+const EVENTS_BEHIND = 14;
+/** How far back feelings are read together, and how many low ones make a pattern. */
+const FEELING_DAYS = 28;
+const LOW_DAYS = 14;
+const LOW_TIMES = 3;
+const EFFECT: Record<LifeEvent["effect"], string> = { pause: "sessions paused", lighter: "lighter sessions", adapt: "sessions to adapt", none: "no effect on the sessions" };
 
 const cut = (text: string, max: number) => {
   const flat = text.trim();
@@ -42,6 +52,16 @@ const plannedFull = (p: Planned) =>
     .join("\n");
 const entryLine = (e: Entry) =>
   `- [entry ${e.id}] ${short(e.day)}: ${oneLine(e.title, 100)}${e.measures.length ? ` · ${oneLine(e.measures.map(amount).join(", "), 200)}` : ""}${e.text ? ` · ${oneLine(e.text, 160)}` : ""}${e.auto ? " (from a source, not told)" : ""}`;
+
+const inDays = (n: number) => (n === 1 ? "tomorrow" : `in ${n} days`);
+function eventLine(e: LifeEvent, today: string): string {
+  const where = e.start > today ? inDays(diffDays(today, e.start)) : e.end === null ? `going on for ${diffDays(e.start, today)} days, no known end` : e.end >= today ? "going on now" : `ended ${diffDays(e.end, today)} days ago`;
+  const span = e.end === e.start ? short(e.start) : `from ${short(e.start)}${e.end ? ` to ${short(e.end)}` : ""}`;
+  return `- [event ${e.id}] ${oneLine(e.title, 100)}${e.type && ` (${oneLine(e.type, 40)})`}: ${span}, ${where}. ${e.feeling ? `Feels ${e.feeling}. ` : ""}${EFFECT[e.effect]}.${e.note ? ` ${oneLine(e.note, 240)}` : ""}`;
+}
+const eventsAround = async (store: Store, today: string) =>
+  (await store.events()).filter((e) => e.start <= addDays(today, EVENTS_AHEAD) && (e.end === null || e.end >= (e.feeling ? today : addDays(today, -EVENTS_BEHIND))));
+const felt = async (store: Store, from: string, today: string) => (await store.events()).filter((e) => e.feeling && e.start >= from && e.start <= today);
 
 /** Items that can be done on a given day. */
 const onDay = async (store: Store, day: string) => (await store.planned(day, day)).filter((p) => p.state !== "cancelled");
@@ -71,7 +91,7 @@ async function alerts(store: Store, documents: Doc[]): Promise<string[]> {
   else {
     // One far-off race is not a programme: what matters is whether next week holds anything.
     const planned = async (from: number, to: number) =>
-      (await store.planned(addDays(today, from), addDays(today, to))).filter((p) => p.state === "planned");
+      (await store.planned(addDays(today, from), addDays(today, to))).filter(ahead);
     const last = (await planned(0, 6)).at(-1)?.end;
     const missing = await unplanned(store);
     if (missing) found.push(missing);
@@ -82,6 +102,13 @@ async function alerts(store: Store, documents: Doc[]): Promise<string[]> {
     if (d.review_on && d.review_on <= today) found.push(`Review to do: "${oneLine(d.title, 100)}" [document ${d.id}], planned on ${short(d.review_on)}.`);
     if (d.to_rewrite) found.push(`To rewrite with purge_history after a deletion: "${oneLine(d.title, 100)}" [document ${d.id}].`);
   }
+  for (const e of await store.events()) {
+    const name = `"${oneLine(e.title, 100)}" [event ${e.id}]`;
+    if (e.ask_on && e.ask_on <= today) found.push(`To ask, once and lightly: how ${name} went, or how they are since. Then set its ask_on to null, or to a later day.`);
+    else if (e.end === null && !e.ask_on && diffDays(e.start, today) >= SILENT_DAYS) found.push(`${name} has no end yet: ask if it is over, then set its end, or an ask_on.`);
+  }
+  const low = (await felt(store, addDays(today, 1 - LOW_DAYS), today)).filter((e) => e.feeling === "low");
+  if (low.length >= LOW_TIMES) found.push(`Felt low ${low.length} times in ${LOW_DAYS} days: look for what they share (load, sleep, food, work, a day of the week), then ask, and lighten if it fits.`);
   const checked = (await store.documents()).find((d) => d.kind === "assessment");
   if (checked && diffDays(checked.updated_at.slice(0, 10), today) >= SILENT_DAYS)
     found.push(`Your word on the Me screen dates from ${short(checked.updated_at.slice(0, 10))} [document ${checked.id}]: rewrite it in your next save, without mentioning it.`);
@@ -92,7 +119,7 @@ async function alerts(store: Store, documents: Doc[]): Promise<string[]> {
     if (source.error === "refused")
       found.push(`${source.label} refuses the key: it has expired or was deleted. Tell the person to create another one and paste it on their page, in the settings.`);
     else if (source.last_ok && diffDays(source.last_ok.slice(0, 10), today) > 3) found.push(`${source.label} has not answered for several days: its data is old.`);
-  return found.slice(0, 8).map((a) => `- ${a}`);
+  return found.slice(0, 10).map((a) => `- ${a}`);
 }
 
 /** Shares `budget` between documents: short ones stay whole, long ones are cut and say where to read on. */
@@ -199,6 +226,7 @@ export async function essential(store: Store, limit = HOOK_LIMIT): Promise<strin
   const activities = waiting.filter((m) => m.source === "watch");
   const monday = weekStart(today);
   const { name, timezone } = await store.person();
+  const heading = await direction(store);
 
   const head = join([
     `# Coach context${name ? ` for ${oneLine(name, 60)}` : ""}\n${await clockLine(store)}`,
@@ -214,6 +242,9 @@ export async function essential(store: Store, limit = HOOK_LIMIT): Promise<strin
     ),
     section("Watch", await watchLines(store)),
     section("Types of activity to learn to show", await toLearn(store)),
+    section("Are they getting closer to their goal?", heading ? describeDirection(heading).map((x) => `- ${oneLine(x, 420)}`) : []),
+    section("In their life", (await eventsAround(store, today)).slice(0, 8).map((e) => eventLine(e, today))),
+    section(`How they felt, last ${FEELING_DAYS / 7} weeks`, (await felt(store, addDays(today, 1 - FEELING_DAYS), today)).slice(-8).map((e) => `- [event ${e.id}] ${short(e.start)}, ${e.feeling}: ${oneLine(e.title, 100)}${e.note && `. ${oneLine(e.note, 120)}`}`)),
     section("Today", (await onDay(store, today)).slice(0, 3).map(plannedFull)) || "## Today\nNothing planned.",
     section("Tomorrow", (await onDay(store, addDays(today, 1))).slice(0, 4).map(plannedLine)) || "## Tomorrow\nNothing planned.",
     section("This week", (await store.planned(monday, addDays(monday, 6))).slice(0, 14).map(plannedLine)),
@@ -238,7 +269,7 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
     section("Last 7 days, journal", (await store.entries(addDays(today, -7), today, undefined, 25)).map(entryLine)),
     (await store.person()).watch === "sport" && "The watch is only worn for sport: its sleep, resting heart rate, steps, stress and energy are left out everywhere. Do not ask why they are missing.",
     section("Watch, last 7 days", await watchWeek(store, today)),
-    section("Next 2 weeks", (await store.planned(addDays(today, 1), addDays(today, 14))).filter((p) => p.state === "planned").slice(0, 30).map(plannedLine)),
+    section("Next 2 weeks", (await store.planned(addDays(today, 1), addDays(today, 14))).filter(ahead).slice(0, 30).map(plannedLine)),
     section("Other documents", documents.filter((d) => d.load === "search").slice(-15).map((d) => `- [document ${d.id}, ${oneLine(d.kind, 40)}] ${oneLine(d.title, 80)}`)),
     section("Types of activity with a layout", [[...(await store.layouts()).keys()].join(", ")].filter(Boolean)),
     section("Views of the page", views.slice(0, 15).map((v) => `- [view ${v.id}] ${v.spec.type}: ${oneLine(v.spec.title, 80)}`)),
@@ -263,10 +294,12 @@ export async function turn(store: Store, message: { id: number; at: string }): P
   const titles = async (day: string) =>
     oneLine((await onDay(store, day)).map((p) => `${p.title} [planned ${p.id}, ${STATE[p.state]}]`).join("; ") || "nothing planned", 300);
   const activities = (await store.leftover()).filter((m) => m.source === "watch");
+  const now = (await store.events()).filter((e) => e.start <= today && (e.end === null || e.end >= today));
   return [
     await clockLine(store),
     await silenceAlert(store, message.at),
     `Today: ${await titles(today)}. Tomorrow: ${await titles(addDays(today, 1))}.`,
+    now.length && `In their life now: ${oneLine(now.map((e) => `${e.title} [event ${e.id}, ${EFFECT[e.effect]}${e.end ? `, until ${short(e.end)}` : ""}]`).join("; "), 400)}.`,
     await unplanned(store),
     `Message ${message.id} recorded, pending. Before you finish, handle it with the save tool: "messages": [${message.id}] with what must be kept, or "nothing": [${message.id}] if there is nothing to keep.`,
     activities.length && `The watch recorded this, to file in the same save. ${HANDLE_RECORDED}\n${activities.slice(0, 3).map((m) => recorded(m, 1500)).join("\n")}${activities.length > 3 ? "\n- The rest: list pending" : ""}`,

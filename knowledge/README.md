@@ -10,6 +10,8 @@ they respond; this says where to start and what to expect.
 | [endurance](endurance.md) | Easy and hard share, intervals, long runs and injury, taper, heat, heart rate, shoes, team and combat sports, swimming |
 | [recovery](recovery.md) | Signs that need a doctor, sleep, soreness, pain, tendons, back, knees, illness, overtraining, pregnancy, what a watch is worth |
 | [nutrition](nutrition.md) | Protein, losing fat, gaining muscle, fuel for effort, supplements, alcohol, body fat figures |
+| [life](life.md) | Stress, grief, the morning after a party, holidays, big meals, travel and jet lag, no equipment, busy work and night shifts |
+| [coaching](coaching.md) | How coaches work: starting from needs, following load and response, telling progress from noise, stalls, feedback, reviews |
 | [habits](habits.md) | Goals, tracking, reminders, missed sessions, rewards, enjoyment, dropout, what an AI coach can and cannot do |
 
 ## Reading an entry

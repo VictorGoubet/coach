@@ -125,6 +125,23 @@ const plannedFields = {
 
 export const plannedItem = z.strictObject(plannedFields);
 
+const eventFields = {
+  title: label,
+  type: label.optional(),
+  start: day.optional(),
+  /** Null while nobody knows when it ends. */
+  end: day.nullable().optional(),
+  /** What it does to the sessions it covers: none is expected, less is, or something else is. */
+  effect: z.enum(["pause", "lighter", "adapt", "none"]),
+  /** How they feel, or expect to: what makes it a signal, and not only a date. */
+  feeling: z.enum(["good", "low"]).nullable().optional(),
+  note: z.string().max(2000).optional(),
+  /** When to ask how it went. */
+  ask_on: day.nullable().optional(),
+};
+const eventNew = z.strictObject(eventFields);
+const eventChange = z.strictObject({ id, remove: z.boolean().optional(), ...z.object(eventFields).partial().shape });
+
 /** Like a union, but the keys present choose the shape, so errors name the field to fix. */
 function either<T extends z.ZodType>(choose: (value: object) => T) {
   const schema = z.unknown().transform((value, ctx) => {
@@ -328,6 +345,7 @@ export const saveSchema = z.strictObject({
       either<typeof documentChange | typeof documentNew>((v) => ("id" in v ? documentChange : documentNew)),
     )
     .default([]),
+  events: z.array(either<typeof eventChange | typeof eventNew>((v) => ("id" in v ? eventChange : eventNew))).default([]),
   exercises: z.array(correction).default([]),
   adjust: z.array(adjustment).default([]),
   exercise_cards: z.array(card).default([]),
@@ -380,7 +398,7 @@ export const searchSchema = z.strictObject({
   query: z.string().max(500).optional(),
   from: day.optional(),
   to: day.optional(),
-  kind: z.enum(["entry", "planned", "document", "message"]).optional(),
+  kind: z.enum(["entry", "planned", "document", "message", "event"]).optional(),
   type: label.optional(),
   limit: z.coerce.number().int().min(1).max(5000).default(30),
 });
@@ -390,6 +408,7 @@ export const forgetSchema = z.strictObject({
   messages: z.array(id).default([]),
   documents: z.array(id).default([]),
   planned: z.array(id).default([]),
+  events: z.array(id).default([]),
   photos: z.array(id).default([]),
   measures: z.array(id).default([]),
 });

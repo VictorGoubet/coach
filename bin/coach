@@ -179,7 +179,7 @@ const object = (description, properties = {}, required = []) => ({ description, 
 const string = (description) => ({ type: "string", description });
 const list = (description, items) => ({ type: "array", description, items });
 const [ids, items] = [{ type: "integer" }, { type: "object" }];
-const kinds = { type: "string", enum: ["entry", "planned", "document", "message"] };
+const kinds = { type: "string", enum: ["entry", "planned", "document", "message", "event"] };
 const text = (value) => [{ type: "text", text: value }];
 
 /** The same commands as tools, so that JSON never goes through a shell. */
@@ -199,6 +199,7 @@ const TOOLS = {
       entries: list("What happened", items),
       planned: list("What is planned, or changes to it", items),
       documents: list("What is true today", items),
+      events: list("What life brings: a trip, a party, an illness, a loss, with what it does to the sessions", items),
       exercises: list("Exercises a watch got wrong, or missed, in an entry", items),
       adjust: list("One exercise changed, removed or added, in the program or for one day", items),
       exercise_cards: list("What is true of an exercise whatever the session", items),
@@ -246,11 +247,11 @@ const TOOLS = {
     run: async ({ kind, id }) => text(await get(`show/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`)),
   },
   list: {
-    ...object("Gives the full list of documents, measures followed (subject: number), pending messages, photos, traits, the program, or the card of each exercise (usual load, last time, best, progress). `pending` leaves out the messages of the last ten minutes: the conversation they were said in handles them.", {
-      what: { type: "string", enum: ["documents", "exercises", "measures", "pending", "photos", "program", "traits"] },
+    ...object("Gives the full list of documents, events of their life, measures followed (subject: number), pending messages, photos, traits, the program, or the card of each exercise (usual load, last time, best, progress). `pending` leaves out the messages of the last ten minutes: the conversation they were said in handles them.", {
+      what: { type: "string", enum: ["documents", "events", "exercises", "measures", "pending", "photos", "program", "traits"] },
     }, ["what"]),
     run: async ({ what }) => {
-      if (!["documents", "exercises", "measures", "pending", "photos", "program", "traits"].includes(what)) throw new Refused("unknown list");
+      if (!["documents", "events", "exercises", "measures", "pending", "photos", "program", "traits"].includes(what)) throw new Refused("unknown list");
       return text(await get(what === "measures" ? "measures?by=name" : what));
     },
   },
@@ -292,7 +293,7 @@ const TOOLS = {
   forget: {
     ...object("Really erases, only if the person asks for it. Then says what may still repeat the fact.", {
       entries: list("", ids), messages: list("", ids), documents: list("", ids),
-      planned: list("", ids), photos: list("", ids), measures: list("", ids),
+      planned: list("", ids), events: list("", ids), photos: list("", ids), measures: list("", ids),
     }),
     run: async (input) => text(JSON.stringify(await post("forget", input))),
   },
@@ -302,7 +303,7 @@ const RPC = {
   initialize: ({ protocolVersion }) => ({
     protocolVersion,
     capabilities: { tools: { listChanged: true } },
-    serverInfo: { name: "coach", version: "1.12.1" },
+    serverInfo: { name: "coach", version: "1.13.0" },
   }),
   ping: () => ({}),
   "tools/list": () => ({

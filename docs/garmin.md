@@ -15,7 +15,7 @@ This is Garmin's official access to your own data: free, read-only, for personal
 | | What it becomes |
 |---|---|
 | **Activities, all sports** | A line in the history, with its duration, distance, climb, heart rate, energy, sets and repetitions. The recent ones also go to the coach, with everything the watch measured, even for an unknown type of activity: it links them to the plan and adds what you say |
-| **Every day** | Measures: sleep and score, heart rate variability, resting heart rate, Body Battery, steps or wheelchair pushes, energy spent, stress, weight, body fat, VO2 max |
+| **Every day** | Measures: sleep and score, heart rate variability, resting heart rate, Body Battery, steps or wheelchair pushes, energy spent, stress, weight, VO2 max, and what a connected scale sends: body fat, muscle, water, bone, visceral fat |
 
 At the first connection, every activity ever recorded comes in, then the daily numbers, latest first, for as long as
 Garmin has some. It takes a few openings of the page: the settings say how far back it is.

@@ -4,6 +4,8 @@ import type { SourceStatus } from "../server/sources/index.ts";
 import type { Carded, Planned } from "../server/store.ts";
 import { addDays } from "../server/time.ts";
 import { api, capital, dayMonth, spoken, useApi, weekday, weekdayDay, weekdayLetter } from "./client.ts";
+import { Direction } from "./Direction.tsx";
+import { Going, Next } from "./Events.tsx";
 import { Icon } from "./Icon.tsx";
 import { Plan } from "./Plan.tsx";
 import { SayActions, Tick, useSaid } from "./Session.tsx";
@@ -30,12 +32,16 @@ function Session({ planned, today, say }: { planned: Planned; today: string; say
   );
 }
 
+/** The words alone: how they are laid out is for the activity itself. */
+const plain = (text: string) => text.replace(/[*_#`]+/g, "").replace(/\s*\n+\s*(- )?/g, " · ").trim();
+
 function Done({ entry }: { entry: Carded }) {
   return (
     <article>
       <p className="state">{[capital(entry.type), entry.time].filter(Boolean).join(" · ")}</p>
       <h2>{entry.title}</h2>
       {entry.card.length > 0 && <p className="figures-line">{entry.card.map(spoken).join(" · ")}</p>}
+      {entry.text && <p className="said">{plain(entry.text)}</p>}
     </article>
   );
 }
@@ -66,7 +72,7 @@ export function Today() {
   const watch = shown.watch ?? (shown.day === data.today ? data.watch : null);
   const week = data.week.flatMap((d) => d.planned).concat(data.this_week);
   // Meals have no "done", and an optional session only counts once done.
-  const sessions = week.filter((p) => p.silence === "done" || (p.silence === "optional" && p.state === "confirmed"));
+  const sessions = week.filter((p) => (p.silence === "done" && p.state !== "paused") || (p.silence === "optional" && p.state === "confirmed"));
   const [told, supposed] = (["confirmed", "supposed"] as const).map((s) => sessions.filter((p) => p.state === s).length) as [number, number];
   return (
     <>
@@ -88,6 +94,9 @@ export function Today() {
           </button>
         ))}
       </div>
+
+      {shown.day === data.today && <Direction />}
+      <Going events={data.events} day={shown.day} />
 
       <section className="hero" key={shown.day}>
         {shown.planned.map((p) => <Session key={p.id} planned={p} today={data.today} say={say} />)}
@@ -111,6 +120,7 @@ export function Today() {
         {shown.day === data.today && (
           <div><p><span className="note">{t.tomorrow}</span><b>{data.planned_tomorrow.map((p) => p.title).join(", ") || t.nothing_planned}</b></p></div>
         )}
+        {shown.day === data.today && <Next events={data.events} today={data.today} />}
       </section>
 
       {watch && <WatchCard watch={watch} today={data.today} />}

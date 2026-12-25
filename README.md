@@ -43,7 +43,10 @@ question per screen: what now, where you are going, what happened, and who you a
 - **Where you are**: a silhouette in 3D shaped by your figures, a rank for your age and sex from Mortal to Zeus, your
   goals, and what the coach makes of it.
 - **A session to follow**: each exercise with its pictures, sets, rest and your last time. Machine taken or a pain? Say it, and the session changes.
-- **Grounded in evidence**: advice starts from [about 400 papers](knowledge/README.md), mostly meta-analyses, each with its dose, its limits and how sure it is, then follows what works for you.
+- **Life comes first**: a holiday, a wedding, the flu, no energy on Friday. Say it in passing: sessions pause, lighten or move, before and after too.
+- **Is it working?** One glance tells whether you are getting closer to your goal, from what you did and what it gave. When nothing moves, the coach questions the plan, not you.
+- **Grounded in evidence**: advice starts from [about 500 papers](knowledge/README.md), mostly meta-analyses, each with its dose, its limits and how sure it is, then follows what works for you. It comes
+  with the repository: every new coach starts with all of it.
 - **Nothing to fill in**: a planned session you say nothing about is done, and food you say nothing about is unknown.
 - **Your watch comes along**: Garmin connects in two minutes, with every past activity, sleep and recovery. Other
   sources can be added beside it.

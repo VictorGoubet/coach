@@ -18,6 +18,7 @@
 | Past session, nothing said | Done (assumed) | Yes |
 | Past session, confirmed or described | Done (confirmed) | Yes, with the details |
 | Past optional session, nothing said | Unknown | No, and nothing is asked |
+| Session inside a pause (illness, holiday, loss), nothing said | On hold | No, and nothing is asked |
 | "I couldn't" | Not done | No, and the coach adapts |
 | Session whose period is not over | Planned | Not yet |
 | Meal or day without information | Unknown | Left out of averages, never counted as zero |

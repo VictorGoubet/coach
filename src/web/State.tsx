@@ -15,13 +15,14 @@ export function Dot({ state }: { state: PlannedState }) {
       )}
       {state === "planned" && <circle cx="8" cy="8" r="5.25" className="ring quiet" />}
       {(state === "not_done" || state === "cancelled") && <path d="M4 8h8" className="ring quiet" />}
+      {state === "paused" && <path d="M6 4.5v7M10 4.5v7" className="ring quiet" />}
       {state === "unknown" && <circle cx="8" cy="8" r="1.75" className="fill quiet" />}
     </svg>
   );
 }
 
 export function Legend({ planned }: { planned: Planned[] }) {
-  const shown = (["confirmed", "supposed", "planned", "not_done", "unknown"] as const).filter((s) => planned.some((p) => p.state === s));
+  const shown = (["confirmed", "supposed", "planned", "not_done", "paused", "unknown"] as const).filter((s) => planned.some((p) => p.state === s));
   return (
     <p className="legend">
       {shown.map((s) => <span key={s}><Dot state={s} /> {capital(t.states[s])}</span>)}

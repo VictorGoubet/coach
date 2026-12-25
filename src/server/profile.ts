@@ -19,6 +19,8 @@ export interface Body {
   lean_median: number;
   /** With a tape, in centimetres. */
   waist: number | null;
+  /** What else a scale says: guesses of its own, only worth their trend. */
+  scale: { key: WatchKey; value: number; unit: string }[];
 }
 export type AxisKey = "endurance" | "activity" | "regularity" | "composition" | "muscle" | "sleep" | "heart";
 export interface Axis {
@@ -78,10 +80,15 @@ const AXES: AxisKey[] = ["endurance", "activity", "regularity", "composition", "
 const STEP = 10;
 /** Below this, a rank would say more about what is missing than about the person. */
 const FEWEST_AXES = 3;
-export const HEALTH: (WatchKey | null)[] = ["weight", "body_fat", "muscle_mass", "waist", "vo2_max", "resting_heart_rate", "hrv", "sleep", "sleep_score", "body_battery", "stress", "steps", "pushes", "energy"];
+export const HEALTH: (WatchKey | null)[] = ["weight", "body_fat", "muscle_mass", "body_water", "bone_mass", "visceral_fat", "waist", "vo2_max", "resting_heart_rate", "hrv", "sleep", "sleep_score", "body_battery", "stress", "steps", "pushes", "energy"];
 
 /** What says something of the body itself: never shown to a minor, or to someone who turned it off. */
-export const OF_THE_BODY: (WatchKey | null)[] = ["weight", "body_fat", "muscle_mass", "waist", "neck", "hips"];
+export const OF_THE_BODY: (WatchKey | null)[] = ["weight", "body_fat", "muscle_mass", "body_water", "bone_mass", "visceral_fat", "waist", "neck", "hips"];
+
+/** What a scale works out from a small current, besides the share of fat. */
+const SCALE: WatchKey[] = ["muscle_mass", "body_water", "bone_mass", "visceral_fat"];
+/** In points of body fat: no way of guessing it at home does better. */
+const MARGIN = 5;
 
 const round = (n: number) => Math.round(n * 10) / 10;
 
@@ -130,13 +137,18 @@ async function bodyOf(store: Store, { sex, height }: Person, age: number, measur
   const row = told?.unit === "%" ? await store.latestValue(told.id) : undefined;
   const waist = await now("waist");
   const tape = fatFromTape({ waist, neck: await now("neck"), hips: await now("hips") }, height, sex);
-  const [fat, margin, from] = row
-    ? row.estimated ? [row.value, 5, "coach" as const] : [row.value, 2, "measured" as const]
-    : tape !== null ? [tape, 3.5, "tape" as const] : [fatFromBmi(bmi, age, sex), 4, "formula" as const];
+  const [fat, from] = row
+    ? [row.value, row.estimated ? "coach" as const : "measured" as const]
+    : tape !== null ? [tape, "tape" as const] : [fatFromBmi(bmi, age, sex), "formula" as const];
+  const scale: Body["scale"] = [];
+  for (const key of SCALE) {
+    const value = await now(key);
+    if (value !== undefined) scale.push({ key, value: round(value), unit: measures.get(key)!.unit });
+  }
   const kept = Math.min(60, Math.max(3, fat));
   return {
-    weight, fat: round(kept), low: round(row?.low ?? Math.max(3, kept - margin)), high: round(row?.high ?? kept + margin), from, healthy: healthyFat(age, sex),
-    bmi: round(bmi), lean_index: round(bmi * (1 - kept / 100)), lean_median: LEAN_INDEX[sex], waist: waist ?? null,
+    weight, fat: round(kept), low: round(row?.low ?? Math.max(3, kept - MARGIN)), high: round(row?.high ?? kept + MARGIN), from, healthy: healthyFat(age, sex),
+    bmi: round(bmi), lean_index: round(bmi * (1 - kept / 100)), lean_median: LEAN_INDEX[sex], waist: waist ?? null, scale,
   };
 }
 

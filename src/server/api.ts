@@ -18,6 +18,7 @@ import { type SourceOptions, Sources } from "./sources/index.ts";
 import { stats } from "./stats.ts";
 import { type Author, type MeasureRow, Store } from "./store.ts";
 import { isDay } from "./time.ts";
+import { direction } from "./direction.ts";
 import { evolution } from "./evolution.ts";
 import { trend } from "./trends.ts";
 
@@ -169,6 +170,7 @@ export function createApp(database: Database, credentials: Credentials, options:
   app.get("/api/program", async (c) => c.json(await program(c.get("store"))));
   app.get("/api/exercises", async (c) => c.json(await allCards(c.get("store"), (await agreedSessions(c.get("store"))).flatMap((s) => s.exercises ?? []))));
   app.get("/api/traits", async (c) => c.json(await c.get("store").traits()));
+  app.get("/api/events", async (c) => c.json(await c.get("store").events()));
   app.get("/api/documents", async (c) => c.json(await c.get("store").documents()));
 
   app.get("/api/photos", async (c) => c.json(await c.get("store").photos()));
@@ -189,6 +191,7 @@ export function createApp(database: Database, credentials: Credentials, options:
   app.get("/api/week", async (c) => c.json(await week(c.get("store"))));
   app.get("/api/session/:from/:id", async (c) => c.json(await sessionPage(c.get("store"), c.req.param("from"), number(c, "id"))));
   app.get("/api/goals", async (c) => c.json(await goalsOf(c.get("store"))));
+  app.get("/api/direction", async (c) => c.json(await direction(c.get("store"))));
   app.get("/api/profile", async (c) => c.json(await profile(c.get("store"))));
   app.get("/api/page", async (c) => c.json(await page(c.get("store"))));
 
