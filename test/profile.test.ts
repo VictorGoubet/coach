@@ -7,7 +7,7 @@ import type { SaveInput } from "../src/server/data/schemas.ts";
 import { forget } from "../src/server/memory/forget.ts";
 import { save } from "../src/server/memory/save.ts";
 import { evolution } from "../src/server/progress/evolution.ts";
-import { fatFromBmi, fatFromTape, fatStanding, gripStanding, heartStanding, jumpStanding, leanStanding, reachStanding, staminaStanding, strengthStanding, vo2Standing } from "../src/server/progress/norms.ts";
+import { anklesStanding, chairStanding, fatFromBmi, fatFromTape, fatStanding, gripStanding, heartStanding, jumpStanding, leanStanding, longJumpStanding, reachStanding, staminaStanding, strengthStanding, vo2Standing, waistStanding } from "../src/server/progress/norms.ts";
 import { type PartKey, type Profile, profile } from "../src/server/progress/profile.ts";
 import { addDays } from "../src/server/time.ts";
 import { fakeStore } from "./helpers.ts";
@@ -36,8 +36,10 @@ test("the norms give what their sources print", () => {
 });
 
 test("the same rarity gives the same points, and only the best in the world get them all", () => {
-  const middle = [fatStanding(26.1, 30, "male"), fatStanding(37.8, 30, "female"), leanStanding(18.9, "male"), leanStanding(15.4, "female"), heartStanding(65, "male"), jumpStanding(48, 25, "male"), jumpStanding(30.2, 35, "female"), gripStanding(58.8, 35, "male"), staminaStanding(92.4), reachStanding("toes", -2.8, 45, "male"), reachStanding("back", 1.8, 35, "female")];
+  const middle = [fatStanding(26.1, 30, "male"), fatStanding(37.8, 30, "female"), leanStanding(18.9, "male"), leanStanding(15.4, "female"), heartStanding(65, "male"), jumpStanding(48, 25, "male"), jumpStanding(30.2, 35, "female"), gripStanding(58.8, 35, "male"), staminaStanding(92.4), reachStanding("toes", -2.8, 45, "male"), reachStanding("back", 1.8, 35, "female"), longJumpStanding(216.9, 32, "male"), anklesStanding(11.4, 35, "female"), waistStanding(56.9, 35, "male")];
   assert.deepEqual(middle.map((s) => [s.ahead, Math.round(s.score)]), middle.map(() => [50, 30]));
+  assert.equal(chairStanding(6.55, 178, 25, "male").ahead, 50);
+  assert.equal(waistStanding(38, 30, "male").score, 100, "a waist below what is healthy gains nothing");
   assert.deepEqual([leanStanding(32, "male"), leanStanding(26, "female"), heartStanding(38, "female")].map((s) => s.score), [100, 100, 100]);
   assert.ok(leanStanding(25, "male").score < 85, "very muscular is still far from Mr Olympia");
   assert.equal(fatStanding(8, 30, "male").score, 100);
@@ -71,11 +73,11 @@ test("a rank needs enough to compare, and only counts what is known", async () =
   assert.equal((await profile(store)).rank, null, "a resting heart alone says nothing of endurance");
   await save(store, { entries: [said("2026-12-21", ["VO2 max", 54], ["tour de taille", 84], ["tour de cou", 38])] });
   const { rank } = await profile(store);
-  assert.deepEqual(rank?.axes.map((a) => [a.key, a.parts.map((x) => x.key)]), [["endurance", ["oxygen", "heart"]], ["body", ["lean", "fat"]]]);
+  assert.deepEqual(rank?.axes.map((a) => [a.key, a.parts.map((x) => x.key)]), [["endurance", ["oxygen", "heart"]], ["body", ["lean", "fat", "waist"]]]);
   const [oxygen, heart] = rank.axes[0]!.parts;
   assert.ok(Math.abs(rank.axes[0]!.score - (oxygen!.score * 3 + heart!.score) / 4) <= 1, "the most telling part counts more");
   assert.ok(rank.grade >= 0 && rank.grade < rank.ladder.length && (rank.next!.missing > 0 || rank.unproven > 0));
-  assert.deepEqual(rank.unknown, [{ key: "strength", unknown: ["push", "pull", "legs", "grip"] }, { key: "power", unknown: ["jump"] }, { key: "mobility", unknown: ["toes", "back"] }]);
+  assert.deepEqual(rank.unknown, [{ key: "strength", unknown: ["push", "pull", "legs", "grip"] }, { key: "power", unknown: ["jump", "long_jump", "chair"] }, { key: "mobility", unknown: ["toes", "back", "ankles", "hips"] }]);
   assert.equal(LANGUAGES.fr.me.grades.length, rank.ladder.length);
   assert.equal(LANGUAGES.en.me.grades.length, rank.ladder.length);
 });
@@ -228,4 +230,16 @@ test("fingers that just reach the toes count, and nobody supple is asked for mor
   await save(store, { person, measures: [...measures!, ...reach], entries: [said("2026-12-20", ["poids", 80], ["masse grasse", 15], ["VO2 max", 50], ["toucher ses pieds", 0], ["mains dans le dos", 8])] });
   const { parts } = (await profile(store)).rank!.axes.find((a) => a.key === "mobility")!;
   assert.deepEqual(parts.map((x) => [x.key, x.value, x.step === null]), [["toes", 0, false], ["back", 8, true]]);
+});
+
+test("open hips are shown without a score, and change nothing to the rank", async () => {
+  const { store } = await fakeStore();
+  const reach: SaveInput["measures"] = [{ name: "genou au mur", unit: "cm", daily: "max" }, { name: "ouverture des hanches", unit: "cm", daily: "min" }];
+  await save(store, { person, measures: [...measures!, ...reach], entries: [said("2026-12-20", ["poids", 80], ["masse grasse", 15], ["VO2 max", 50], ["genou au mur", 11])] });
+  const mobility = async () => (await profile(store)).rank!;
+  const before = await mobility();
+  await save(store, { entries: [said("2026-12-21", ["ouverture des hanches", 6])] });
+  const after = await mobility();
+  assert.deepEqual([after.score, after.axes.map((a) => a.score)], [before.score, before.axes.map((a) => a.score)]);
+  assert.deepEqual(after.axes.find((a) => a.key === "mobility")!.parts.map((x) => [x.key, x.weight, x.value]), [["ankles", 2, 11], ["hips", 0, 6]]);
 });

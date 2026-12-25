@@ -27,17 +27,18 @@ const figure = ({ key, unit, value: now, ask }: Part, value = now) => {
 /** What a line is made of, the most telling first, and how to know the rest. Staying power is only compared with people who ran a marathon. */
 function Made({ parts = [], unknown, onChange }: Partial<Axis> & Pick<Axis, "unknown"> & { onChange: () => void }) {
   const [helped, setHelped] = useState<PartKey | null>(null);
+  const hint = (key: PartKey) => <button className="hint" aria-label={`${t.me.recalibrate} : ${t.me.made_of[key]}`} aria-expanded={helped === key} onClick={() => setHelped(helped === key ? null : key)}><Icon name="help" /></button>;
   return (
     <ul className="made">
       {parts.map((x) => (
         <li key={x.key}>
-          <b>{t.me.made_of[x.key]}<button className="hint" aria-label={`${t.me.recalibrate} : ${t.me.made_of[x.key]}`} aria-expanded={helped === x.key} onClick={() => setHelped(helped === x.key ? null : x.key)}><Icon name="help" /></button></b><b>{x.score}</b>
-          <span className="note">{[figure(x), x.key !== "stamina" && topShare(x) !== null && t.me.top_share(topShare(x)!), x.rough && (x.ask.length > 0 || !(x.key in t.me.said)) && t.me.rough].filter(Boolean).join(", ")}</span>
+          <b>{t.me.made_of[x.key]}{hint(x.key)}</b><b>{x.weight ? x.score : "–"}</b>
+          <span className="note">{[figure(x), x.key !== "stamina" && topShare(x) !== null && t.me.top_share(topShare(x)!), !x.weight && t.me.no_norm, x.rough && (x.ask.length > 0 || !(x.key in t.me.said)) && t.me.rough].filter(Boolean).join(", ")}</span>
           {helped === x.key && <p className="help"><b>{t.me.recalibrate}</b>{t.me.measure[x.key]}</p>}
           {x.ask[0] && <AllOut key={x.ask[0].entry} effort={x.ask[0]} onChange={onChange} />}
         </li>
       ))}
-      {unknown.map((key) => <li key={key} className="unknown"><b>{t.me.made_of[key]}</b><b>?</b><span className="note">{t.me.measure[key]}</span></li>)}
+      {unknown.map((key) => <li key={key} className="unknown"><b>{t.me.made_of[key]}{hint(key)}</b><b>?</b>{helped === key && <p className="help"><b>{t.me.first_time}</b>{t.me.measure[key]}</p>}</li>)}
     </ul>
   );
 }

@@ -243,7 +243,7 @@ function followed(measures: MeasureRow[]): string {
 /** The figures behind the check-up the person sees, so that what the coach writes agrees with them. */
 const PARTS: Record<PartKey, string> = {
   oxygen: "VO2 max", stamina: "speed kept over two hours next to one", heart: "resting heart", push: "pushing, as a bench press", pull: "pulling, as a barbell row", legs: "legs, as a squat",
-  grip: "grip", jump: "jump", toes: "reach past the toes", back: "hands behind the back", lean: "lean mass over height squared", fat: "body fat",
+  grip: "grip", jump: "jump", long_jump: "long jump", chair: "five chair rises", ankles: "knee to wall", hips: "hip opening", waist: "waist over height", toes: "reach past the toes", back: "hands behind the back", lean: "lean mass over height squared", fat: "body fat",
 };
 
 function checkUp({ person, age, minor, missing, body, rank, goals }: Profile, language: Person["language"]): string[] {
@@ -253,7 +253,7 @@ function checkUp({ person, age, minor, missing, body, rank, goals }: Profile, la
     `Age ${age ?? "unknown"}, sex ${person.sex ?? "not given"}, height ${person.height === null ? "unknown" : `${person.height} cm`}.`,
     missing.length && `Still missing for the page: ${missing.join(", ")}.`,
     body && `Body: ${body.weight} kg, fat ${body.low} to ${body.high} % (${body.from}), healthy ${body.healthy.join(" to ")} %.`,
-    rank && `Rank ${rank.grade + 1} of ${rank.ladder.length}, ${LANGUAGES[language].me.tier(LANGUAGES[language].me.grades[rank.grade]!.name, rank.tier)}, ${rank.score}/100${rank.next === null ? "" : `, ${rank.next.missing} points before the next tier`}. ${rank.axes.map((a) => `${a.key} ${a.score} (${[...a.parts.map((x) => `${PARTS[x.key]} ${x.score}: ${x.value} ${x.unit}${x.rough ? ", estimated" : ""}${x.ask.length ? `, at least: nobody said whether ${x.ask.map((e) => `entry ${e.entry} (${e.km} km on ${e.day})`).join(" and ")} was given in full` : ""}, ahead of ${x.ahead} %${x.step ? `, a step: ${x.step.value} for +${x.step.points}` : ""}`), a.unknown.length && `not known: ${a.unknown.map((key) => PARTS[key]).join(", ")}`].filter(Boolean).join("; ")})`).join(", ")}.${rank.unknown.length ? ` Not known: ${rank.unknown.map((a) => a.key).join(", ")}.` : ""}`,
+    rank && `Rank ${rank.grade + 1} of ${rank.ladder.length}, ${LANGUAGES[language].me.tier(LANGUAGES[language].me.grades[rank.grade]!.name, rank.tier)}, ${rank.score}/100${rank.next === null ? "" : `, ${rank.next.missing} points before the next tier`}. ${rank.axes.map((a) => `${a.key} ${a.score} (${[...a.parts.map((x) => `${PARTS[x.key]} ${x.weight ? x.score : "(not scored)"}: ${x.value} ${x.unit}${x.rough ? ", estimated" : ""}${x.ask.length ? `, at least: nobody said whether ${x.ask.map((e) => `entry ${e.entry} (${e.km} km on ${e.day})`).join(" and ")} was given in full` : ""}${x.weight ? `, ahead of ${x.ahead} %` : ""}${x.step ? `, a step: ${x.step.value} for +${x.step.points}` : ""}`), a.unknown.length && `not known: ${a.unknown.map((key) => PARTS[key]).join(", ")}`].filter(Boolean).join("; ")})`).join(", ")}.${rank.unknown.length ? ` Not known: ${rank.unknown.map((a) => a.key).join(", ")}.` : ""}`,
     ...goals.map((g) => `- Target: ${g.name}${g.subject ? ` / ${g.subject}` : ""} ${wanted(g)}.`),
   ].filter((x) => typeof x === "string");
 }

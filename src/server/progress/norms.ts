@@ -192,3 +192,45 @@ const HEART: Record<Sex, Points> = {
   female: [[97, 0], [82, 2.5], [75, 16], [67.5, 50], [60, 84], [53, 97.5]],
 };
 export const heartStanding = (beats: number, sex: Sex) => standing(beats, HEART[sex], 38);
+
+/** The mean and the spread of a jump forward from standing, in centimetres, by five years from 20 to 64: Japan Sports Agency, 20,000 adults, 2025. */
+const LONG_JUMP: Record<Sex, [number, number][]> = {
+  male: [[224.7, 25.7], [222.7, 23.5], [216.9, 24.9], [210.3, 23.4], [203.3, 24], [196.8, 22.5], [189, 23.7], [182.9, 23.4], [173.1, 23.8]],
+  female: [[168.5, 22.9], [164, 24.1], [159.2, 22.4], [153.6, 23], [149.3, 22.9], [144.8, 23.3], [140, 23.3], [135.6, 21.8], [129.3, 22.4]],
+};
+/** Close to the longest ever measured. */
+const LONG_JUMP_BEST: Record<Sex, number> = { male: 370, female: 290 };
+export const longJumpStanding = (jump: number, age: number, sex: Sex) => bell(jump, LONG_JUMP[sex][Math.min(8, Math.max(0, Math.floor(age / 5) - 4))]!, LONG_JUMP_BEST[sex]);
+
+/** The mean and the spread of the power of the legs over five rises from a chair, in watts per kilo, by decade from 20 to 80 and more: Lookup 7+, 12,864 Italians, 2024. */
+const CHAIR: Record<Sex, [number, number][]> = {
+  male: [[5.93, 1.24], [5.64, 1.12], [5.47, 1.21], [5.1, 1.17], [4.58, 1.11], [4.07, 1.01], [3.57, 1.02]],
+  female: [[5.43, 1.19], [5.27, 1.23], [4.86, 1.16], [4.36, 1.07], [3.84, 0.94], [3.27, 0.9], [2.82, 0.92]],
+};
+/** No record is kept: about three seconds. */
+const CHAIR_BEST = 13;
+/** In metres, what the study sat them on. */
+const SEAT = 0.45;
+export const chairStanding = (seconds: number, height: number, age: number, sex: Sex) =>
+  bell((0.9 * 9.81 * (height / 200 - SEAT)) / (seconds * 0.1), CHAIR[sex][decade(age, 7)]!, CHAIR_BEST);
+
+/** From the toes to the wall the knee still touches, in centimetres, at the 5th, 25th, 50th, 75th and 95th percentiles, by decade from 20 to 80 and more: McBride et al., 2026, as fitnessnorms.pages.dev prints it. */
+const ANKLES: Record<Sex, number[][]> = {
+  male: [[4.7, 8, 11, 13.2, 22.1], [4.3, 8.8, 11.2, 14, 20.5], [6.1, 8, 11, 14, 18], [4.9, 7.5, 10.4, 13.8, 17.8], [4.2, 7, 9.5, 10.6, 17.2], [2, 5.8, 7.4, 9.9, 11], [3.2, 5, 6.6, 8, 11.8]],
+  female: [[4.7, 9.8, 11.3, 12.8, 17.9], [4.9, 9.8, 11.4, 13.8, 17.9], [4.6, 8.6, 10.4, 13, 14.5], [4, 7.5, 9.5, 11.5, 14.5], [2.2, 7, 8, 9, 13.8], [2, 5, 6.5, 8, 10.8], [0.3, 5, 5.7, 6.2, 10.8]],
+};
+const ANKLES_BEST = 28;
+export const ANKLES_ENOUGH = 12;
+export const anklesStanding = (reach: number, age: number, sex: Sex) =>
+  standing(reach, [[-3, 0], ...ANKLES[sex][decade(age, 7)]!.map((v, i): [number, number] => [v, [5, 25, 50, 75, 95][i]!])], ANKLES_BEST);
+
+/** Waist in percent of height at the 5th, 10th, 25th, 50th, 75th, 90th and 95th percentiles, by decade from 20 to 80 and more, worked out from the public files of NHANES 2015-2018. */
+const WAIST: Record<Sex, number[][]> = {
+  male: [[41.2, 42.8, 46, 51.7, 60, 66.8, 71], [45.1, 47.3, 51.5, 56.9, 63.4, 70.3, 75.7], [46.8, 49.4, 53.8, 58, 63.7, 70.6, 75.1], [47.3, 50.4, 54.4, 58.9, 64.7, 71.2, 75.5], [48.6, 51.9, 55.7, 60.5, 66.2, 71.8, 76.3], [50.2, 52.5, 57.4, 61.7, 66.3, 71.8, 76.7], [50.6, 53, 55.9, 61, 65.5, 71.1, 72.7]],
+  female: [[42.6, 44.2, 47.2, 54.9, 64.5, 73.5, 77.4], [45.2, 46.9, 51, 58, 66.7, 75.4, 81.2], [46.8, 48.8, 52.8, 59.4, 67.8, 77.4, 82.6], [45.1, 48.5, 54.5, 60.4, 68.6, 76.5, 80.8], [47.6, 51.3, 55.7, 62.2, 70.1, 76.9, 81.5], [49.5, 52.4, 57.7, 64, 69.4, 76.2, 78.5], [49.7, 51.8, 57.4, 62.7, 68.2, 74.1, 77.2]],
+};
+/** Healthy from 40 to 50 % whatever the sex: NICE, NG246. Below, nothing is gained. */
+export const HEALTHY_WAIST = 50;
+const WAIST_BEST = 40;
+export const waistStanding = (share: number, age: number, sex: Sex) =>
+  standing(share, [[90, 0], ...WAIST[sex][decade(age, 7)]!.map((v, i): [number, number] => [v, [95, 90, 75, 50, 25, 10, 5][i]!]).reverse()], WAIST_BEST);
