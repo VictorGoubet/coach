@@ -28,14 +28,15 @@ une personne.
 | **Claude Code, hooks et plateforme** | **Oui, choix de Victor** | Voix et photos déjà là, et les hooks garantissent la mémoire |
 
 ## 4. Les morceaux
-Deux dépôts, car une session de développement ne doit ni charger le coach ni noter dans le journal.
+Un seul dépôt, choix de Victor. Une session de développement ne doit rien noter dans le journal : elle s'ouvre dans
+un environnement sans `COACH_URL`, où les hooks et les outils se taisent.
 
-**`coach`** : la plateforme. Un serveur (Node, TypeScript, Hono) et la page de suivi (React, Vite,
+**La plateforme.** Un serveur (Node, TypeScript, Hono) et la page de suivi (React, Vite,
 installable sur l'écran d'accueil). Tout est dans une base Postgres, photos comprises. Sans
 `DATABASE_URL`, la base est intégrée au serveur et tient dans un dossier : le même code tourne sur Vercel
 et sur un ordinateur à la maison.
 
-**`coach-session`** : ce que Victor ouvre pour parler au coach.
+**La session**, ouverte pour parler au coach.
 - `CLAUDE.md` : la manière d'être du coach.
 - `.claude/settings.json` : les hooks.
 - `bin/coach` : un seul fichier, utilisé par les hooks **et** par Claude.
@@ -158,7 +159,7 @@ Composants de vue : courbe, barres, chiffre clé, calendrier, liste, texte.
 - `bin/coach` : jeton séparé et révocable, gardé dans les « network secrets » de l'environnement
   Claude, jamais dans un dépôt.
 - Sauvegarde quotidienne chiffrée hors du serveur. Export complet : JSON et photos.
-- Compte Claude et dépôts personnels.
+- Compte Claude et dépôt personnels.
 
 ## 11. Ordre de construction
 1. Plateforme : données, règles du temps, API et commande `coach`.
@@ -167,7 +168,7 @@ Composants de vue : courbe, barres, chiffre clé, calendrier, liste, texte.
 4. Mise en ligne, sauvegardes, tâche planifiée du point de la semaine. Essai sur le téléphone.
 
 Les étapes 1 à 3 n'ont besoin d'aucun compte. L'étape 4 demande un hébergement, un compte Claude
-personnel et deux dépôts GitHub privés.
+personnel et un dépôt GitHub privé.
 
 **Où tourne la session** : session cloud. Remote Control reste possible avec la même commande.
 

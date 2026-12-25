@@ -21,15 +21,15 @@ openssl rand -hex 32
 `COACH_PASSWORD` est le mot de passe de la page : 12 caractères ou plus. Garder les deux dans un gestionnaire
 de mots de passe.
 
-## 2. Les deux dépôts, privés
-Dans `coach`, puis dans `coach-session` :
+## 2. Le dépôt, privé
+Il doit être sur son compte GitHub personnel, en **privé**. Depuis une copie sur son ordinateur :
 
 ```bash
-git add -A && git commit -m "Coach"
+git init -b main && git add -A && git commit -m "Coach"
 ```
 
 ```bash
-gh repo create --private --source . --push
+gh repo create coach --private --source . --push
 ```
 
 ## 3A. Vercel et Neon
@@ -78,12 +78,15 @@ Ouvrir l'adresse, entrer le mot de passe, puis « Ajouter à l'écran d'accueil 
 connecter dans **Moi** : voir [garmin.md](garmin.md).
 
 ## 5. La session du coach
-Sur https://claude.ai/code, créer un environnement :
+Le compte Claude doit avoir accès au dépôt : https://claude.ai/connect-github.
+
+Sur https://claude.ai/code, créer un environnement « Coach » :
 - **variable** : `COACH_URL=` suivi de l'adresse de la page, sans `/` à la fin ;
 - **network secret** : hôte = l'adresse sans `https://`, en-tête `Authorization`, préfixe `Bearer`, valeur =
   `COACH_TOKEN`. Enregistrer le secret autorise aussi cet hôte sur le réseau.
 
-Ouvrir une session avec **`coach-session` seul**. Avec plusieurs dépôts, ou dans un « projet » Claude, les
+Ouvrir une session sur **`coach` seul, dans cet environnement**. Pour modifier l'application, ouvrir le même dépôt
+dans un autre environnement, sans `COACH_URL` : rien n'ira dans le journal. Avec plusieurs dépôts, ou dans un « projet » Claude, les
 réglages du dépôt ne sont pas tous chargés et la mémoire ne marcherait pas.
 
 Vérifier avec un premier message : « Quel jour on est, et qu'est-ce que tu sais de moi ? ». Le coach doit donner

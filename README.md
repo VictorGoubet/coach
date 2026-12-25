@@ -1,8 +1,8 @@
 # Coach (nom provisoire)
 
 La mémoire et la page de suivi d'un coach sportif et nutrition personnel, pour **n'importe quelle activité
-sportive**. Le coach, c'est Claude, dans Claude Code : il lit et écrit ici avec le dépôt voisin
-`coach-session`. Aucun sport n'est codé en dur.
+sportive**. Le coach, c'est Claude, dans Claude Code : il lit et écrit ici avec `bin/coach`.
+Aucun sport n'est codé en dur.
 
 - On parle au coach depuis le téléphone, en écrivant ou en dictant, avec des photos si on veut.
 - Tout ce qu'on dit est gardé pendant des années, et la page l'affiche.
@@ -14,6 +14,14 @@ sportive**. Le coach, c'est Claude, dans Claude Code : il lit et écrit ici avec
 ## Mettre en ligne
 Suivre **[docs/mise-en-ligne.md](docs/mise-en-ligne.md)** : Vercel et Neon (gratuits, sans carte), ou n'importe
 quelle machine avec Docker ou Node.
+
+## Parler au coach, ou modifier l'application
+Le même dépôt, ouvert dans Claude Code, sert aux deux. C'est la variable `COACH_URL` de l'environnement qui décide :
+
+| `COACH_URL` | La session |
+|---|---|
+| Réglée | Claude est le coach et chaque message va dans le journal |
+| Absente | Claude travaille sur le code et rien n'est noté. Il le dit au début |
 
 ## Lancer en local
 Node 22.18 ou plus récent, rien d'autre : la base est intégrée.
@@ -46,7 +54,10 @@ La page est sur http://localhost:8080. Les données vont dans `data/`, jamais da
 | `src/server/garmin.ts` | La montre |
 | `src/server/api.ts` | Les routes, et qui a le droit |
 | `src/web/` | La page |
-| `test/` | Les tests, y compris ceux de `../coach-session/bin/coach` s'il est présent |
+| `CLAUDE.md` | La manière d'être du coach |
+| `.claude/settings.json`, `.mcp.json` | Les hooks et les outils qui chargent la mémoire et vérifient que tout est noté |
+| `bin/coach` | Le lien entre une session et la plateforme, sans dépendance. Node 22.21 ou plus récent |
+| `test/` | Les tests |
 
 Pour passer les tests sur un vrai Postgres : `COACH_TEST_POSTGRES=postgres://…`, **une base vide, elle est
 effacée**, un fichier de test à la fois.

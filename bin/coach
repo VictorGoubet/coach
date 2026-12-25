@@ -1,0 +1,362 @@
+#!/usr/bin/env -S NODE_USE_ENV_PROXY=1 node --disable-warning=UNDICI-EHPA
+// The only link between a Claude Code session and the platform: used by the hooks and by the coach.
+// No dependency on purpose: a fresh container must be able to run it right away.
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { createInterface } from "node:readline";
+
+/** Without an address, this is a session to work on the code: nothing said in it belongs to the journal. */
+const COACHING = Boolean(process.env.COACH_URL);
+const WORK = path.join(import.meta.dirname, "..", ".coach");
+const QUEUE = path.join(WORK, "queue");
+const TIMEOUT_MS = 15_000;
+const SLOW_MS = 60_000;
+
+/** The platform answered and refused: worth showing, useless to retry. */
+class Refused extends Error {}
+
+async function request(method, route, body, timeout = TIMEOUT_MS) {
+  const base = process.env.COACH_URL;
+  if (!base) throw new Error("COACH_URL n'est pas défini dans l'environnement");
+  const url = new URL(`/api/${route}`, base);
+  if (url.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(url.hostname))
+    throw new Error("COACH_URL doit commencer par https://");
+  // In a cloud session the key is a network secret, added to the request outside the container.
+  const headers = process.env.COACH_TOKEN ? { Authorization: `Bearer ${process.env.COACH_TOKEN}` } : {};
+  let response;
+  try {
+    response = await fetch(url, { method, headers, body, signal: AbortSignal.timeout(timeout) });
+  } catch (error) {
+    throw new Error(`plateforme injoignable (${error.cause?.code ?? error.name})`);
+  }
+  if (response.ok) return response;
+  const text = await response.text();
+  let refusal;
+  try {
+    refusal = JSON.parse(text).error;
+  } catch {}
+  // Hosts refuse what is too big themselves, before the platform sees it.
+  if (response.status === 413) throw new Refused(refusal ?? "envoi trop lourd pour l'hébergeur (4 Mo au plus). Pour une photo, réduis-la d'abord");
+  // A host whose application is down also answers 404: only the platform's own words are a refusal.
+  if (typeof refusal === "string" && [400, 404, 409, 415].includes(response.status)) throw new Refused(refusal);
+  throw new Error(`plateforme indisponible (${response.status} : ${refusal ?? text.slice(0, 200)})`);
+}
+const get = async (route) => (await request("GET", route)).text();
+const post = async (route, value) => (await request("POST", route, JSON.stringify(value))).json();
+
+/** One file per message, written before anything is sent: a crash or a second session cannot lose one. */
+function enqueue(message) {
+  fs.mkdirSync(QUEUE, { recursive: true, mode: 0o700 });
+  const file = path.join(QUEUE, `${message.at.replace(/:/g, "-")}-${message.uid}.json`);
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify(message), { mode: 0o600 });
+  fs.renameSync(`${file}.tmp`, file);
+  return file;
+}
+/** Each message carries a unique id, so sending one twice is harmless. */
+async function send(file) {
+  let message;
+  try {
+    message = fs.readFileSync(file, "utf8");
+  } catch {
+    return undefined; // Another process just sent it.
+  }
+  const answer = await (await request("POST", "messages", message)).json();
+  fs.rmSync(file, { force: true });
+  return answer;
+}
+/** Sends what an outage left behind, oldest first. */
+async function flushQueue(except) {
+  const names = fs.existsSync(QUEUE) ? fs.readdirSync(QUEUE).filter((n) => n.endsWith(".json")).sort() : [];
+  for (const name of names) {
+    const file = path.join(QUEUE, name);
+    if (file === except) continue;
+    try {
+      await send(file);
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error;
+      fs.renameSync(file, `${file}.refused`);
+      console.log(`ATTENTION : un message gardé pendant une panne a été refusé (${error.message}). Il est dans ${file}.refused : lis-le et enregistre ce qu'il contient.`);
+    }
+  }
+}
+
+/** A hook's output is cut at 10,000 characters. */
+function waitingList(messages) {
+  if (!messages.length) return "Aucun message en attente.";
+  const lines = messages.slice(0, 30).map((m) => `- message ${m.id} : ${m.text.replace(/\s+/g, " ").slice(0, 200)}`);
+  const cut = messages.length > lines.length || messages.some((m) => m.text.length > 200);
+  return `Il reste ${messages.length} message(s) à traiter dans la mémoire :\n${lines.join("\n")}${cut ? "\nTextes complets : list avec pending." : ""}`;
+}
+
+const HOOKS = {
+  async "session-start"() {
+    try {
+      await flushQueue();
+      console.log(await get("context"));
+    } catch (error) {
+      console.log(
+        `ATTENTION, MÉMOIRE NON CHARGÉE : ${error.message}. Dis-le tout de suite à la personne. ` +
+          "Ne fais pas comme si tu connaissais son programme ou son historique. " +
+          "Ses messages sont gardés dans cette session et seront envoyés dès que la plateforme répondra.",
+      );
+    }
+  },
+  async "session-more"() {
+    try {
+      console.log(await get("context?level=more&hook=1"));
+    } catch {
+      // The first hook already told the coach.
+    }
+  },
+  async prompt({ prompt = "", session_id = "inconnue" }) {
+    const automatic = /^\s*(\[tâche planifiée\]|<task-notification>)/i.test(prompt);
+    const message = {
+      uid: randomUUID(),
+      session: session_id,
+      text: prompt,
+      at: new Date().toISOString(),
+      source: automatic ? "scheduled" : "person",
+    };
+    const file = enqueue(message);
+    try {
+      await flushQueue(file);
+      // Sent by another process in between: sending it again only returns its number.
+      const saved = (await send(file)) ?? (await post("messages", message));
+      console.log(automatic ? waitingList(JSON.parse(await get("pending"))) : saved.context);
+    } catch (error) {
+      console.log(
+        `ATTENTION : ${error.message}. Ce message n'est pas encore enregistré, il attend dans cette session. ` +
+          "Dis-le simplement à la personne, et ne prétends pas avoir noté quoi que ce soit.",
+      );
+    }
+  },
+  async stop({ session_id = "inconnue", stop_hook_active }) {
+    if (stop_hook_active) return;
+    try {
+      await flushQueue();
+      const waiting = JSON.parse(await get(`pending?session=${encodeURIComponent(session_id)}`));
+      if (!waiting.length) return;
+      console.log(
+        JSON.stringify({
+          decision: "block",
+          reason:
+            `${waitingList(waiting)}\n` +
+            'Fais un seul envoi avec l\'outil save : "messages" avec ce qu\'il faut retenir, ou "nothing" s\'il n\'y a rien à retenir. ' +
+            "Ensuite termine sans répéter ta réponse, que la personne a déjà lue.",
+        }),
+      );
+    } catch {
+      // Never trap the person in a conversation because the platform is down.
+    }
+  },
+  async "pre-compact"() {
+    console.log(
+      "Garde dans le résumé : où en est la séance en cours (ce qui est fait, ce qui reste, les remplacements), " +
+        "les questions posées sans réponse et tout ce qui n'a pas encore été enregistré. " +
+        "Le reste sera rechargé depuis la plateforme.",
+    );
+  },
+};
+
+const object = (description, properties = {}, required = []) => ({ description, inputSchema: { type: "object", properties, required } });
+const string = (description) => ({ type: "string", description });
+const list = (description, items) => ({ type: "array", description, items });
+const [ids, items] = [{ type: "integer" }, { type: "object" }];
+const kinds = { type: "string", enum: ["entry", "planned", "document", "message"] };
+const text = (value) => [{ type: "text", text: value }];
+
+/** The same commands as tools, so that JSON never goes through a shell. */
+const TOOLS = {
+  context: {
+    ...object("Ce qu'il faut savoir maintenant. `more` donne la suite : portrait, 7 derniers jours, 2 semaines à venir, mesures.", {
+      more: { type: "boolean" },
+    }),
+    run: async ({ more }) => text(await get(more ? "context?level=more" : "context")),
+  },
+  save: {
+    ...object("Enregistre tout en une fois. Le contenu de chaque clé est décrit dans CLAUDE.md. Tout passe ou rien ne passe.", {
+      messages: list("Numéros des messages traités par cet envoi", ids),
+      nothing: list("Numéros des messages où il n'y a rien à retenir", ids),
+      person: items,
+      measures: list("Nouvelles mesures à suivre", items),
+      entries: list("Ce qui s'est passé", items),
+      planned: list("Ce qui est prévu, ou ses changements", items),
+      documents: list("Ce qui est vrai aujourd'hui", items),
+      coverage: list("Jours complets ou partiels d'un domaine", items),
+      views: list("Page de suivi", items),
+      remove_views: list("Vues à retirer", ids),
+      photos: list("Légende, date ou entrée d'une photo", items),
+      merge_measures: list("Mesures en double", items),
+    }),
+    run: async (input) => text(JSON.stringify(await post("save", input))),
+  },
+  stats: {
+    ...object(
+      "Calcule sur une mesure : somme, moyenne, minimum, maximum, dernière valeur, tendance.",
+      {
+        name: string("Nom de la mesure"),
+        subject: string("Sujet de la mesure, si elle en a un"),
+        agg: { type: "string", enum: ["sum", "mean", "min", "max", "last"] },
+        by: { type: "string", enum: ["total", "day", "week", "month"] },
+        from: string("AAAA-MM-JJ"),
+        to: string("AAAA-MM-JJ"),
+      },
+      ["name", "agg"],
+    ),
+    run: async (input) => text(JSON.stringify(await post("stats", input))),
+  },
+  search: {
+    ...object("Cherche dans tout l'historique. Sans mots, donne le plus récent.", {
+      query: string("Mots cherchés"),
+      from: string("AAAA-MM-JJ"),
+      to: string("AAAA-MM-JJ"),
+      kind: kinds,
+      type: string("Type choisi à l'enregistrement"),
+      limit: { type: "integer" },
+    }),
+    run: async (input) => text(await get(`search?${new URLSearchParams(input)}`)),
+  },
+  show: {
+    ...object("Donne un élément en entier, avec les mots d'origine ou les anciennes versions.", { kind: kinds, id: ids }, ["kind", "id"]),
+    run: async ({ kind, id }) => text(await get(`show/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`)),
+  },
+  list: {
+    ...object("Donne la liste complète des documents, des mesures suivies, des messages en attente ou des photos.", {
+      what: { type: "string", enum: ["documents", "measures", "pending", "photos"] },
+    }, ["what"]),
+    run: async ({ what }) => {
+      if (!["documents", "measures", "pending", "photos"].includes(what)) throw new Refused("liste inconnue");
+      return text(await get(what));
+    },
+  },
+  garmin: {
+    ...object(
+      "Lit la montre Garmin en direct, quel que soit le sport. Le quotidien (activités récentes, sommeil, VFC, poids...) arrive déjà tout seul : sert à creuser. " +
+        "`sync` va chercher tout de suite ce qui vient d'arriver. `activities` donne la liste et les totaux par type et par mois (from, to, type). " +
+        "`activity` et `workouts` détaillent une activité (id). `day`, `sleep`, `hrv`, `heart_rate`, `spo2`, `food`, `fitness_age`, `cycle` prennent `day`. " +
+        "`body_battery`, `hydration`, `weight` prennent from et to, 28 jours au plus. `zones` : zones cardiaques.",
+      {
+        what: { type: "string", enum: ["sync", "activities", "activity", "workouts", "day", "sleep", "hrv", "heart_rate", "spo2", "food", "fitness_age", "cycle", "body_battery", "hydration", "weight", "zones"] },
+        day: string("AAAA-MM-JJ, aujourd'hui sinon"), from: string("AAAA-MM-JJ"), to: string("AAAA-MM-JJ"),
+        id: string("Numéro Garmin de l'activité"), type: string("Type d'activité tel que Garmin l'écrit"),
+      },
+      ["what"],
+    ),
+    run: async ({ what, ...rest }) => {
+      if (what !== "sync") return text(await (await request("GET", `garmin/${encodeURIComponent(what)}?${new URLSearchParams(rest)}`, undefined, SLOW_MS)).text());
+      const status = await (await request("POST", "garmin/sync", undefined, SLOW_MS)).json();
+      const waiting = JSON.parse(await get("pending")).filter((m) => m.source === "watch");
+      return text(JSON.stringify({ ...status, activities_to_file: waiting.map(({ id, text }) => ({ message: id, text })) }));
+    },
+  },
+  add_photo: {
+    ...object("Range une photo JPEG, PNG ou WebP présente sur le disque de la session. Une photo jointe à la discussion y est aussi, au chemin indiqué avec elle.", {
+      path: string("Chemin du fichier"), day: string("AAAA-MM-JJ"), caption: string("Légende"),
+    }, ["path"]),
+    run: async ({ path: file, ...rest }) =>
+      text(await (await request("POST", `photos?${new URLSearchParams(rest)}`, fs.readFileSync(file), SLOW_MS)).text()),
+  },
+  see_photo: {
+    ...object("Montre une photo rangée sur la plateforme.", { id: ids }, ["id"]),
+    run: async ({ id }) => {
+      const response = await request("GET", `photos/${encodeURIComponent(id)}/file`, undefined, SLOW_MS);
+      const data = Buffer.from(await response.arrayBuffer()).toString("base64");
+      return [{ type: "image", data, mimeType: response.headers.get("content-type") }];
+    },
+  },
+  forget: {
+    ...object("Efface vraiment, seulement si la personne le demande. Dit ensuite ce qui peut encore répéter le fait.", {
+      entries: list("", ids), messages: list("", ids), documents: list("", ids),
+      planned: list("", ids), photos: list("", ids), measures: list("", ids),
+    }),
+    run: async (input) => text(JSON.stringify(await post("forget", input))),
+  },
+};
+
+const RPC = {
+  initialize: ({ protocolVersion }) => ({
+    protocolVersion,
+    capabilities: { tools: {} },
+    serverInfo: { name: "coach", version: "1.1.0" },
+  }),
+  ping: () => ({}),
+  "tools/list": () => ({
+    tools: COACHING ? Object.entries(TOOLS).map(([name, { description, inputSchema }]) => ({ name, description, inputSchema })) : [],
+  }),
+  async "tools/call"({ name, arguments: input = {} }) {
+    try {
+      return { content: await TOOLS[name].run(input) };
+    } catch (error) {
+      const lost = !(error instanceof Refused) && ["save", "forget"].includes(name);
+      return {
+        isError: true,
+        content: text(`Erreur : ${error.message}${lost ? ". Peut-être enregistré quand même : renvoie exactement la même demande, elle ne comptera qu'une fois" : ""}`),
+      };
+    }
+  },
+};
+
+function serveMcp() {
+  const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+  createInterface({ input: process.stdin }).on("line", async (line) => {
+    let request;
+    try {
+      request = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (request?.id === undefined) return;
+    if (!Object.hasOwn(RPC, request.method))
+      return send({ id: request.id, error: { code: -32601, message: "Method not found" } });
+    send({ id: request.id, result: await RPC[request.method](request.params ?? {}) });
+  });
+}
+
+const HELP = `bin/coach <outil> [fichier.json] : la mémoire du coach, quand les outils « coach » manquent.
+Le fichier contient les paramètres en JSON, « - » les lit sur l'entrée standard.
+
+${Object.entries(TOOLS).map(([name, { description }]) => `  ${name.padEnd(10)} ${description}`).join("\n")}`;
+
+async function main([command, argument]) {
+  if (command === "mcp") return serveMcp();
+  if (command === "hook") {
+    let input = {};
+    try {
+      input = JSON.parse(fs.readFileSync(0, "utf8"));
+    } catch {}
+    if (COACHING) return HOOKS[argument](input);
+    if (argument === "session-start")
+      console.log(
+        "SESSION DE DÉVELOPPEMENT : COACH_URL n'est pas réglé dans cet environnement. Tu travailles sur le code, tu n'es pas le coach, et rien n'est enregistré. " +
+          "Si la personne parle de son sport ou de ses repas, dis-lui tout de suite que cette session ne garde rien et qu'il faut l'ouvrir dans l'environnement du coach (docs/mise-en-ligne.md).",
+      );
+    return;
+  }
+  if (!Object.hasOwn(TOOLS, command ?? "")) return console.log(HELP);
+  let input = {};
+  if (argument) {
+    const source = fs.readFileSync(argument === "-" ? 0 : argument, "utf8");
+    try {
+      input = JSON.parse(source);
+    } catch (error) {
+      throw new Error(`le JSON est illisible (${error.message})`);
+    }
+  }
+  const { isError, content } = await RPC["tools/call"]({ name: command, arguments: input });
+  for (const part of content) {
+    if (part.type === "text") (isError ? console.error : console.log)(part.text);
+    else {
+      const file = path.join(WORK, `photo-${input.id}.${part.mimeType.split("/")[1]}`);
+      fs.mkdirSync(WORK, { recursive: true });
+      fs.writeFileSync(file, Buffer.from(part.data, "base64"), { mode: 0o600 });
+      console.log(file);
+    }
+  }
+  if (isError) process.exitCode = 1;
+}
+
+main(process.argv.slice(2)).catch((error) => {
+  console.error(`Erreur : ${error.message}`);
+  process.exitCode = 1;
+});

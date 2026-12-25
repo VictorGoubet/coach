@@ -10,9 +10,7 @@ import { serve } from "@hono/node-server";
 import { createApp } from "../src/server/api.ts";
 import { JPEG, PASSWORD, TOKEN, fakeStore } from "./helpers.ts";
 
-// The command lives in the other repository, next to this one.
-const SOURCE = process.env.COACH_SESSION ?? join(import.meta.dirname, "../../coach-session");
-const skip = existsSync(SOURCE) ? false : "coach-session not found";
+const SOURCE = join(import.meta.dirname, "..");
 const servers: { close: () => void }[] = [];
 after(() => servers.forEach((s) => s.close()));
 
@@ -24,7 +22,7 @@ async function setup(garmin?: { fetch: typeof fetch }) {
     servers.push(server);
   });
   const home = mkdtempSync(join(tmpdir(), "coach-session-"));
-  cpSync(join(SOURCE, "bin"), join(home, "bin"), { recursive: true });
+  for (const name of ["bin", "package.json"]) cpSync(join(SOURCE, name), join(home, name), { recursive: true });
   const env = { COACH_URL: url, COACH_TOKEN: TOKEN };
   const coach = (args: string[], input = "", overrides: Record<string, string> = {}) =>
     new Promise<{ code: number; out: string; err: string }>((done) => {
@@ -41,7 +39,7 @@ async function setup(garmin?: { fetch: typeof fetch }) {
 }
 const DOWN = { COACH_URL: "http://localhost:9" };
 
-test("a message is stored word for word before the coach answers, then must be handled", { skip }, async () => {
+test("a message is stored word for word before the coach answers, then must be handled", async () => {
   const { store, coach, hook } = await setup();
   const words = `J'ai fait "10 km" 💪\n$(whoami) \`ls\``;
   const { out } = await hook("prompt", { prompt: words });
@@ -59,7 +57,7 @@ test("a message is stored word for word before the coach answers, then must be h
   assert.equal((await hook("stop", { stop_hook_active: false })).out, "");
 });
 
-test("an outage loses nothing and is never hidden", { skip }, async () => {
+test("an outage loses nothing and is never hidden", async () => {
   const { store, hook } = await setup();
   assert.match((await hook("session-start", {}, DOWN)).out, /MÉMOIRE NON CHARGÉE.*injoignable/);
   assert.match((await hook("prompt", { prompt: "séance faite" }, DOWN)).out, /pas encore enregistré/);
@@ -74,7 +72,7 @@ test("an outage loses nothing and is never hidden", { skip }, async () => {
   assert.equal((await store.pending()).length, 3);
 });
 
-test("a sleeping host, a damaged file or a killed hook lose no message", { skip }, async () => {
+test("a sleeping host, a damaged file or a killed hook lose no message", async () => {
   const { store, hook, home } = await setup();
   const asleep = createServer((_, response) => response.writeHead(404).end("Application not found"));
   servers.push(asleep);
@@ -101,7 +99,7 @@ test("a sleeping host, a damaged file or a killed hook lose no message", { skip 
   assert.equal(waiting(), 0);
 });
 
-test("many waiting messages still fit in a hook", { skip }, async () => {
+test("many waiting messages still fit in a hook", async () => {
   const { store, hook } = await setup();
   for (let i = 0; i < 60; i++) await store.addMessage({ uid: `earlier-${i}`, session: "s0", text: "é".repeat(500), at: "2026-12-20T08:00:00.000Z" });
   const { out } = await hook("prompt", { prompt: "[tâche planifiée] point", session_id: "s2" });
@@ -109,7 +107,7 @@ test("many waiting messages still fit in a hook", { skip }, async () => {
   assert.ok(out.length < 10_000, String(out.length));
 });
 
-test("a scheduled run receives the waiting messages and adds none", { skip }, async () => {
+test("a scheduled run receives the waiting messages and adds none", async () => {
   const { store, hook } = await setup();
   await store.addMessage({ uid: "earlier-message", session: "s1", text: "poids 78", at: "2026-12-24T08:30:00.000Z" });
   await hook("prompt", { prompt: "message d'une discussion en cours", session_id: "s3" });
@@ -119,7 +117,7 @@ test("a scheduled run receives the waiting messages and adds none", { skip }, as
   assert.equal((await store.pending()).length, 2);
 });
 
-test("both start hooks stay under Claude Code's limit", { skip }, async () => {
+test("both start hooks stay under Claude Code's limit", async () => {
   const { store, hook } = await setup();
   await store.save({ documents: Array.from({ length: 30 }, (_, i) => ({ kind: "k", title: `D${i}`, body: "é".repeat(4000), load: i % 2 ? "always" : "session" })) });
   for (const name of ["session-start", "session-more"]) {
@@ -128,7 +126,7 @@ test("both start hooks stay under Claude Code's limit", { skip }, async () => {
   }
 });
 
-test("the tools speak MCP, show photos and return readable errors", { skip }, async () => {
+test("the tools speak MCP, show photos and return readable errors", async () => {
   const { store, coach, home } = await setup();
   writeFileSync(join(home, "p.jpg"), JPEG);
   const calls = [
@@ -151,7 +149,7 @@ test("the tools speak MCP, show photos and return readable errors", { skip }, as
   assert.deepEqual(seen.get(9).content[0], { type: "image", data: Buffer.from(JPEG).toString("base64"), mimeType: "image/jpeg" });
 });
 
-test("photos travel both ways", { skip }, async () => {
+test("photos travel both ways", async () => {
   const { coach, home } = await setup();
   writeFileSync(join(home, "p.jpg"), JPEG);
   const photo = { path: join(home, "p.jpg"), day: "2026-12-01", caption: "Face, matin" };
@@ -160,7 +158,7 @@ test("photos travel both ways", { skip }, async () => {
   assert.deepEqual(new Uint8Array(readFileSync(out.trim())), JPEG);
 });
 
-test("mistakes come back readable, and the key never leaves over plain http", { skip }, async () => {
+test("mistakes come back readable, and the key never leaves over plain http", async () => {
   const { coach } = await setup();
   const wrong = await coach(["save", "-"], `{"entries":[{"type":"course"}]}`);
   assert.equal(wrong.code, 1);
@@ -170,7 +168,7 @@ test("mistakes come back readable, and the key never leaves over plain http", { 
   assert.match((await coach(["search", "-"], `{"query":"rien","from":"2026-01-01"}`)).out, /^\[\]/);
 });
 
-test("what the watch recorded is asked for before the coach stops, and read on demand", { skip }, async () => {
+test("what the watch recorded is asked for before the coach stops, and read on demand", async () => {
   const climb = { activityId: 5, activityName: "Bloc", activityType: { typeKey: "bouldering" }, startTimeLocal: "2026-12-24 08:00:00", duration: 5400 };
   const answers = async (input: string, init: RequestInit) =>
     init.method === "POST" ? new Response("a.b.c") : input.includes("/activities?") ? Response.json([climb]) : new Response(null, { status: 204 });
@@ -188,7 +186,7 @@ test("what the watch recorded is asked for before the coach stops, and read on d
   assert.equal((await hook("stop", { stop_hook_active: false })).out, "");
 });
 
-test("a photo the host finds too big is refused in words, not reported as an outage", { skip }, async () => {
+test("a photo the host finds too big is refused in words, not reported as an outage", async () => {
   const host = createServer((request, response) => (request.resume(), response.writeHead(413).end("FUNCTION_PAYLOAD_TOO_LARGE")));
   servers.push(host);
   await new Promise<void>((ready) => host.listen(0, ready));
@@ -196,4 +194,15 @@ test("a photo the host finds too big is refused in words, not reported as an out
   writeFileSync(join(home, "photo.jpg"), JPEG);
   const { err } = await coach(["add_photo", "-"], JSON.stringify({ path: join(home, "photo.jpg") }), { COACH_URL: `http://localhost:${(host.address() as AddressInfo).port}` });
   assert.match(err, /trop lourd pour l'hébergeur/);
+});
+
+test("a session without the platform's address works on the code: no journal, no tools, and it says so", async () => {
+  const { store, coach, hook, home } = await setup();
+  const CODE = { COACH_URL: "" };
+  assert.match((await hook("session-start", {}, CODE)).out, /SESSION DE DÉVELOPPEMENT.*rien n'est enregistré/);
+  for (const name of ["session-more", "prompt", "stop", "pre-compact"])
+    assert.deepEqual(await hook(name, { prompt: "corrige ce bouton" }, CODE), { code: 0, out: "", err: "" });
+  assert.equal(existsSync(join(home, ".coach")), false);
+  assert.equal((await store.pending()).length, 0);
+  assert.deepEqual(JSON.parse((await coach(["mcp"], '{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n', CODE)).out).result.tools, []);
 });
