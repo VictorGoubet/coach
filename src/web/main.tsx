@@ -1,21 +1,21 @@
 import { StrictMode, useEffect, useReducer, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { Person } from "../server/model.ts";
-import { useApi } from "./client.ts";
-import { Icon } from "./Icon.tsx";
-import { Known } from "./Known.tsx";
-import { setLanguage, t } from "./language.ts";
-import { Me } from "./Me.tsx";
-import { Photos } from "./Photos.tsx";
-import { Program } from "./Program.tsx";
-import { Ranks } from "./Rank.tsx";
-import { type Back, Session } from "./Session.tsx";
-import { Settings } from "./Settings.tsx";
-import { Share } from "./Share.tsx";
-import { ChoosePassword, Login } from "./Start.tsx";
+import type { Person } from "../server/data/model.ts";
+import { useApi } from "./lib/client.ts";
+import { setLanguage, t } from "./lib/language.ts";
+import { Known } from "./screens/Known.tsx";
+import { Me } from "./screens/Me.tsx";
+import { Photos } from "./screens/Photos.tsx";
+import { Program } from "./screens/Program.tsx";
+import { Ranks } from "./screens/Rank.tsx";
+import { type Back, Session } from "./screens/Session.tsx";
+import { Settings } from "./screens/Settings.tsx";
+import { Share } from "./screens/Share.tsx";
+import { ChoosePassword, Login } from "./screens/Start.tsx";
+import { Today } from "./screens/Today.tsx";
+import { Stats } from "./screens/Trends.tsx";
 import "./style.css";
-import { Today } from "./Today.tsx";
-import { Stats } from "./Trends.tsx";
+import { Icon } from "./ui/Icon.tsx";
 
 const TABS = ["today", "program", "trends", "me"] as const;
 /** These open from a tab, without one of their own. */

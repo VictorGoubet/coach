@@ -21,7 +21,7 @@ const NAMES = /Garmin Connect|>Coach<|>kg</g;
 
 test("the words of the page are only in the dictionaries", () => {
   const web = join(import.meta.dirname, "../src/web");
-  for (const file of readdirSync(web).filter((f) => f.endsWith(".tsx"))) {
+  for (const file of readdirSync(web, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".tsx"))) {
     const code = readFileSync(join(web, file), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "").replace(NAMES, "");
     assert.deepEqual(code.match(/>[A-Za-z][^<>{}()=;\n]*<|(?:aria-label|placeholder|alt|question|label)="[^"]+"/g) ?? [], [], file);
   }

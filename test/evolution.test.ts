@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { evolution } from "../src/server/evolution.ts";
-import { page } from "../src/server/page.ts";
-import { save } from "../src/server/save.ts";
-import { stats } from "../src/server/stats.ts";
+import { save } from "../src/server/memory/save.ts";
+import { page } from "../src/server/page/page.ts";
+import { evolution } from "../src/server/progress/evolution.ts";
+import { stats } from "../src/server/progress/stats.ts";
 import { fakeStore } from "./helpers.ts";
 
 test("each figure is found in one place: in common, health, or the activity that gives it", async () => {

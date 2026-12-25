@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { save } from "../src/server/save.ts";
-import { stats } from "../src/server/stats.ts";
+import { save } from "../src/server/memory/save.ts";
+import { stats } from "../src/server/progress/stats.ts";
 import { addDays } from "../src/server/time.ts";
 import { fakeStore } from "./helpers.ts";
 

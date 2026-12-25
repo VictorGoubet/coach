@@ -1,7 +1,7 @@
-import type { Activity, WatchDay, WatchSource, WatchValue } from "../model.ts";
-import { type ExerciseFigure, FIGURES } from "../names.ts";
-import { UserError } from "../schemas.ts";
+import type { Activity, WatchDay, WatchSource, WatchValue } from "../data/model.ts";
+import { UserError } from "../data/schemas.ts";
 import { addDays, isDay, longDay } from "../time.ts";
+import { type ExerciseFigure, FIGURES } from "../training/names.ts";
 import { type WatchSet, rhythmOf, setsOf } from "./fit.ts";
 import { describeActivities, describeActivity, describeSets, readAny } from "./garmin-text.ts";
 import { type Connector, type Http, type Reader, RefusedKey, SourceError, call, collect, download } from "./source.ts";

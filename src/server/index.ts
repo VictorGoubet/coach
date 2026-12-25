@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { serve } from "@hono/node-server";
-import { createApp } from "./api.ts";
-import { openDatabase } from "./open.ts";
+import { openDatabase } from "./data/open.ts";
+import { createApp } from "./http/api.ts";
 
 const { COACH_TOKEN, COACH_PASSWORD, COACH_CLIENT_IP_HEADER, PORT = "8080" } = process.env;
 if ((COACH_TOKEN ?? "").length < 32) {

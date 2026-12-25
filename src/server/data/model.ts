@@ -1,0 +1,212 @@
+import type { Language, WatchKey } from "../../languages/index.ts";
+import type { Figure } from "../page/layout.ts";
+import type { BodyShape, Choice, Exercise, ProgramSpec, Reduction } from "./schemas.ts";
+
+export type Author = "coach" | "person";
+export type PlannedState = "planned" | "confirmed" | "supposed" | "unknown" | "not_done" | "cancelled" | "paused";
+export interface Person {
+  name: string;
+  timezone: string;
+  /** The one the page is in and the coach speaks. */
+  language: Language;
+  born: string | null;
+  sex: "female" | "male" | null;
+  height: number | null;
+  shape: BodyShape | null;
+  body: boolean;
+  watch: "always" | "sport";
+  /** Without it, what a watch recognised of the exercises is kept, and shown nowhere. */
+  watch_exercises: boolean;
+  /** What they want, the most important first, with what tells whether it comes. */
+  goals: { title: string; measures: { id: number; better: "up" | "down" | null }[]; /** The loads of the program tell it too. */ strength: boolean }[];
+}
+export interface Target {
+  measure: MeasureRow;
+  value: number;
+  /** With it, the target is a range to stay in. */
+  max: number | null;
+  per: "day" | "week" | "month" | null;
+  by: string | null;
+  start_value: number | null;
+  start_day: string;
+}
+export interface Trait {
+  id: number;
+  topic: string;
+  name: string;
+  value: string;
+  author: Author;
+  at: string;
+}
+export interface LifeEvent {
+  id: number;
+  title: string;
+  type: string;
+  start: string;
+  /** Null while it goes on without a known end. */
+  end: string | null;
+  effect: "pause" | "lighter" | "adapt" | "none";
+  feeling: "good" | "low" | null;
+  note: string;
+  ask_on: string | null;
+  /** What to ask that day, on their phone. */
+  ask: string;
+  pain: Pain | null;
+}
+export interface Pain {
+  place: string;
+  side: "left" | "right" | "both" | null;
+  /** Out of ten, one a day, the oldest first. */
+  levels: { day: string; level: number }[];
+}
+export interface MeasureRow {
+  id: number;
+  name: string;
+  subject: string | null;
+  unit: string;
+  description: string;
+  aliases: string[];
+  daily: Reduction;
+  domain: string | null;
+  part: string | null;
+}
+export interface NamedValue {
+  measure_id: number;
+  name: string;
+  subject: string | null;
+  unit: string;
+  daily: Reduction;
+  value: number;
+  low: number | null;
+  high: number | null;
+  group: number | null;
+  /** A source recognised it by itself, and nobody checked. */
+  guessed: boolean;
+}
+export interface Planned {
+  id: number;
+  title: string;
+  type: string;
+  start: string;
+  end: string;
+  time: string | null;
+  content: string;
+  exercises: Exercise[];
+  silence: "done" | "optional" | "unknown";
+  state: PlannedState;
+  /** An entry tells how it went, so ticking it would say nothing more. */
+  told: boolean;
+  /** From the session of the same name in the program. */
+  aim: string | null;
+  duration: string | null;
+  /** Why it is not as in the program, or what puts it on hold. */
+  why: string;
+  /** Its content is not the one of the program. */
+  adapted: boolean;
+  measures: NamedValue[];
+  /** What it depends on. */
+  choices: Choice[];
+  /** Which one it was, from 1. */
+  chosen: number | null;
+}
+export interface Entry {
+  id: number;
+  type: string;
+  title: string;
+  day: string;
+  end_day: string | null;
+  time: string | null;
+  text: string;
+  data: Record<string, unknown>;
+  estimated: boolean;
+  planned_id: number | null;
+  replaced_by: number | null;
+  /** Filled by a source, not told: the figures of a day, an activity, or an activity still to match with what was told or planned. */
+  auto: "day" | "activity" | "waiting" | null;
+  measures: NamedValue[];
+}
+export interface Doc {
+  id: number;
+  kind: string;
+  title: string;
+  load: "always" | "session" | "search";
+  active: boolean;
+  from: string | null;
+  to: string | null;
+  review_on: string | null;
+  to_rewrite: boolean;
+  body: string;
+  author: Author;
+  version: number;
+  updated_at: string;
+}
+export interface Message {
+  id: number;
+  at: string;
+  session: string;
+  source: "person" | "scheduled" | "watch";
+  text: string;
+  state: "pending" | "handled" | "nothing";
+}
+export interface Photo {
+  id: number;
+  mime: string;
+  day: string;
+  caption: string;
+  entry_id: number | null;
+}
+export interface SearchHit {
+  kind: string;
+  id: number;
+  day: string;
+  type: string;
+  text: string;
+}
+export interface WatchValue {
+  key: WatchKey;
+  subject?: string | undefined;
+  /** The broader word of the source for this subject, when it has one. */
+  of?: string;
+  /** What the subject belongs to, in the words of the source. Empty when it has none. */
+  part?: string;
+  unit: string;
+  daily: Reduction;
+  description?: string;
+  value: number | undefined;
+}
+export interface WatchSource {
+  day: string;
+  values: WatchValue[];
+  text?: string;
+}
+/** What a watch says of one day, by origin: one that fails leaves what the others gave. */
+export interface WatchDay {
+  day: string;
+  sources: Record<string, { values: WatchValue[]; text: string }>;
+}
+/** One activity as a source gives it. `kind` is the source's own word for the sport. */
+export interface Activity {
+  id: string;
+  kind: string;
+  name: string;
+  day: string;
+  time?: string | undefined;
+  values: WatchValue[];
+  /** Everything the source measured, in words, for the coach. */
+  text: string;
+  /** The exercises it recognised, in words, apart for those who do not trust them. */
+  recognised?: string;
+}
+/** A day a watch filled, next to what is usual for this person. */
+export interface WatchToday {
+  day: string;
+  text: string;
+  values: { key: WatchKey | null; name: string; subject: string | null; unit: string; value: number; usual: number | null; unreliable: boolean }[];
+}
+/** With the figures its type of activity shows first. */
+export type Carded = Entry & { card: Figure[] };
+export interface Journal {
+  entries: Carded[];
+  types: { type: string; count: number }[];
+}
+export type AgreedSession = NonNullable<ProgramSpec["sessions"]>[number];

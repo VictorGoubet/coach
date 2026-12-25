@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allCards, picturesFor } from "../src/server/cards.ts";
-import { essential, more } from "../src/server/context.ts";
-import { FIGURES } from "../src/server/names.ts";
-import { page } from "../src/server/page.ts";
-import { closePictures, pictureOf, readPicture } from "../src/server/pictures.ts";
-import { save } from "../src/server/save.ts";
-import { sessionPage, week } from "../src/server/session.ts";
-import { show } from "../src/server/show.ts";
-import { saveActivities } from "../src/server/watch.ts";
+import { essential, more } from "../src/server/coach/context.ts";
+import { save } from "../src/server/memory/save.ts";
+import { show } from "../src/server/memory/show.ts";
+import { page } from "../src/server/page/page.ts";
+import { saveActivities } from "../src/server/sources/watch.ts";
+import { allCards, picturesFor } from "../src/server/training/cards.ts";
+import { FIGURES } from "../src/server/training/names.ts";
+import { closePictures, pictureOf, readPicture } from "../src/server/training/pictures.ts";
+import { sessionPage, week } from "../src/server/training/session.ts";
 import { fakeStore } from "./helpers.ts";
 
 

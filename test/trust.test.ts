@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allCards } from "../src/server/cards.ts";
-import { essential, more } from "../src/server/context.ts";
-import { direction } from "../src/server/direction.ts";
-import type { Activity, WatchValue } from "../src/server/model.ts";
-import { FIGURES } from "../src/server/names.ts";
-import { save } from "../src/server/save.ts";
-import { sessionPage } from "../src/server/session.ts";
-import { stats } from "../src/server/stats.ts";
-import { trends } from "../src/server/trends.ts";
-import { saveActivities } from "../src/server/watch.ts";
+import { essential, more } from "../src/server/coach/context.ts";
+import type { Activity, WatchValue } from "../src/server/data/model.ts";
+import { save } from "../src/server/memory/save.ts";
+import { direction } from "../src/server/progress/direction.ts";
+import { stats } from "../src/server/progress/stats.ts";
+import { trends } from "../src/server/progress/trends.ts";
+import { saveActivities } from "../src/server/sources/watch.ts";
+import { allCards } from "../src/server/training/cards.ts";
+import { FIGURES } from "../src/server/training/names.ts";
+import { sessionPage } from "../src/server/training/session.ts";
 import { fakeStore } from "./helpers.ts";
 
 const seen = (subject: string, of: string, part: string, sets: number, reps: number, load: number): WatchValue[] => [

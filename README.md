@@ -13,10 +13,10 @@
 </p>
 
 <p align="center">
-  <img src="assets/today.png" alt="Today: the session planned, the goal and the week" width="200" />
-  <img src="assets/program.png" alt="Program: this week as it really goes, the next one, and what you agreed on" width="200" />
-  <img src="assets/trends.png" alt="Stats: how every figure moves, by activity, and the journal" width="200" />
-  <img src="assets/me.png" alt="Me: the silhouette, the rank and the coach's check-up" width="200" />
+  <img src="docs/images/today.png" alt="Today: the session planned, the goal and the week" width="200" />
+  <img src="docs/images/program.png" alt="Program: this week as it really goes, the next one, and what you agreed on" width="200" />
+  <img src="docs/images/trends.png" alt="Stats: how every figure moves, by activity, and the journal" width="200" />
+  <img src="docs/images/me.png" alt="Me: the silhouette, the rank and the coach's check-up" width="200" />
 </p>
 
 <p align="center"><sub>Made-up data</sub></p>
@@ -52,7 +52,7 @@ More: **[Install](docs/install.md)**, to update it or host it elsewhere, and **[
 ## How it works
 
 <p align="center">
-  <img src="assets/how-it-works.svg" alt="You talk to the coach. It checks its advice against the knowledge base and keeps everything in its memory, fed by your watch. Your page shows it." width="860" />
+  <img src="docs/images/how-it-works.svg" alt="You talk to the coach. It checks its advice against the knowledge base and keeps everything in its memory, fed by your watch. Your page shows it." width="860" />
 </p>
 
 Node, TypeScript, Hono, React and Postgres, on Vercel and Neon or any machine with Docker.

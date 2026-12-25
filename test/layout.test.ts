@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { exportArchive, restoreArchive } from "../src/server/archive.ts";
-import { essential } from "../src/server/context.ts";
-import { forget } from "../src/server/forget.ts";
-import type { Drawn } from "../src/server/layout.ts";
-import { save } from "../src/server/save.ts";
-import type { SaveInput } from "../src/server/schemas.ts";
-import { show } from "../src/server/show.ts";
-import { Store } from "../src/server/store.ts";
-import { saveActivities } from "../src/server/watch.ts";
+import { essential } from "../src/server/coach/context.ts";
+import { exportArchive, restoreArchive } from "../src/server/data/archive.ts";
+import type { SaveInput } from "../src/server/data/schemas.ts";
+import { Store } from "../src/server/data/store.ts";
+import { forget } from "../src/server/memory/forget.ts";
+import { save } from "../src/server/memory/save.ts";
+import { show } from "../src/server/memory/show.ts";
+import type { Drawn } from "../src/server/page/layout.ts";
+import { saveActivities } from "../src/server/sources/watch.ts";
 import { fakeStore } from "./helpers.ts";
 
 const pace = { title: "pace", divide: "duration", by: "distance", unit: "min/km" };

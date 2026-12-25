@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { serve } from "@hono/node-server";
-import { createApp } from "../src/server/api.ts";
-import { save } from "../src/server/save.ts";
+import { createApp } from "../src/server/http/api.ts";
+import { save } from "../src/server/memory/save.ts";
 import { JPEG, PASSWORD, TOKEN, fakeStore } from "./helpers.ts";
 
 const SOURCE = join(import.meta.dirname, "..");

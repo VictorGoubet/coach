@@ -1,7 +1,7 @@
 import { getRequestListener } from "@hono/node-server";
 import { attachDatabasePool, waitUntil } from "@vercel/functions";
-import { createApp } from "./api.ts";
-import { postgres } from "./db.ts";
+import { postgres } from "./data/db.ts";
+import { createApp } from "./http/api.ts";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is missing: connect a Postgres database to the project");
