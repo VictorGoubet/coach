@@ -2,6 +2,10 @@ import { z } from "zod";
 import { type ErrorCode, LANGUAGE_CODES } from "../languages/index.ts";
 import { isDay, isTimeZone } from "./time.ts";
 
+export const BODY_PARTS = ["shoulders", "chest", "belly", "hips", "arms", "legs"] as const;
+export type BodyPart = (typeof BODY_PARTS)[number];
+export type BodyShape = Partial<Record<BodyPart, number>>;
+
 const day = z.string().refine(isDay, "expected a date written YYYY-MM-DD");
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "expected a time written HH:MM");
 const id = z.number().int().positive().max(2_147_483_647);
@@ -144,6 +148,14 @@ export const saveSchema = z.strictObject({
       name: label.optional(),
       timezone: z.string().refine(isTimeZone, "unknown time zone").optional(),
       language: z.enum(LANGUAGE_CODES).optional(),
+      born: day.nullable().optional(),
+      sex: z.enum(["female", "male"]).nullable().optional(),
+      /** In centimetres. */
+      height: z.number().min(80).max(250).nullable().optional(),
+      /** Proportions seen in photos, next to an average build of 1. */
+      shape: z.strictObject(Object.fromEntries(BODY_PARTS.map((part) => [part, z.number().min(0.75).max(1.35).optional()])) as Record<BodyPart, z.ZodOptional<z.ZodNumber>>).nullable().optional(),
+      /** Whether the page shows the silhouette and the rank. */
+      body: z.boolean().optional(),
     })
     .optional(),
   measures: z
@@ -186,6 +198,9 @@ export const saveSchema = z.strictObject({
     .array(z.strictObject({ id: id.optional(), position: z.number().optional(), spec: viewSpec }))
     .default([]),
   remove_views: z.array(id).default([]),
+  targets: z
+    .array(z.strictObject({ ...measureKey, value: z.number().nullable(), per: z.enum(["week", "month"]).nullable().optional(), by: day.nullable().optional() }))
+    .default([]),
   layouts: z.array(z.strictObject({ type: label, spec: layoutSpec.nullable() })).default([]),
   photos: z
     .array(

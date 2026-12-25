@@ -290,12 +290,12 @@ class Source {
       today: await store.today(),
       timezone: (await store.person()).timezone,
     }));
-    if (!key) throw new UserError(`${label} is not connected. The person can connect it on their page, Me screen.`, 409);
+    if (!key) throw new UserError(`${label} is not connected. The person can connect it on their page, in the settings.`, 409);
     try {
       return await this.open(this.unlock(key)).read(what, input, today, timezone);
     } catch (error) {
       if (error instanceof UserError) throw error;
-      if (error instanceof RefusedKey) throw new UserError(`${label} refuses the key: it has expired or was deleted. The person must give a new one on their page, Me screen.`, 409);
+      if (error instanceof RefusedKey) throw new UserError(`${label} refuses the key: it has expired or was deleted. The person must give a new one on their page, in the settings.`, 409);
       if (error instanceof SourceError && [400, 403, 404].includes(error.status)) throw new UserError(`${label} does not have this.`, 404);
       if (error instanceof SourceError && error.status === 429) throw new UserError(`${label} asks to slow down. Try again later.`, 429);
       console.warn(JSON.stringify({ level: "warn", message: "read", source: name, what, error: String(error) }));

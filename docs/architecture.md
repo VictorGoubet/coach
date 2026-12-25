@@ -38,7 +38,7 @@ erases does not come back.
 2. Add it to `CONNECTORS` in `sources/index.ts`.
 3. Add how to get a key to `sources.steps` in each language file.
 
-The Me screen, the history, the trends and the alerts follow by themselves. A figure of a new sort needs a name in
+The settings, the history, the trends and the alerts follow by themselves. A figure of a new sort needs a name in
 `watch.measures`.
 
 ## How an activity is shown
@@ -46,6 +46,13 @@ The page knows a few blocks: large figures, list, table, bars, text. The coach c
 activity** and the `layout` table keeps the choice, so showing an activity never calls a model. The context lists the types
 still to learn, with their measures. Until then, and for anything new, the plain layout groups the figures by subject and
 set. A new sort of block goes in `layoutSpec` (`schemas.ts`), `layout.ts` and `web/Activity.tsx`.
+
+## The check-up on Me
+`norms.ts` holds the published norms with their sources, `profile.ts` what is worked out from them. The rank is the mean of
+the axes that are known, at least three, so it never calls a model. The coach gives what a formula cannot: the text (a
+document of kind `assessment`), the targets, a share of fat seen in photos, and the proportions of the silhouette.
+`web/Silhouette.tsx` draws the body in a WebGL shader, without a library: a lean core sized by lean mass, and around it a
+layer whose volume is the kilos of fat. Nothing about the body is sent for someone under 18 or who turned it off.
 
 ## Add a language
 Copy `src/languages/en.ts`, translate it, and add it to `src/languages/index.ts`. `npm run typecheck` says what is

@@ -6,7 +6,7 @@ import { indexable } from "./store.ts";
 
 /** In an order that respects the links between tables. Sign-ins and failures are not the person's data. */
 const TABLES = [
-  "person", "message", "message_link", "planned", "entry", "measure", "measure_value", "day_coverage",
+  "person", "message", "message_link", "planned", "entry", "measure", "measure_value", "target", "day_coverage",
   "document", "document_version", "photo", "view", "layout", "search_index", "source_seen", "backup_run",
 ];
 /** `words` is computed again on the way back; photos travel as files. */

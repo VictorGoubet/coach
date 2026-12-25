@@ -20,7 +20,7 @@ export function Trends() {
       {PERIODS.map((p) => <button key={p} aria-pressed={p === days} onClick={() => setDays(p)}>{t.trends.period[p]}</button>)}
     </div>
   );
-  if (open) return <Detail trend={open} days={days} periods={periods} onClose={() => setOpen(null)} />;
+  if (open) return <Detail trend={open} days={days} periods={periods} back={t.tabs.trends} onClose={() => setOpen(null)} />;
   const shown = all ? data : data?.slice(0, SHOWN);
   return (
     <>
@@ -29,18 +29,24 @@ export function Trends() {
       {error && <p className="alert">{error}</p>}
       {!data && !error && <p className="empty">{t.loading}</p>}
       {data?.length === 0 && <p className="empty">{t.trends.empty}</p>}
-      <div className="cards">
-        {shown?.map((trend) => (
-          <button key={trend.id} onClick={() => (setOpen(trend), scrollTo(0, 0))}>
-            <span className="name">{measureName(trend, true)}</span>
-            <Figure trend={trend} />
-            <Spark trend={trend} />
-          </button>
-        ))}
-      </div>
+      {shown && <Cards trends={shown} onOpen={(trend) => (setOpen(trend), scrollTo(0, 0))} />}
       {data && data.length > SHOWN && !all && <button className="wide" onClick={() => setAll(true)}>{t.trends.more(data.length - SHOWN)}</button>}
       {data && data.length > 0 && <p className="note">{t.trends.explain}</p>}
     </>
+  );
+}
+
+export function Cards({ trends, onOpen }: { trends: Trend[]; onOpen: (trend: Trend) => void }) {
+  return (
+    <div className="cards">
+      {trends.map((trend) => (
+        <button key={trend.id} onClick={() => onOpen(trend)}>
+          <span className="name">{measureName(trend, true)}</span>
+          <Figure trend={trend} />
+          <Spark trend={trend} />
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -76,11 +82,11 @@ function Spark({ trend: { points, agg } }: { trend: Trend }) {
   );
 }
 
-function Detail({ trend, days, periods, onClose }: { trend: Trend; days: number; periods: React.ReactNode; onClose: () => void }) {
+export function Detail({ trend, days, periods, back, onClose }: { trend: Trend; days: number; periods?: React.ReactNode; back: string; onClose: () => void }) {
   const { data, error } = useApi<Trend & { stats: StatsResult }>(`trends/${trend.id}?days=${days}`);
   return (
     <>
-      <button className="back" onClick={onClose}><Icon name="back" />{t.tabs.trends}</button>
+      <button className="back" onClick={onClose}><Icon name="back" />{back}</button>
       <header><h1>{capital(measureName(trend))}</h1></header>
       {periods}
       {error && <p className="alert">{error}</p>}

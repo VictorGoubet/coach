@@ -1,4 +1,5 @@
 import { LANGUAGES } from "../languages/index.ts";
+import { type Profile, profile } from "./profile.ts";
 import { sourceStatus } from "./sources/index.ts";
 import type { Doc, Entry, Message, NamedValue, Planned, PlannedState, Store } from "./store.ts";
 import { addDays, diffDays, longDay, localDay, localTime, weekStart } from "./time.ts";
@@ -81,7 +82,7 @@ async function alerts(store: Store, documents: Doc[]): Promise<string[]> {
     found.push("The backup has not run for several days. Tell the person.");
   for (const source of await sourceStatus(store.db))
     if (source.error === "refused")
-      found.push(`${source.label} refuses the key: it has expired or was deleted. Tell the person to create another one and paste it on their page, Me screen.`);
+      found.push(`${source.label} refuses the key: it has expired or was deleted. Tell the person to create another one and paste it on their page, in the settings.`);
     else if (source.last_ok && diffDays(source.last_ok.slice(0, 10), today) > 3) found.push(`${source.label} has not answered for several days: its data is old.`);
   return found.slice(0, 8).map((a) => `- ${a}`);
 }
@@ -144,6 +145,19 @@ async function watchLines(store: Store): Promise<string[]> {
   return [`${short(w.day)}: ${w.values.map(figure).join(", ")}.${w.text ? ` ${w.text}` : ""}`];
 }
 
+/** The figures behind the check-up the person sees, so that what the coach writes agrees with them. */
+function checkUp({ person, age, minor, missing, body, rank, goals }: Profile): string[] {
+  if (minor) return ["Under 18: their page shows no silhouette, no body fat and no rank. Do not bring them up."];
+  if (!person.body) return ["The silhouette and the rank are turned off. Do not bring up weight, body fat or rank."];
+  return [
+    `Age ${age ?? "unknown"}, sex ${person.sex ?? "not given"}, height ${person.height === null ? "unknown" : `${person.height} cm`}.`,
+    missing.length && `Still missing for the page: ${missing.join(", ")}.`,
+    body && `Body: ${body.weight} kg, fat ${body.low} to ${body.high} % (${body.from}), healthy ${body.healthy.join(" to ")} %.`,
+    rank && `Rank ${rank.grade + 1} of 8, ${rank.score}/100. ${rank.axes.map((a) => `${a.key} ${a.score} (${a.value} ${a.unit})`).join(", ")}.`,
+    ...goals.map((g) => `- Target: ${g.name}${g.subject ? ` / ${g.subject}` : ""} ${g.start ?? "?"} at the start, ${g.now ?? "?"} now, ${g.value} ${g.unit}${g.per ? ` a ${g.per}` : ""} wanted${g.by ? ` by ${g.by}` : ""}.`),
+  ].filter((x) => typeof x === "string");
+}
+
 const join = (parts: (string | undefined | false)[]) => parts.filter(Boolean).join("\n\n");
 
 /** What the coach must know before saying anything. */
@@ -187,6 +201,7 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
   const measures = await store.measures();
   const views = await store.views();
   const lists = join([
+    section("Check-up", checkUp(await profile(store))),
     section("Last 7 days, program", (await store.planned(addDays(today, -7), addDays(today, -1))).slice(0, 20).map(plannedLine)),
     section("Last 7 days, journal", (await store.entries(addDays(today, -7), today, undefined, 25)).map(entryLine)),
     section("Watch, last 7 days", await watchWeek(store, today)),

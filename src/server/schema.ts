@@ -11,6 +11,11 @@ CREATE TABLE IF NOT EXISTS person (
   timezone TEXT NOT NULL DEFAULT 'Europe/Paris'
 );
 ALTER TABLE person ADD COLUMN IF NOT EXISTS language TEXT NOT NULL DEFAULT '${DEFAULT_LANGUAGE}';
+ALTER TABLE person ADD COLUMN IF NOT EXISTS born ${DAY};
+ALTER TABLE person ADD COLUMN IF NOT EXISTS sex TEXT CHECK (sex IN ('female', 'male'));
+ALTER TABLE person ADD COLUMN IF NOT EXISTS height DOUBLE PRECISION;
+ALTER TABLE person ADD COLUMN IF NOT EXISTS body BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE person ADD COLUMN IF NOT EXISTS shape JSONB;
 INSERT INTO person (id) VALUES (1) ON CONFLICT DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS message (
@@ -98,6 +103,16 @@ CREATE TABLE IF NOT EXISTS measure_value (
 CREATE INDEX IF NOT EXISTS value_measure ON measure_value(measure_id);
 CREATE INDEX IF NOT EXISTS value_entry ON measure_value(entry_id);
 CREATE INDEX IF NOT EXISTS value_planned ON measure_value(planned_id);
+
+-- Where a measure should get, and where it was when that was decided.
+CREATE TABLE IF NOT EXISTS target (
+  measure_id INTEGER PRIMARY KEY REFERENCES measure(id) ON DELETE CASCADE,
+  value DOUBLE PRECISION NOT NULL,
+  per TEXT CHECK (per IN ('week', 'month')),
+  by_day ${DAY},
+  start_value DOUBLE PRECISION,
+  start_day ${DAY} NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS day_coverage (
   person_id INTEGER NOT NULL REFERENCES person(id),

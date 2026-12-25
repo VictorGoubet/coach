@@ -58,6 +58,7 @@ Everything carries `person_id`. No table or field name is about sport.
 | `document` | Free type (portrait, constraints, goal, program, strategy, knowledge, summary…), text, active or not, period, review date; all versions are kept |
 | `photo` | Image, date, caption, linked entry |
 | `view` | Component of the page, position, validated JSON description |
+| `target` | Where a measure should get, by when, and where it was at the start |
 | `layout` | How a type of activity is shown: validated JSON description, one per type |
 | `source` | For each connected source: encrypted key and state of the reading. Never in the export |
 | `source_seen` | What has already arrived from a source, or what the person erased and must not come back |
@@ -124,7 +125,7 @@ The instructions given to Claude are in English, and the coach speaks the person
   refer to a professional.
 
 ## 9. The tracking page
-In the language the person chooses in **Me**, French by default. Designed for the phone, light and dark.
+In the language the person chooses in the settings, French by default. Designed for the phone, light and dark.
 
     ┌──────────────────────────────────┐
     │ Thursday 24 December             │
@@ -146,8 +147,10 @@ In the language the person chooses in **Me**, French by default. Designed for th
 - **History**: the journal, with search and filters by type and period.
 - **Photos**: add from the phone, gallery by date. Also a fallback if the photos of the discussion cannot be
   retrieved.
-- **Me**: goal, constraints, strategies and "what the coach knows about me", with correction and deletion. Also
-  the sources and the export.
+- **Me**: the check-up. A silhouette in 3D that turns under the finger, today or at the goal, a rank from E to SS+ for
+  their age and sex, the coach's text, goals, health figures and the years of sport. Then "what the coach knows about me",
+  with correction and deletion. The silhouette and the rank can be turned off, and do not exist under 18.
+- **Settings**, opened from Me: sources, birth date, sex and height, language, export.
 
 View components: curve, bars, key figure, calendar, list, text.
 
