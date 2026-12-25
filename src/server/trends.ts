@@ -17,6 +17,8 @@ export interface Trend {
   value: number | null;
   previous: number | null;
   days: number;
+  /** Most of it was measured without the night it needs. */
+  unreliable: boolean;
   points: { start: string; value: number }[];
 }
 
@@ -34,7 +36,7 @@ function period(input: string | undefined): number {
  * its average day. A best stays a best.
  */
 function howToSum(m: MeasureRow, days: number, span: number): Reduction {
-  if (m.daily === "sum") return days >= span * 0.6 ? "mean" : "sum";
+  if (m.daily === "sum") return days >= span * 0.85 ? "mean" : "sum";
   return m.daily === "max" && days < span * 0.6 ? "max" : m.daily === "min" ? "min" : "mean";
 }
 
@@ -53,6 +55,7 @@ async function compute(store: Store, m: MeasureRow, days: number): Promise<Trend
   return {
     stats: result,
     id: m.id, key: watchKey(m), name: m.name, subject: m.subject, unit: m.unit, description: m.description, agg, by, value: result.value, days: result.days,
+    unreliable: await store.mostlyUnreliable(m, from),
     previous: before?.value ?? null, points: result.buckets.flatMap((b) => (b.value === null ? [] : [{ start: b.start, value: b.value }])),
   };
 }

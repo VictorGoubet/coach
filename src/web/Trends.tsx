@@ -44,17 +44,17 @@ export function Trends() {
   );
 }
 
-function Figure({ trend: { value, unit, agg, previous } }: { trend: Trend }) {
+function Figure({ trend: { value, unit, agg, previous, unreliable } }: { trend: Trend }) {
   if (value === null) return null;
   const shown = quantity(rounded(value), unit);
-  const change = previous ? ((value - previous) / Math.abs(previous)) * 100 : null;
+  const long = shown.unit.length > 5;
+  const change = previous ? ((value - previous) / Math.abs(previous)) * 100 : 0;
+  const how = agg === "sum" ? t.trends.total : agg === "max" || agg === "min" ? t.trends.best : t.trends.average;
+  const move = Math.abs(change) >= 1 && Math.abs(change) < 1000 && `${change > 0 ? "+" : "−"}${amount(Math.round(Math.abs(change)))}\u00a0%`;
   return (
     <>
-      <b>{shown.text} {shown.unit && <small>{shown.unit}</small>}</b>
-      <span className="note">
-        {agg === "sum" ? t.trends.total : agg === "max" || agg === "min" ? t.trends.best : t.trends.average}
-        {change !== null && Math.abs(change) >= 1 && Math.abs(change) < 1000 && ` · ${change > 0 ? "+" : "−"}${amount(Math.round(Math.abs(change)))} %`}
-      </span>
+      <b>{shown.text} {!long && shown.unit && <small>{shown.unit}</small>}</b>
+      <span className="note">{unreliable ? t.watch.unreliable : [long && shown.unit, how, !long && move].filter(Boolean).join(" · ")}</span>
     </>
   );
 }

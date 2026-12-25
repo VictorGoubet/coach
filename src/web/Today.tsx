@@ -52,7 +52,7 @@ export function Today() {
     const sync = () => api<SourceStatus[]>("sources/sync", { method: "POST" }).then((s) => freshness(s) !== synced && reload(), () => {});
     void sync();
     if (!filling) return;
-    const timer = setInterval(sync, 65_000);
+    const timer = setInterval(sync, 125_000);
     return () => clearInterval(timer);
   }, [synced, filling, reload]);
   if (!data) return <p className="empty">{error ?? t.loading}</p>;
