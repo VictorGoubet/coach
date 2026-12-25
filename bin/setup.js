@@ -92,7 +92,7 @@ export async function setup(args, { WORK, request, connection }) {
     await step("link", "Linking it", ["link", "--yes", "--project", state.project], { always: true });
     await step("key", "Giving it the coach's key", ["env", "add", "COACH_TOKEN", "--environment", "production", "--sensitive", "--force", "--yes"], { input: state.token });
     await step("database", "Creating the free database (Neon)", ["integration", "add", "neon", "--billing-plan", "free_v3", "--meta", "region=fra1", "--meta", "auth=false", "--name", state.project, "-e", "production", "--no-env-pull"], {
-      hint: `If it is about Neon's terms, the person reads and accepts them in their own terminal: npx ${VERCEL} integration accept-terms neon --scope ${state.team}. `,
+      hint: `If it is about Neon's terms, the person reads and accepts them here: https://vercel.com/${state.team}/~/integrations/accept-terms/neon . `,
     });
     await step("deploy", "Putting it online, one or two minutes", ["deploy", "--prod", "--yes"], { always: true });
   } finally {

@@ -149,7 +149,7 @@ test("one command installs everything, asks where when there is a choice, and go
 
   const stopped = await coach("setup", "--team", "sam-hobby");
   assert.equal(stopped.code, 1);
-  assert.match(stopped.out, /accept-terms neon/);
+  assert.match(stopped.out, /sam-hobby\/~\/integrations\/accept-terms\/neon/);
   assert.equal(existsSync(join(home, ".coach/connection.json")), false);
   assert.ok(calls().slice(2 + 2).every((c) => c.endsWith("--scope sam-hobby")), "never in another space");
 
