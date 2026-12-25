@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { ErrorCode } from "../languages/index.ts";
+import { type ErrorCode, LANGUAGES, type WatchKey } from "../languages/index.ts";
 import { t } from "./language.ts";
 
 export class ApiError extends Error {
@@ -63,3 +63,26 @@ export const weekdayLetter = formatDay({ weekday: "narrow" });
 export const monthName = formatDay({ month: "long", year: "numeric" });
 export const amount = (n: number) => n.toLocaleString(t.locale, { maximumFractionDigits: Math.abs(n) < 1000 ? 1 : 0 });
 export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** A figure and its unit, the way people say them: 95 minutes are 1 h 35. */
+export function quantity(value: number, unit: string): { text: string; unit: string } {
+  const minutes = unit === "h" ? value * 60 : unit === "min" ? value : 0;
+  if (unit === "h" || minutes >= 60) {
+    const whole = Math.round(minutes);
+    if (whole >= 6000) return { text: amount(Math.round(whole / 60)), unit: "h" };
+    return { text: t.watch.hours(Math.floor(whole / 60), String(whole % 60).padStart(2, "0")), unit: "" };
+  }
+  return { text: amount(value), unit: unit.startsWith("/") ? "" : unit };
+}
+const sport = (subject: string | null) => {
+  for (const { watch } of Object.values(LANGUAGES))
+    for (const [kind, name] of Object.entries(watch.subjects)) if (name === subject) return t.watch.subjects[kind]!;
+  return subject;
+};
+/** Named in the language of the page when it is a figure a source gives, whatever the language it was created in. */
+export const measureName = ({ key, name, subject }: { key?: WatchKey | null; name: string; subject: string | null }, short = false) =>
+  capital([(short && key && t.watch.short[key]) || (key ? t.watch.measures[key] : name), key ? sport(subject) : subject].filter(Boolean).join(", "));
+/** Nobody needs the decimals of a large figure. */
+export const rounded = (value: number) => (Math.abs(value) >= 100 ? Math.round(value) : value);
+export const figures = (measures: { value: number; unit: string }[], most = 3) =>
+  measures.slice(0, most).map((m) => Object.values(quantity(m.unit === "min" ? Math.round(m.value) : rounded(m.value), m.unit)).filter(Boolean).join(" ")).join(" · ");

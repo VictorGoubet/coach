@@ -6,13 +6,14 @@ import { exportArchive } from "./archive.ts";
 import { Auth, type Credentials } from "./auth.ts";
 import { HOOK_LIMIT, essential, more, turn } from "./context.ts";
 import type { Database } from "./db.ts";
-import { Garmin, type GarminOptions } from "./garmin.ts";
 import { SECURITY_HEADERS } from "./headers.ts";
 import { page } from "./page.ts";
 import { type MessageInput, UserError, messageSchema, parse } from "./schemas.ts";
+import { type SourceOptions, Sources } from "./sources/index.ts";
 import { stats } from "./stats.ts";
 import { type Author, Store } from "./store.ts";
 import { isDay } from "./time.ts";
+import { trend, trends } from "./trends.ts";
 
 const COOKIE = "coach";
 const COOKIE_OPTIONS = { path: "/", httpOnly: true, secure: true, sameSite: "Strict" } as const;
@@ -31,12 +32,12 @@ export interface AppOptions {
   webDir?: string | undefined;
   /** Behind a proxy every request has the same address: the header, set by the host, that carries the real one. */
   clientHeader?: string | undefined;
-  garmin?: Pick<GarminOptions, "fetch" | "background">;
+  sources?: Pick<SourceOptions, "fetch" | "background" | "connectors">;
 }
 
 export function createApp(database: Database, credentials: Credentials, options: AppOptions = {}) {
   const app = new Hono<Env>();
-  const garmin = new Garmin(database, { ...options.garmin, secret: credentials.token ?? "", clock: options.clock });
+  const sources = new Sources(database, { ...options.sources, secret: credentials.token ?? "", clock: options.clock });
   const withAuth = <T>(work: (auth: Auth) => Promise<T>) => database.use((db) => work(new Auth(db, credentials, options.clock)));
   const client = (c: Context<Env>) =>
     (options.clientHeader && c.req.header(options.clientHeader)) || c.env?.incoming?.socket.remoteAddress || "";
@@ -91,24 +92,24 @@ export function createApp(database: Database, credentials: Credentials, options:
 
   const json = bodyLimit({ maxSize: MAX_BODY, onError: tooLarge });
 
-  // --- the watch: waits for another server, so it must not keep a database connection meanwhile ---
+  // --- the sources: they wait for another server, so they must not keep a database connection meanwhile ---
 
-  app.get("/api/garmin", async (c) => c.json(await garmin.status()));
-  app.post("/api/garmin", json, async (c) => {
+  app.get("/api/sources", async (c) => c.json(await sources.status()));
+  app.post("/api/sources/sync", async (c) => {
+    await sources.refresh({ force: c.get("author") === "coach", wait: 20_000 });
+    return c.json(await sources.status());
+  });
+  app.post("/api/sources/:source", json, async (c) => {
     // A key pasted in a conversation would stay in it: only the page takes one.
-    if (c.get("author") !== "person") throw new UserError("The person connects their watch themselves, on their page, Me screen.", 401);
-    return c.json(await garmin.connect((await c.req.json<{ key?: unknown }>()).key));
+    if (c.get("author") !== "person") throw new UserError("The person connects it themselves, on their page, Me screen.", 401);
+    return c.json(await sources.get(c.req.param("source")).connect((await c.req.json<{ key?: unknown }>()).key));
   });
-  app.delete("/api/garmin", async (c) => c.json(await garmin.disconnect()));
-  app.post("/api/garmin/sync", async (c) => {
-    await garmin.refresh({ force: c.get("author") === "coach", wait: 20_000 });
-    return c.json(await garmin.status());
-  });
-  app.get("/api/garmin/:what", async (c) => c.json(await garmin.read(c.req.param("what"), c.req.query())));
+  app.delete("/api/sources/:source", async (c) => c.json(await sources.get(c.req.param("source")).disconnect()));
+  app.get("/api/sources/:source/:what", async (c) => c.json(await sources.get(c.req.param("source")).read(c.req.param("what"), c.req.query())));
 
   /** The coach always starts from what the watch knows now. */
   app.on(["GET", "POST"], ["/api/context", "/api/messages"], async (c, next) => {
-    if (c.req.query("level") !== "more") await garmin.refresh();
+    if (c.req.query("level") !== "more") await sources.refresh();
     await next();
   });
 
@@ -147,6 +148,9 @@ export function createApp(database: Database, credentials: Credentials, options:
   app.post("/api/stats", json, async (c) => c.json(await stats(c.get("store"), await c.req.json())));
   app.post("/api/forget", json, async (c) => c.json(await c.get("store").forget(await c.req.json())));
   app.get("/api/search", async (c) => c.json(await c.get("store").search(c.req.query() as object)));
+  app.get("/api/journal", async (c) => c.json(await c.get("store").journal(c.req.query() as object)));
+  app.get("/api/trends", async (c) => c.json(await trends(c.get("store"), c.req.query("days"))));
+  app.get("/api/trends/:id", async (c) => c.json(await trend(c.get("store"), number(c, "id"), c.req.query("days"))));
   app.get("/api/show/:kind/:id", async (c) => c.json(await c.get("store").show(c.req.param("kind"), number(c, "id"))));
   app.get("/api/documents", async (c) => c.json(await c.get("store").documents()));
 

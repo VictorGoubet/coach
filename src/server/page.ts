@@ -1,5 +1,5 @@
-import { type GarminStatus, garminStatus } from "./garmin.ts";
 import { UserError, type ViewSpec } from "./schemas.ts";
+import { type SourceStatus, sourceStatus } from "./sources/index.ts";
 import { type StatsResult, stats } from "./stats.ts";
 import type { Entry, Planned, Store, WatchToday } from "./store.ts";
 import { addDays, weekStart } from "./time.ts";
@@ -15,11 +15,11 @@ export type ResolvedView =
 export interface PageData {
   name: string;
   today: string;
-  week: { day: string; planned: Planned[] }[];
+  week: { day: string; planned: Planned[]; entries: Entry[]; watch: WatchToday | null }[];
   this_week: Planned[];
   planned_today: Planned[];
   planned_tomorrow: Planned[];
-  garmin: GarminStatus;
+  sources: SourceStatus[];
   watch: WatchToday | null;
   views: ({ id: number } & ResolvedView)[];
   last_backup: string | null;
@@ -66,6 +66,7 @@ export async function page(store: Store): Promise<PageData> {
   const visible = (await store.planned(monday, addDays(monday, 7))).filter((p) => p.state !== "cancelled");
   const on = (day: string) => visible.filter((p) => p.start <= day && p.end >= day);
   const backup = await store.db.get<{ at: string | null }>("SELECT max(at) AS at FROM backup_run");
+  const [done, watch] = [await store.entries(monday, today), await store.watchFigures(monday, today)];
   const views: PageData["views"] = [];
   for (const v of await store.views())
     try {
@@ -81,11 +82,13 @@ export async function page(store: Store): Promise<PageData> {
     week: Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((day) => ({
       day,
       planned: on(day).filter((p) => p.start === p.end),
+      entries: done.filter((e) => e.day <= day && (e.end_day ?? e.day) >= day).toReversed(),
+      watch: watch.find((w) => w.day === day) ?? null,
     })),
     this_week: visible.filter((p) => p.start !== p.end && p.start <= addDays(monday, 6)),
     planned_today: on(today).filter((p) => p.start === p.end),
     planned_tomorrow: on(addDays(today, 1)).filter((p) => p.start === p.end),
-    garmin: await garminStatus(store.db),
+    sources: await sourceStatus(store.db),
     watch: await store.watchToday(),
     views,
     last_backup: backup?.at ?? null,

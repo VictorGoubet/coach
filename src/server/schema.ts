@@ -61,10 +61,13 @@ CREATE TABLE IF NOT EXISTS entry (
   estimated BOOLEAN NOT NULL,
   planned_id INTEGER REFERENCES planned(id) ON DELETE SET NULL,
   replaced_by INTEGER REFERENCES entry(id) ON DELETE SET NULL,
-  -- Set on the one entry a day that a watch fills and updates by itself.
+  -- The name of what a source gave: it comes once.
   uid TEXT UNIQUE,
   created_at ${DAY} NOT NULL
 );
+-- Filled by a source: the figures of a day, an activity, or an activity that may already be told or planned.
+ALTER TABLE entry ADD COLUMN IF NOT EXISTS auto TEXT CHECK (auto IN ('day', 'activity', 'waiting'));
+UPDATE entry SET auto = 'day' WHERE uid IS NOT NULL AND auto IS NULL;
 CREATE INDEX IF NOT EXISTS entry_day ON entry(person_id, day);
 CREATE INDEX IF NOT EXISTS entry_planned ON entry(planned_id);
 CREATE INDEX IF NOT EXISTS entry_replaced ON entry(replaced_by);
@@ -175,21 +178,32 @@ CREATE TABLE IF NOT EXISTS login_failure (
   client TEXT NOT NULL
 );
 
--- The key is encrypted with COACH_TOKEN and stays out of the copies.
-CREATE TABLE IF NOT EXISTS garmin (
-  id INTEGER PRIMARY KEY CHECK (id = 1),
+-- The keys are encrypted with COACH_TOKEN and stay out of the copies.
+CREATE TABLE IF NOT EXISTS source (
+  name TEXT PRIMARY KEY,
   key TEXT NOT NULL,
   tried_at ${DAY},
   last_ok ${DAY},
   paused_until ${DAY},
   history_from ${DAY},
+  history_done BOOLEAN NOT NULL DEFAULT false,
+  activities_done BOOLEAN NOT NULL DEFAULT false,
   error TEXT CHECK (error IN ('refused', 'unavailable'))
 );
 
--- What came from the watch once, or was erased, and must not come again. Only names and numbers of items.
-CREATE TABLE IF NOT EXISTS garmin_seen (
+-- What came from a source once, or was erased, and must not come again. Only names and numbers of items.
+CREATE TABLE IF NOT EXISTS source_seen (
   uid TEXT PRIMARY KEY
 );
+
+DO $$ BEGIN
+  IF to_regclass('garmin') IS NOT NULL THEN
+    INSERT INTO source (name, key, tried_at, last_ok, paused_until, history_from, error)
+      SELECT 'garmin', key, tried_at, last_ok, paused_until, history_from, error FROM garmin ON CONFLICT DO NOTHING;
+    INSERT INTO source_seen SELECT regexp_replace(uid, '^garmin-measure-', 'measure-') FROM garmin_seen ON CONFLICT DO NOTHING;
+    DROP TABLE garmin, garmin_seen;
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS backup_run (
   id ${ID},

@@ -9,8 +9,9 @@ import { Me } from "./Me.tsx";
 import { Photos } from "./Photos.tsx";
 import "./style.css";
 import { Today } from "./Today.tsx";
+import { Trends } from "./Trends.tsx";
 
-const TABS = ["today", "history", "photos", "me"] as const;
+const TABS = ["today", "trends", "history", "photos", "me"] as const;
 type Tab = (typeof TABS)[number];
 const currentTab = (): Tab => TABS.find((tab) => tab === location.hash.slice(1)) ?? "today";
 
@@ -44,6 +45,7 @@ function Pages({ onSignOut }: { onSignOut: () => void }) {
     <>
       <main key={tab}>
         {tab === "today" && <Today />}
+        {tab === "trends" && <Trends />}
         {tab === "history" && <History />}
         {tab === "photos" && <Photos />}
         {tab === "me" && <Me onSignOut={onSignOut} />}

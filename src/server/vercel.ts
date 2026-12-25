@@ -10,6 +10,6 @@ const app = createApp(
   postgres(url, attachDatabasePool),
   { token: process.env.COACH_TOKEN, password: process.env.COACH_PASSWORD },
   // The header is written by Vercel, whatever the visitor sends.
-  { clientHeader: "x-real-ip", garmin: { background: waitUntil } },
+  { clientHeader: "x-real-ip", sources: { background: waitUntil } },
 );
 export default getRequestListener(app.fetch);

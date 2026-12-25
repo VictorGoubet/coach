@@ -7,7 +7,7 @@ import { indexable } from "./store.ts";
 /** In an order that respects the links between tables. Sign-ins and failures are not the person's data. */
 const TABLES = [
   "person", "message", "message_link", "planned", "entry", "measure", "measure_value", "day_coverage",
-  "document", "document_version", "photo", "view", "search_index", "garmin_seen", "backup_run",
+  "document", "document_version", "photo", "view", "search_index", "source_seen", "backup_run",
 ];
 /** `words` is computed again on the way back; photos travel as files. */
 const LEFT_OUT = new Set(["bytes", "words"]);
@@ -104,6 +104,7 @@ export async function restoreArchive(database: Database, archive: Buffer): Promi
             ...(values as Value[]), ...(table === "search_index" ? [indexable(String(row.text))] : []),
           );
         }
+        if (table === "entry") await db.all("UPDATE entry SET auto = 'day' WHERE uid IS NOT NULL AND auto IS NULL");
         for (const [id, by] of replaced) await db.all("UPDATE entry SET replaced_by = ? WHERE id = ?", by, id);
         if (await db.get("SELECT 1 FROM information_schema.columns WHERE table_name = ? AND column_name = 'id' AND is_identity = 'YES' AND table_schema = current_schema()", table))
           await db.all(`SELECT setval(pg_get_serial_sequence('${table}', 'id'), (SELECT coalesce(max(id), 0) + 1 FROM ${table}), false)`);
