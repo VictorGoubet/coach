@@ -77,7 +77,7 @@ function BodyCard({ body, goal, person }: { body: Body; goal: Profile["body_goal
           <div><dt><i className="key fat" />{t.me.fat}</dt><dd>{share}<small>{t.me.about(amount(fat))}</small></dd></div>
           <div><dt><i className="key lean" />{t.me.lean}</dt><dd>{amount(shown.weight - fat)} <small>kg</small></dd></div>
         </dl>
-        <p className="note">{ahead ? t.me.goal_note : t.me.from[body.from]}</p>
+        {!ahead && <p className="note">{t.me.from[body.from]}</p>}
         <p className="note">{t.me.healthy(...body.healthy)}</p>
       </div>
       {!ahead && body.scale.length > 0 && (

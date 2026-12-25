@@ -41,7 +41,7 @@ function Base() {
   return (
     <>
       <Waiting data={data} error={error} />
-      {data && <p className="lead">{[t.week.base, phase && [phase.title, phase.to && t.program.span(undefined, shortDay(phase.to))].filter(Boolean).join(", ")].filter(Boolean).join(" ")}</p>}
+      {phase && <p className="lead">{[phase.title, phase.to && t.program.span(undefined, shortDay(phase.to))].filter(Boolean).join(", ")}</p>}
       {groups.map(([name, found]) => (
         <section key={name} className="sessions">
           {name && <h3>{name}</h3>}
@@ -80,7 +80,6 @@ function Base() {
               </Fold>
             )}
           </section>
-          <p className="note">{t.program.to_change}</p>
         </>
       )}
     </>

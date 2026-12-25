@@ -59,9 +59,9 @@ export function Nutrition() {
         <section className="eaten">
           {calories?.days[shown.day] && <Counted eaten={calories} day={shown.day} />}
           {others.length > 0 && <dl>{others.filter((f) => f.days[shown.day]).map((f) => <div key={f.measure.id}><dt>{measureName({ ...f.measure, key: null })}</dt><dd>{about(f.days[shown.day]!.value)} <small>{f.measure.unit}</small></dd></div>)}</dl>}
-          <p className="note">{shown.complete ? t.nutrition.complete : shown.day === today ? t.nutrition.going : t.nutrition.partial}</p>
+          {!shown.complete && shown.day !== today && <p className="note">{t.nutrition.partial}</p>}
         </section>
-      ) : !shown.meals.length && !shown.planned.length && <section><p><b>{t.nutrition.none}</b></p><p className="note">{t.nutrition.unknown}</p></section>}
+      ) : !shown.meals.length && !shown.planned.length && <section><p><b>{t.nutrition.none}</b></p></section>}
 
       {(shown.meals.length > 0 || shown.planned.length > 0) && (
         <section className="noted">

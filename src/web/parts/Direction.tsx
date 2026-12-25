@@ -51,7 +51,7 @@ export function Direction() {
         {beside.map((r) => <Line key={keyOf(r)} result={r} />)}
         {unsure.length > 0 && <div><dt>{[...results, ...beside, ...goals.flatMap((g) => g.results)].some((r) => r.kind === "strength") ? t.direction.unsure_others : t.direction.strength}<small>{unsure.slice(0, 4).join(", ")}</small></dt><dd>{t.direction.unsure}</dd></div>}
       </dl>
-      <p className="note">{unsure.length ? t.direction.unsure_note : results.length || beside.length ? t.direction.basis(8) : capital(t.direction.nothing)}</p>
+      {unsure.length > 0 ? <p className="note">{t.direction.unsure_note}</p> : !results.length && !beside.length && <p className="note">{capital(t.direction.nothing)}</p>}
     </details>
   );
 }

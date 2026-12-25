@@ -89,7 +89,7 @@ export function Today() {
       <div key={shown.day} className="agenda">
         {shown.planned.map((p) => <SessionCard key={`${p.number} ${p.id}`} planned={p} today={data.today} say={say} />)}
         {shown.moved.map((p) => <SessionCard key={p.id} planned={p} today={data.today} say={say} moved />)}
-        {rest && <div className="off"><span><b>{t.day.rest}</b><span className="note">{t.day.rest_note}</span></span></div>}
+        {rest && <div className="off"><span><b>{t.day.rest}</b></span></div>}
       </div>
 
       {extra.length > 0 && (

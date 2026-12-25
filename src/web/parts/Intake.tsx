@@ -70,7 +70,6 @@ export function EnergyBalance({ days, eaten, quiet }: { days: NutritionDay[]; ea
         {spent.length > 0 && <Key kind="spent">{t.nutrition.burned}</Key>}
       </p>
       {!target && !quiet && <p className="note">{t.nutrition.no_target}</p>}
-      <p className="note">{t.nutrition.energy_note}</p>
     </section>
   );
 }
