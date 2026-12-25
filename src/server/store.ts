@@ -1,0 +1,963 @@
+import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import type { z } from "zod";
+import type { Db, Value } from "./db.ts";
+import {
+  type ForgetInput,
+  type MeasureValueInput,
+  type MessageInput,
+  type Reduction,
+  type SaveInput,
+  type SearchInput,
+  type ViewSpec,
+  UserError,
+  forgetSchema,
+  measureSchema,
+  messageSchema,
+  parse,
+  plannedItem,
+  saveSchema,
+  searchSchema,
+} from "./schemas.ts";
+import { addDays, localDay } from "./time.ts";
+
+export type Author = "coach" | "person";
+export type PlannedState = "planned" | "confirmed" | "supposed" | "unknown" | "not_done" | "cancelled";
+
+export interface Person {
+  name: string;
+  timezone: string;
+}
+export interface MeasureRow {
+  id: number;
+  name: string;
+  subject: string | null;
+  unit: string;
+  description: string;
+  aliases: string[];
+  daily: Reduction;
+  domain: string | null;
+}
+export interface NamedValue {
+  measure_id: number;
+  name: string;
+  subject: string | null;
+  unit: string;
+  value: number;
+  low: number | null;
+  high: number | null;
+  group: number | null;
+}
+export interface Planned {
+  id: number;
+  title: string;
+  type: string;
+  start: string;
+  end: string;
+  time: string | null;
+  content: string;
+  silence: "done" | "unknown";
+  state: PlannedState;
+  measures: NamedValue[];
+}
+export interface Entry {
+  id: number;
+  type: string;
+  title: string;
+  day: string;
+  end_day: string | null;
+  time: string | null;
+  text: string;
+  data: Record<string, unknown>;
+  estimated: boolean;
+  planned_id: number | null;
+  replaced_by: number | null;
+  measures: NamedValue[];
+}
+export interface Doc {
+  id: number;
+  kind: string;
+  title: string;
+  load: "always" | "session" | "search";
+  active: boolean;
+  from: string | null;
+  to: string | null;
+  review_on: string | null;
+  to_rewrite: boolean;
+  body: string;
+  author: Author;
+  version: number;
+  updated_at: string;
+}
+export interface Message {
+  id: number;
+  at: string;
+  session: string;
+  source: "person" | "scheduled" | "watch";
+  text: string;
+  state: "pending" | "handled" | "nothing";
+}
+export interface Photo {
+  id: number;
+  mime: string;
+  day: string;
+  caption: string;
+  entry_id: number | null;
+}
+export interface SearchHit {
+  kind: string;
+  id: number;
+  day: string;
+  type: string;
+  text: string;
+}
+
+export interface WatchValue {
+  name: string;
+  subject?: string | undefined;
+  unit: string;
+  daily: Reduction;
+  description?: string;
+  value: number | undefined;
+}
+export interface WatchSource {
+  day: string;
+  values: WatchValue[];
+  text?: string;
+}
+/** What a watch says of one day, by origin: one that fails leaves what the others gave. */
+export interface WatchDay {
+  day: string;
+  sources: Record<string, { values: WatchValue[]; text: string }>;
+}
+/** The latest day a watch filled, next to what is usual for this person. */
+export interface WatchToday {
+  day: string;
+  text: string;
+  values: { name: string; subject: string | null; unit: string; value: number; usual: number | null }[];
+}
+
+export interface Forgotten {
+  documents_to_rewrite: { id: number; kind: string; title: string }[];
+  from_the_same_words: { kind: string; id: number; title: string }[];
+  /** Their entry is gone: silence would count them as done again. */
+  planned_to_settle: number[];
+  reminder: string;
+}
+
+/** An identical save within this time is the same one, sent again. */
+const REPEAT_MS = 10 * 60_000;
+
+type SearchKind = LinkKind | "message";
+type LinkKind = "entry" | "planned" | "document";
+
+/** The figures attached to a row, in one query whatever the number of rows. */
+const valuesOf = (owner: "entry_id" | "planned_id", row: string) => `
+  (SELECT coalesce(json_agg(json_build_object(
+     'measure_id', v.measure_id, 'name', m.name, 'subject', m.subject, 'unit', m.unit,
+     'value', v.value, 'low', v.low, 'high', v.high, 'group', v.series) ORDER BY v.id), '[]'::json)
+   FROM measure_value v JOIN measure m ON m.id = v.measure_id WHERE v.${owner} = ${row}.id) AS measures`;
+const ENTRY_QUERY = `
+  SELECT e.id, e.type, e.title, e.day, e.end_day, e.time, e.text, e.data, e.estimated, e.planned_id, e.replaced_by,
+         ${valuesOf("entry_id", "e")}
+  FROM entry e`;
+const PLANNED_QUERY = `
+  SELECT p.id, p.title, p.type, p.start_day AS "start", p.end_day AS "end", p.time, p.content, p.silence, p.said,
+         (SELECT min(e.day) FROM entry e WHERE e.planned_id = p.id AND e.replaced_by IS NULL) AS told_on,
+         ${valuesOf("planned_id", "p")}
+  FROM planned p`;
+const DOCUMENT_QUERY = `
+  SELECT d.id, d.kind, d.title, d.load, d.active, d.from_day AS "from", d.to_day AS "to", d.review_on,
+         d.to_rewrite, v.body, v.author, v.id AS version, v.at AS updated_at
+  FROM document d JOIN document_version v
+    ON v.id = (SELECT max(id) FROM document_version WHERE document_id = d.id)`;
+const PHOTO_QUERY = "SELECT id, mime, day, caption, entry_id FROM photo";
+
+type PlannedRow = Omit<Planned, "state"> & { said: PlannedState | null; told_on: string | null };
+
+const normal = (value: string) =>
+  value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+/** What the full-text index sees: plain words, no accents. Its size limit is far above any real text. */
+export const indexable = (value: string) => normal(value.slice(0, 200_000)).replace(/[^\p{L}\p{N}]+/gu, " ");
+
+const label = (m: { name: string; subject?: string | null | undefined }) =>
+  m.subject ? `${m.name} / ${m.subject}` : m.name;
+
+export class Store {
+  readonly db: Db;
+  readonly personId = 1;
+  private readonly clock: () => Date;
+  /** Read on almost every call, so kept until something here changes them. */
+  private known: { person?: Person; measures?: MeasureRow[] } = {};
+
+  constructor(db: Db, clock: () => Date = () => new Date()) {
+    this.db = db;
+    this.clock = clock;
+  }
+
+  // --- small helpers -------------------------------------------------------
+
+  private async insert(sql: string, ...args: Value[]): Promise<number> {
+    return (await this.db.get<{ id: number }>(`${sql} RETURNING id`, ...args))!.id;
+  }
+  /** One writer at a time: two conversations cannot both record the same message. */
+  private async write<T>(work: () => Promise<T>): Promise<T> {
+    try {
+      return await this.db.transaction(async () => {
+        await this.db.all("SELECT pg_advisory_xact_lock(4213, ?)", this.personId);
+        return work();
+      });
+    } finally {
+      this.known = {};
+    }
+  }
+  private async mustExist(table: string, id: number, what: string): Promise<void> {
+    if (!(await this.db.get(`SELECT 1 FROM ${table} WHERE id = ? AND person_id = ?`, id, this.personId)))
+      throw new UserError(`${what} ${id} n'existe pas.`, 404);
+  }
+
+  now(): Date {
+    return this.clock();
+  }
+  async person(): Promise<Person> {
+    return (this.known.person ??= (await this.db.get<Person>("SELECT name, timezone FROM person WHERE id = ?", this.personId))!);
+  }
+  async today(): Promise<string> {
+    return localDay(this.now(), (await this.person()).timezone);
+  }
+
+  // --- messages ------------------------------------------------------------
+
+  /** Keeps the person's exact words. Sending the same `uid` twice stores them once. */
+  async addMessage(input: MessageInput): Promise<{ id: number; state: Message["state"] }> {
+    const m = parse(messageSchema, input);
+    return this.write(async () => {
+      const known = await this.db.get<{ id: number; state: Message["state"] }>("SELECT id, state FROM message WHERE uid = ?", m.uid);
+      if (known) return known;
+      const at = m.at ?? this.now().toISOString();
+      const state = m.source === "scheduled" ? "nothing" : "pending";
+      const id = await this.insert(
+        "INSERT INTO message (person_id, uid, at, session, source, text, state) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        this.personId, m.uid, at, m.session, m.source, m.text, state,
+      );
+      if (m.source === "person")
+        await this.index("message", id, localDay(new Date(at), (await this.person()).timezone), "message", m.text);
+      return { id, state };
+    });
+  }
+
+  /** What a watch recorded belongs to every conversation. */
+  async pending(session?: string): Promise<Message[]> {
+    return this.db.all<Message>(
+      `SELECT id, at, session, source, text, state FROM message
+       WHERE person_id = ? AND state = 'pending' ${session === undefined ? "" : "AND (session = ? OR source = 'watch')"} ORDER BY at, id`,
+      this.personId, ...(session === undefined ? [] : [session]),
+    );
+  }
+
+  /** What an ended session left behind. Recent messages belong to a conversation that may still be handling them. */
+  async leftover(): Promise<Message[]> {
+    const limit = new Date(this.now().getTime() - 10 * 60_000).toISOString();
+    return (await this.pending()).filter((m) => m.at < limit || m.source === "watch");
+  }
+
+  /** The local day the person last spoke, before the given instant if any. */
+  async lastMessageDay(before = "9999"): Promise<string | undefined> {
+    const row = await this.db.get<{ at: string | null }>(
+      "SELECT max(at) AS at FROM message WHERE person_id = ? AND source = 'person' AND at < ?", this.personId, before,
+    );
+    return row?.at ? localDay(new Date(row.at), (await this.person()).timezone) : undefined;
+  }
+
+  // --- measures ------------------------------------------------------------
+
+  async measures(): Promise<MeasureRow[]> {
+    return (this.known.measures ??= await this.db.all<MeasureRow>(
+      `SELECT id, name, subject, unit, description, aliases, daily, domain FROM measure
+       WHERE person_id = ? ORDER BY name, subject NULLS FIRST, id`,
+      this.personId,
+    ));
+  }
+
+  private async matchMeasure(name: string, subject: string | undefined | null): Promise<MeasureRow | undefined> {
+    const [n, s] = [normal(name), normal(subject ?? "")];
+    const rows = await this.measures();
+    return (
+      rows.find((m) => normal(m.name) === n && normal(m.subject ?? "") === s) ??
+      rows.find((m) => {
+        const aliases = m.aliases.map(normal);
+        return m.subject === null ? !s && aliases.includes(n) : normal(m.name) === n && aliases.includes(s);
+      })
+    );
+  }
+
+  async findMeasure(name: string, subject?: string): Promise<MeasureRow> {
+    const found = await this.matchMeasure(name, subject);
+    if (found) return found;
+    const words = new Set(normal(`${name} ${subject ?? ""}`).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2));
+    const rows = await this.measures();
+    const close = rows.filter((m) =>
+      normal(`${label(m)} ${m.aliases.join(" ")}`).split(/[^\p{L}\p{N}]+/u).some((w) => words.has(w)),
+    );
+    const known = (close.length ? close : rows).slice(0, 20).map(label).join(", ");
+    throw new UserError(
+      `Mesure inconnue : « ${label({ name, subject })} ». ` +
+        (known ? `Mesures ${close.length ? "proches" : "existantes"} : ${known}. ` : "") +
+        "Utilise une mesure existante, ou déclare la nouvelle dans « measures » du même envoi.",
+    );
+  }
+
+  private async saveMeasure(m: Save["measures"][number]): Promise<void> {
+    const known = await this.matchMeasure(m.name, m.subject);
+    if (known) {
+      if (known.unit !== m.unit)
+        throw new UserError(`« ${label(known)} » est déjà suivie en « ${known.unit} ». Convertis les valeurs dans cette unité.`);
+      await this.db.all(
+        "UPDATE measure SET description = ?, aliases = ?, daily = ?, domain = ? WHERE id = ?",
+        m.description ?? known.description,
+        JSON.stringify([...new Set([...known.aliases, ...(m.aliases ?? [])])]),
+        m.daily ?? known.daily,
+        m.domain === undefined ? known.domain : m.domain,
+        known.id,
+      );
+    } else {
+      if (!m.daily)
+        throw new UserError(
+          `Nouvelle mesure « ${label(m)} » : dis dans « daily » comment résumer un jour qui a plusieurs valeurs. sum pour une distance ou des calories, mean pour un poids, max pour une charge.`,
+        );
+      await this.db.all(
+        "INSERT INTO measure (person_id, name, subject, unit, description, aliases, daily, domain) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        this.personId, m.name, m.subject ?? null, m.unit, m.description ?? "", JSON.stringify(m.aliases ?? []), m.daily, m.domain ?? null,
+      );
+    }
+    this.known = {};
+  }
+
+  private async mergeMeasure(from: number, into: number): Promise<void> {
+    const rows = await this.measures();
+    const [a, b] = [rows.find((m) => m.id === from), rows.find((m) => m.id === into)];
+    if (!a || !b || a === b) throw new UserError("Fusion impossible : il faut deux mesures existantes et différentes.");
+    if (a.unit !== b.unit) throw new UserError(`Fusion impossible : unités différentes (${a.unit}, ${b.unit}).`);
+    await this.db.all("UPDATE measure_value SET measure_id = ? WHERE measure_id = ?", into, from);
+    await this.db.all("DELETE FROM measure WHERE id = ?", from);
+    const names = [...b.aliases, ...a.aliases, b.subject === null ? a.name : (a.subject ?? a.name)];
+    await this.db.all("UPDATE measure SET aliases = ? WHERE id = ?", JSON.stringify([...new Set(names)]), into);
+    this.known = {};
+  }
+
+  private async setValues(owner: "entry_id" | "planned_id", id: number, values: MeasureValueInput[]): Promise<void> {
+    await this.db.all(`DELETE FROM measure_value WHERE ${owner} = ?`, id);
+    for (const v of values)
+      await this.db.all(
+        `INSERT INTO measure_value (measure_id, ${owner}, value, low, high, series) VALUES (?, ?, ?, ?, ?, ?)`,
+        (await this.findMeasure(v.name, v.subject)).id, id, v.value, v.low ?? null, v.high ?? null, v.group ?? null,
+      );
+  }
+
+  // --- reading -------------------------------------------------------------
+
+  private async toPlanned(rows: PlannedRow[]): Promise<Planned[]> {
+    const today = await this.today();
+    return rows.map(({ said, told_on, ...row }) => ({
+      ...row,
+      state: said ?? (told_on ? "confirmed" : row.end >= today ? "planned" : row.silence === "done" ? "supposed" : "unknown"),
+    }));
+  }
+
+  async planned(from: string, to: string): Promise<Planned[]> {
+    return this.toPlanned(
+      await this.db.all<PlannedRow>(
+        `${PLANNED_QUERY} WHERE p.person_id = ? AND p.start_day <= ? AND p.end_day >= ? ORDER BY p.end_day, p.time NULLS FIRST, p.id`,
+        this.personId, to, from,
+      ),
+    );
+  }
+
+  /** Items around a period whose planned volume counts, because no entry gives the measure itself. */
+  async plannedWith(measureId: number, from: string, to: string): Promise<(Planned & { told_on: string | null })[]> {
+    const rows = await this.db.all<PlannedRow>(
+      `SELECT * FROM (${PLANNED_QUERY}
+         WHERE p.id IN (SELECT planned_id FROM measure_value WHERE measure_id = ?)
+           AND NOT EXISTS (SELECT 1 FROM entry e JOIN measure_value v ON v.entry_id = e.id
+                           WHERE e.planned_id = p.id AND e.replaced_by IS NULL AND v.measure_id = ?)) AS item
+       WHERE coalesce(told_on, "end") >= ? AND coalesce(told_on, "start") <= ?`,
+      measureId, measureId, from, to,
+    );
+    return (await this.toPlanned(rows)).map((p, i) => ({ ...p, told_on: rows[i]!.told_on }));
+  }
+
+  async entries(from: string, to: string, type?: string, limit = 500): Promise<Entry[]> {
+    return this.db.all<Entry>(
+      `${ENTRY_QUERY} WHERE e.person_id = ? AND e.replaced_by IS NULL AND e.uid IS NULL AND e.day <= ? AND coalesce(e.end_day, e.day) >= ?
+       ${type ? "AND e.type = ?" : ""} ORDER BY e.day DESC, e.time DESC NULLS LAST, e.id DESC LIMIT ?`,
+      this.personId, to, from, ...(type ? [type] : []), limit,
+    );
+  }
+
+  /** The days a watch filled, latest first. They stay out of the journal. */
+  async watchDays(from: string, to: string): Promise<Entry[]> {
+    return this.db.all<Entry>(
+      `${ENTRY_QUERY} WHERE e.person_id = ? AND e.replaced_by IS NULL AND e.uid IS NOT NULL AND e.day BETWEEN ? AND ? ORDER BY e.day DESC`,
+      this.personId, from, to,
+    );
+  }
+
+  async watchToday(): Promise<WatchToday | null> {
+    const today = await this.today();
+    const [latest] = await this.watchDays(addDays(today, -1), today);
+    if (!latest?.measures.length) return null;
+    const usual = await this.db.all<{ measure_id: number; mean: number }>(
+      `SELECT v.measure_id, avg(v.value) AS mean FROM measure_value v JOIN entry e ON e.id = v.entry_id
+       WHERE e.person_id = ? AND e.uid IS NOT NULL AND e.replaced_by IS NULL AND e.day BETWEEN ? AND ? GROUP BY v.measure_id HAVING count(*) >= 7`,
+      this.personId, addDays(latest.day, -28), addDays(latest.day, -1),
+    );
+    return {
+      day: latest.day,
+      text: latest.text,
+      values: latest.measures.map(({ measure_id, name, subject, unit, value }) => ({
+        name, subject, unit, value, usual: usual.find((u) => u.measure_id === measure_id)?.mean ?? null,
+      })),
+    };
+  }
+
+  async documents(filter: { activeOnly?: boolean } = {}): Promise<Doc[]> {
+    return this.db.all<Doc>(
+      `${DOCUMENT_QUERY} WHERE d.person_id = ? ${filter.activeOnly ? "AND d.active" : ""} ORDER BY d.kind, d.id`, this.personId,
+    );
+  }
+  private async document(id: number): Promise<Doc> {
+    await this.mustExist("document", id, "Le document");
+    return (await this.db.get<Doc>(`${DOCUMENT_QUERY} WHERE d.id = ?`, id))!;
+  }
+
+  async coverage(domain: string, from: string, to: string): Promise<Map<string, "complete" | "partial">> {
+    const rows = await this.db.all<{ day: string; state: "complete" | "partial" }>(
+      "SELECT day, state FROM day_coverage WHERE person_id = ? AND domain = ? AND day BETWEEN ? AND ?",
+      this.personId, normal(domain), from, to,
+    );
+    return new Map(rows.map((r) => [r.day, r.state]));
+  }
+
+  async views(): Promise<{ id: number; position: number; spec: ViewSpec }[]> {
+    return this.db.all("SELECT id, position, spec FROM view WHERE person_id = ? ORDER BY position, id", this.personId);
+  }
+
+  async photos(): Promise<Photo[]> {
+    return this.db.all(`${PHOTO_QUERY} WHERE person_id = ? ORDER BY day DESC, id DESC`, this.personId);
+  }
+
+  async show(kind: string, id: number): Promise<Record<string, unknown>> {
+    if (kind === "entry") {
+      await this.mustExist("entry", id, "L'entrée");
+      return {
+        ...(await this.db.get(`${ENTRY_QUERY} WHERE e.id = ?`, id)),
+        said: await this.linkedMessages("entry", id),
+        photos: await this.db.all(`${PHOTO_QUERY} WHERE entry_id = ? ORDER BY id`, id),
+      };
+    }
+    if (kind === "planned") {
+      await this.mustExist("planned", id, "L'élément prévu");
+      const [planned] = await this.toPlanned(await this.db.all<PlannedRow>(`${PLANNED_QUERY} WHERE p.id = ?`, id));
+      const entries = await this.db.all("SELECT id, title, day FROM entry WHERE planned_id = ? AND replaced_by IS NULL ORDER BY id", id);
+      return { ...planned, entries, said: await this.linkedMessages("planned", id) };
+    }
+    if (kind === "document") {
+      const versions = await this.db.all("SELECT at, author, body FROM document_version WHERE document_id = ? ORDER BY id DESC", id);
+      return { ...(await this.document(id)), versions };
+    }
+    if (kind === "message") {
+      await this.mustExist("message", id, "Le message");
+      return (await this.db.get("SELECT id, at, session, source, text, state FROM message WHERE id = ?", id))!;
+    }
+    throw new UserError("Type inconnu. Utilise entry, planned, document ou message.");
+  }
+
+  private async linkedMessages(kind: LinkKind, id: number): Promise<{ id: number; at: string; text: string }[]> {
+    return this.db.all(
+      "SELECT m.id, m.at, m.text FROM message_link l JOIN message m ON m.id = l.message_id WHERE l.kind = ? AND l.ref = ? ORDER BY m.at, m.id",
+      kind, id,
+    );
+  }
+
+  async search(input: SearchInput): Promise<SearchHit[]> {
+    const q = parse(searchSchema, input);
+    const where = ["person_id = ?"];
+    const args: Value[] = [this.personId];
+    if (q.from) (where.push("day >= ?"), args.push(q.from));
+    if (q.to) (where.push("day <= ?"), args.push(q.to));
+    if (q.kind) (where.push("kind = ?"), args.push(q.kind));
+    if (q.type) (where.push("type = ?"), args.push(q.type));
+    const run = (match?: string) =>
+      this.db.all<SearchHit>(
+        `SELECT kind, ref AS id, day, type, text FROM search_index
+         WHERE ${where.join(" AND ")} ${match ? "AND words @@ to_tsquery('simple', ?)" : ""} ORDER BY day DESC, ref DESC LIMIT ?`,
+        ...args, ...(match ? [match] : []), q.limit,
+      );
+    const terms = indexable(q.query ?? "").split(" ").filter(Boolean).map((w) => `'${w}':*`);
+    if (!terms.length) return q.query?.trim() ? [] : run();
+    const strict = await run(terms.join(" & "));
+    return strict.length || terms.length === 1 ? strict : run(terms.join(" | "));
+  }
+
+  private async index(kind: SearchKind, ref: number, day: string, type: string, text: string): Promise<void> {
+    await this.db.all(
+      `INSERT INTO search_index (kind, ref, person_id, day, type, text, words) VALUES (?, ?, ?, ?, ?, ?, to_tsvector('simple', ?))
+       ON CONFLICT (kind, ref) DO UPDATE SET day = excluded.day, type = excluded.type, text = excluded.text, words = excluded.words`,
+      kind, ref, this.personId, day, type, text, indexable(text),
+    );
+  }
+  private async unindex(kind: SearchKind, ref: number): Promise<void> {
+    await this.db.all("DELETE FROM search_index WHERE kind = ? AND ref = ?", kind, ref);
+  }
+
+  // --- writing -------------------------------------------------------------
+
+  /** Applies everything or nothing. */
+  async save(input: SaveInput, author: Author = "coach"): Promise<Record<string, unknown>> {
+    const s = parseSave(input);
+    return this.write(async () => {
+      const { db } = this;
+      const creates = [...s.entries, ...s.planned, ...s.documents, ...s.views].some((item) => !("id" in item || "ids" in item));
+      const hash = createHash("sha256").update(JSON.stringify([author, s])).digest("hex");
+      await db.all("DELETE FROM save_log WHERE at < ?", new Date(this.now().getTime() - REPEAT_MS).toISOString());
+      const before = creates && (await db.get<{ result: Record<string, unknown> }>("SELECT result FROM save_log WHERE hash = ?", hash));
+      if (before) return { ...before.result, already_saved: true };
+      if (s.entries.some((e) => !e.replaces)) await this.refuseTwice(s.messages);
+
+      if (s.person?.name) await db.all("UPDATE person SET name = ? WHERE id = ?", s.person.name, this.personId);
+      if (s.person?.timezone) await db.all("UPDATE person SET timezone = ? WHERE id = ?", s.person.timezone, this.personId);
+      this.known = {};
+      for (const m of s.measures) await this.saveMeasure(m);
+      for (const m of s.merge_measures) await this.mergeMeasure(m.from, m.into);
+      const entries = await inOrder(s.entries, (e) => this.saveEntry(e));
+      const planned = await inOrder(s.planned.flatMap(spread), (p) => this.savePlanned(p));
+      await this.refuseContradictions([...planned, ...s.entries.flatMap((e) => e.planned_id ?? [])]);
+      const documents = await inOrder(s.documents, (d) => this.saveDocument(d, author));
+      for (const c of s.coverage) {
+        if (c.state === "unknown")
+          await db.all("DELETE FROM day_coverage WHERE person_id = ? AND domain = ? AND day = ?", this.personId, normal(c.domain), c.day);
+        else
+          await db.all(
+            `INSERT INTO day_coverage (person_id, day, domain, state) VALUES (?, ?, ?, ?)
+             ON CONFLICT (person_id, domain, day) DO UPDATE SET state = excluded.state`,
+            this.personId, c.day, normal(c.domain), c.state,
+          );
+      }
+      const views = await inOrder(s.views, (v) => this.saveView(v));
+      for (const id of s.remove_views) {
+        await this.mustExist("view", id, "La vue");
+        await db.all("DELETE FROM view WHERE id = ?", id);
+      }
+      for (const p of s.photos) {
+        await this.mustExist("photo", p.id, "La photo");
+        if (p.entry_id) await this.mustExist("entry", p.entry_id, "L'entrée");
+        if (p.caption !== undefined) await db.all("UPDATE photo SET caption = ? WHERE id = ?", p.caption, p.id);
+        if (p.day !== undefined) await db.all("UPDATE photo SET day = ? WHERE id = ?", p.day, p.id);
+        if (p.entry_id !== undefined) await db.all("UPDATE photo SET entry_id = ? WHERE id = ?", p.entry_id, p.id);
+      }
+      const refs: [LinkKind, number][] = [
+        ...entries.map((id): [LinkKind, number] => ["entry", id]),
+        ...planned.map((id): [LinkKind, number] => ["planned", id]),
+        ...documents.map((id): [LinkKind, number] => ["document", id]),
+      ];
+      for (const id of s.messages) {
+        await this.mustExist("message", id, "Le message");
+        await db.all("UPDATE message SET state = 'handled' WHERE id = ?", id);
+        for (const [kind, ref] of refs)
+          await db.all("INSERT INTO message_link (message_id, kind, ref) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", id, kind, ref);
+      }
+      for (const id of s.nothing) {
+        await this.mustExist("message", id, "Le message");
+        await db.all("UPDATE message SET state = 'nothing' WHERE id = ?", id);
+      }
+      const saved = { entries, planned, documents, views };
+      if (creates) await db.all("INSERT INTO save_log VALUES (?, ?, ?)", hash, this.now().toISOString(), JSON.stringify(saved));
+      const missed: number[] = [];
+      for (const e of s.entries) if (e.planned_id && (await this.saidMissed(e.planned_id))) missed.push(e.planned_id);
+      return {
+        ...saved,
+        pending_messages: (await this.leftover()).map((m) => m.id),
+        ...(missed.length ? { still_missed: missed } : {}),
+      };
+    });
+  }
+
+  /** Two conversations, or a retry worded differently, must not record the same words twice. */
+  private async refuseTwice(messages: number[]): Promise<void> {
+    for (const id of messages) {
+      const known = await this.db.all<{ id: number; title: string }>(
+        `SELECT e.id, e.title FROM message_link l JOIN entry e ON e.id = l.ref AND e.replaced_by IS NULL
+         WHERE l.message_id = ? AND l.kind = 'entry' ORDER BY e.id`,
+        id,
+      );
+      if (known.length)
+        throw new UserError(
+          `Rien n'a été enregistré : le message ${id} a déjà donné ${known.map((e) => `l'entrée ${e.id} « ${e.title} »`).join(", ")}. ` +
+            `Pour corriger, utilise replaces. Pour ajouter autre chose, renvoie sans ${id} dans messages.`,
+          409,
+        );
+    }
+  }
+
+  private async saidMissed(plannedId: number): Promise<boolean> {
+    return (await this.db.get("SELECT 1 FROM planned WHERE id = ? AND said IN ('not_done', 'cancelled')", plannedId)) !== undefined;
+  }
+
+  /** A session cannot be missed and have its distance counted. */
+  private async refuseContradictions(plannedIds: number[]): Promise<void> {
+    if (!plannedIds.length) return;
+    const found = await this.db.get<{ planned_id: number; title: string }>(
+      `SELECT e.planned_id, e.title FROM entry e JOIN planned p ON p.id = e.planned_id JOIN measure_value v ON v.entry_id = e.id
+       WHERE e.planned_id IN (${plannedIds.map(() => "?").join(", ")}) AND e.replaced_by IS NULL AND p.said IN ('not_done', 'cancelled')
+         AND v.measure_id IN (SELECT measure_id FROM measure_value WHERE planned_id = p.id)`,
+      ...plannedIds,
+    );
+    if (found)
+      throw new UserError(
+        `Contradiction : l'élément prévu ${found.planned_id} est dit non fait ou annulé, mais l'entrée « ${found.title} » qui lui est liée compte son volume. ` +
+          `Si la séance a eu lieu, mets said à null. Sinon, remplace l'entrée (replaces) sans ces mesures, ou avec planned_id à null si c'était autre chose.`,
+      );
+  }
+
+  private async saveEntry(e: Save["entries"][number]): Promise<number> {
+    const day = e.day ?? (await this.today());
+    if (e.end_day && e.end_day < day) throw new UserError(`« ${e.title} » finit avant de commencer.`);
+    if (e.planned_id) await this.mustExist("planned", e.planned_id, "L'élément prévu");
+    let plannedId = e.planned_id;
+    if (e.replaces) {
+      await this.mustExist("entry", e.replaces, "L'entrée");
+      const old = (await this.db.get<{ planned_id: number | null; replaced_by: number | null }>(
+        "SELECT planned_id, replaced_by FROM entry WHERE id = ?", e.replaces,
+      ))!;
+      if (old.replaced_by) throw new UserError(`L'entrée ${e.replaces} a déjà été remplacée par la ${old.replaced_by}. Corrige celle-là.`);
+      if (plannedId === undefined) plannedId = old.planned_id;
+    }
+    const id = await this.insert(
+      `INSERT INTO entry (person_id, type, title, day, end_day, time, text, data, estimated, planned_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      this.personId, e.type, e.title, day, e.end_day ?? null, e.time ?? null, e.text ?? "", JSON.stringify(e.data ?? {}),
+      e.estimated ?? false, plannedId ?? null, this.now().toISOString(),
+    );
+    await this.setValues("entry_id", id, e.measures);
+    await this.index("entry", id, day, e.type, `${e.title}\n${e.text ?? ""}`);
+    if (e.replaces) {
+      await this.db.all("UPDATE entry SET replaced_by = ? WHERE id = ?", id, e.replaces);
+      await this.db.all("UPDATE photo SET entry_id = ? WHERE entry_id = ?", id, e.replaces);
+      await this.db.all(
+        `INSERT INTO message_link SELECT message_id, 'entry', ?::int FROM message_link WHERE kind = 'entry' AND ref = ?
+         ON CONFLICT DO NOTHING`,
+        id, e.replaces,
+      );
+      await this.unindex("entry", e.replaces);
+    }
+    return id;
+  }
+
+  private async savePlanned(input: PlannedInput): Promise<number> {
+    let { id } = input;
+    let old: OldPlanned | undefined;
+    if (id !== undefined) {
+      await this.mustExist("planned", id, "L'élément prévu");
+      old = await this.db.get<OldPlanned>("SELECT * FROM planned WHERE id = ?", id);
+    }
+    const start = (input.start ?? old?.start_day)!;
+    // Moving the start alone moves a one-day item as a whole.
+    const spans = old !== undefined && old.end_day !== old.start_day && old.end_day >= start;
+    const end = input.end ?? (input.start && !spans ? input.start : old!.end_day);
+    const title = (input.title ?? old?.title)!;
+    if (end < start) throw new UserError(`« ${title} » finit avant de commencer.`);
+    const type = (input.type ?? old?.type)!;
+    const content = input.content ?? old?.content ?? "";
+    const row: Value[] = [
+      title, type, start, end,
+      input.time === undefined ? (old?.time ?? null) : input.time,
+      content,
+      (input.silence ?? old?.silence)!,
+      input.said === undefined ? (old?.said ?? null) : input.said,
+    ];
+    if (id === undefined)
+      id = await this.insert(
+        "INSERT INTO planned (title, type, start_day, end_day, time, content, silence, said, person_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ...row, this.personId,
+      );
+    else
+      await this.db.all(
+        "UPDATE planned SET title = ?, type = ?, start_day = ?, end_day = ?, time = ?, content = ?, silence = ?, said = ? WHERE id = ?",
+        ...row, id,
+      );
+    if (input.measures) await this.setValues("planned_id", id, input.measures);
+    await this.index("planned", id, end, type, `${title}\n${content}`);
+    return id;
+  }
+
+  private async saveDocument(input: Save["documents"][number], author: Author): Promise<number> {
+    let id = "id" in input ? input.id : undefined;
+    const old = id === undefined ? undefined : await this.document(id);
+    const rewritten = input.body !== undefined && input.body !== old?.body;
+    if (rewritten && author === "coach" && old?.author === "person" && !("read_version" in input && input.read_version === old.version))
+      throw new UserError(
+        `La personne a modifié « ${old.title} » elle-même. Pars de sa version, puis renvoie avec "read_version": ${old.version}. Sa version :\n${old.body}`,
+        409,
+      );
+    const doc = {
+      kind: input.kind ?? old!.kind,
+      title: input.title ?? old!.title,
+      body: input.body ?? old!.body,
+    };
+    const row: Value[] = [
+      doc.kind,
+      doc.title,
+      input.load ?? old!.load,
+      input.active ?? old?.active ?? true,
+      input.from === undefined ? (old?.from ?? null) : input.from,
+      input.to === undefined ? (old?.to ?? null) : input.to,
+      input.review_on === undefined ? (old?.review_on ?? null) : input.review_on,
+    ];
+    if (id === undefined)
+      id = await this.insert(
+        "INSERT INTO document (kind, title, load, active, from_day, to_day, review_on, person_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        ...row, this.personId,
+      );
+    else
+      await this.db.all(
+        "UPDATE document SET kind = ?, title = ?, load = ?, active = ?, from_day = ?, to_day = ?, review_on = ? WHERE id = ?",
+        ...row, id,
+      );
+    if (rewritten) {
+      await this.db.all(
+        "INSERT INTO document_version (document_id, body, author, at) VALUES (?, ?, ?, ?)", id, doc.body, author, this.now().toISOString(),
+      );
+      await this.db.all("UPDATE document SET to_rewrite = false WHERE id = ?", id);
+    }
+    if (("purge_history" in input && input.purge_history) || (rewritten && old?.to_rewrite))
+      await this.db.all(
+        "DELETE FROM document_version WHERE document_id = ? AND id < (SELECT max(id) FROM document_version WHERE document_id = ?)", id, id,
+      );
+    await this.index("document", id, await this.today(), doc.kind, `${doc.title}\n${doc.body}`);
+    return id;
+  }
+
+  private async saveView(v: Save["views"][number]): Promise<number> {
+    if ("name" in v.spec) await this.findMeasure(v.spec.name, v.spec.subject);
+    if (v.id !== undefined) {
+      await this.mustExist("view", v.id, "La vue");
+      await this.db.all("UPDATE view SET spec = ?, position = coalesce(?, position) WHERE id = ?", JSON.stringify(v.spec), v.position ?? null, v.id);
+      return v.id;
+    }
+    const { last } = (await this.db.get<{ last: number }>("SELECT coalesce(max(position), 0) AS last FROM view WHERE person_id = ?", this.personId))!;
+    return this.insert("INSERT INTO view (person_id, position, spec) VALUES (?, ?, ?)", this.personId, v.position ?? last + 1, JSON.stringify(v.spec));
+  }
+
+  // --- watch ---------------------------------------------------------------
+
+  /** Figures are stored as they are; activities wait, like messages, for the coach to say what they were. */
+  async saveWatch(days: WatchDay[], activities: { uid: string; text: string }[]): Promise<void> {
+    if (!days.length && !activities.length) return;
+    await this.write(async () => {
+      const { db } = this;
+      const seen = new Set((await db.all<{ uid: string }>("SELECT uid FROM garmin_seen")).map((r) => r.uid));
+      for (const { uid, text } of activities) {
+        if (seen.has(uid)) continue;
+        await db.all("INSERT INTO garmin_seen VALUES (?)", uid);
+        await this.insert(
+          "INSERT INTO message (person_id, uid, at, session, source, text, state) VALUES (?, ?, ?, 'montre', 'watch', ?, 'pending')",
+          this.personId, uid, this.now().toISOString(), text,
+        );
+      }
+      type Known = { id: number; uid: string; data: { hashes?: Record<string, string>; texts?: Record<string, string> }; replaced_by: number | null };
+      const known = new Map((await db.all<Known>("SELECT id, uid, data, replaced_by FROM entry WHERE uid IS NOT NULL AND day BETWEEN ? AND ?", days[0]?.day ?? "", days.at(-1)?.day ?? "")).map((e) => [e.uid, e]));
+      for (const { day, sources } of days) {
+        const uid = `garmin-day-${day}`;
+        const old = known.get(uid);
+        if (seen.has(uid) || old?.replaced_by) continue;
+        const [hashes, texts] = [{ ...old?.data.hashes }, { ...old?.data.texts }];
+        const changed: WatchValue[] = [];
+        for (const [name, source] of Object.entries(sources)) {
+          const values = source.values.filter((v) => !seen.has(unwanted(v)));
+          const hash = createHash("sha256").update(JSON.stringify([values, source.text])).digest("base64url").slice(0, 16);
+          if (hashes[name] === hash) continue;
+          hashes[name] = hash;
+          texts[name] = source.text;
+          changed.push(...values);
+        }
+        if (old && isDeepStrictEqual({ hashes, texts }, old.data)) continue;
+        const row: Value[] = [Object.values(texts).filter(Boolean).join(" "), JSON.stringify({ hashes, texts })];
+        let id = old?.id;
+        if (id === undefined)
+          id = await this.insert(
+            "INSERT INTO entry (text, data, person_id, type, title, day, estimated, uid, created_at) VALUES (?, ?, ?, 'montre', 'Montre', ?, false, ?, ?)",
+            ...row, this.personId, day, uid, this.now().toISOString(),
+          );
+        else await db.all("UPDATE entry SET text = ?, data = ? WHERE id = ?", ...row, id);
+        for (const v of changed) {
+          const measure = await this.watchMeasure(v);
+          if (old) await db.all("DELETE FROM measure_value WHERE entry_id = ? AND measure_id = ?", id, measure);
+          await db.all("INSERT INTO measure_value (measure_id, entry_id, value) VALUES (?, ?, ?)", measure, id, v.value!);
+        }
+      }
+    });
+  }
+
+  /** The measure the person already follows under this name or alias, or a new one. */
+  private async watchMeasure({ value, ...m }: WatchValue): Promise<number> {
+    const same = await this.matchMeasure(m.name, m.subject);
+    if (same && same.unit !== m.unit && !m.name.endsWith("(montre)")) return this.watchMeasure({ ...m, value, name: `${m.name} (montre)` });
+    if (!same) await this.saveMeasure(parse(measureSchema, m));
+    return (await this.matchMeasure(m.name, m.subject))!.id;
+  }
+
+  // --- copies --------------------------------------------------------------
+
+  async backedUp(): Promise<void> {
+    await this.db.transaction(async () => {
+      await this.db.all("DELETE FROM backup_run");
+      await this.db.all("INSERT INTO backup_run (at) VALUES (?)", this.now().toISOString());
+    });
+  }
+
+  // --- photos --------------------------------------------------------------
+
+  async addPhoto(bytes: Uint8Array, day?: string, caption = ""): Promise<Photo> {
+    const type = imageType(bytes);
+    if (!type) throw new UserError("Format non pris en charge. Utilise une photo JPEG, PNG ou WebP.", 415);
+    const id = await this.insert(
+      "INSERT INTO photo (person_id, mime, day, caption, created_at, bytes) VALUES (?, ?, ?, ?, ?, ?)",
+      this.personId, `image/${type}`, day ?? (await this.today()), caption, this.now().toISOString(), bytes,
+    );
+    return (await this.db.get<Photo>(`${PHOTO_QUERY} WHERE id = ?`, id))!;
+  }
+
+  async readPhoto(id: number): Promise<{ mime: string; bytes: Uint8Array }> {
+    await this.mustExist("photo", id, "La photo");
+    return (await this.db.get<{ mime: string; bytes: Uint8Array }>("SELECT mime, bytes FROM photo WHERE id = ?", id))!;
+  }
+
+  // --- forgetting ----------------------------------------------------------
+
+  /** Really erases, words of origin included, and says what may still repeat the fact. */
+  async forget(input: ForgetInput): Promise<Forgotten> {
+    const f = parse(forgetSchema, input);
+    const { db } = this;
+    return this.write(async () => {
+      const flagged = new Set<number>();
+      const related: Forgotten["from_the_same_words"] = [];
+      const unsettled = new Set<number>();
+      const messages = new Set(f.messages);
+      const days: string[] = [];
+      const drop = async (kind: LinkKind, id: number, what: string) => {
+        await this.mustExist(kind, id, what);
+        for (const m of await this.linkedMessages(kind, id)) messages.add(m.id);
+        await db.all("DELETE FROM message_link WHERE kind = ? AND ref = ?", kind, id);
+        await this.unindex(kind, id);
+        // The watch still has that day, and would bring it back.
+        if (kind === "entry") await db.all("INSERT INTO garmin_seen SELECT uid FROM entry WHERE id = ? AND uid IS NOT NULL ON CONFLICT DO NOTHING", id);
+        await db.all(`DELETE FROM ${kind} WHERE id = ?`, id);
+      };
+      for (const id of f.documents) await drop("document", id, "Le document");
+      for (const id of f.photos) {
+        await this.mustExist("photo", id, "La photo");
+        await db.all("DELETE FROM photo WHERE id = ?", id);
+      }
+      for (const id of f.entries) {
+        await this.mustExist("entry", id, "L'entrée");
+        const chain = await db.all<{ id: number; day: string; planned_id: number | null }>(
+          `WITH RECURSIVE chain(id) AS (SELECT ?::int UNION SELECT e.id FROM entry e JOIN chain c ON e.replaced_by = c.id)
+           SELECT id, day, planned_id FROM entry WHERE id IN (SELECT id FROM chain)`,
+          id,
+        );
+        const settled = chain.find((e) => e.id === id)!.planned_id;
+        if (settled && !f.planned.includes(settled)) unsettled.add(settled);
+        for (const link of chain) {
+          days.push(link.day);
+          await db.all("DELETE FROM photo WHERE entry_id = ?", link.id);
+          await drop("entry", link.id, "L'entrée");
+        }
+      }
+      for (const id of f.planned) {
+        const row = await db.get<{ end_day: string }>("SELECT end_day FROM planned WHERE id = ?", id);
+        if (row) days.push(row.end_day);
+        await drop("planned", id, "L'élément prévu");
+      }
+      for (const id of messages) {
+        await this.mustExist("message", id, "Le message");
+        for (const d of await db.all<{ ref: number }>("SELECT ref FROM message_link WHERE message_id = ? AND kind = 'document'", id))
+          flagged.add(d.ref);
+        for (const kind of ["entry", "planned"] as const)
+          related.push(
+            ...(await db.all<{ id: number; title: string }>(
+              `SELECT t.id, t.title FROM message_link l JOIN ${kind} t ON t.id = l.ref WHERE l.message_id = ? AND l.kind = ? ORDER BY t.id`, id, kind,
+            )).map((item) => ({ kind, ...item })),
+          );
+        await this.unindex("message", id);
+        await db.all("DELETE FROM message WHERE id = ?", id);
+      }
+      for (const id of f.measures) {
+        await this.mustExist("measure", id, "La mesure");
+        const { name, subject, aliases } = (await this.measures()).find((m) => m.id === id)!;
+        for (const m of [{ name, subject }, ...aliases.map((a) => (subject === null ? { name: a, subject } : { name, subject: a }))])
+          await db.all("INSERT INTO garmin_seen VALUES (?) ON CONFLICT DO NOTHING", unwanted(m));
+        await db.all("DELETE FROM measure WHERE id = ?", id);
+        this.known = {};
+      }
+      const documents = await this.documents();
+      for (const d of documents) if (d.from && days.some((day) => day >= d.from! && day <= (d.to ?? day))) flagged.add(d.id);
+      for (const id of flagged) await db.all("UPDATE document SET to_rewrite = true WHERE id = ?", id);
+      return {
+        from_the_same_words: related,
+        planned_to_settle: [...unsettled],
+        documents_to_rewrite: documents.filter((d) => flagged.has(d.id)).map(({ id, kind, title }) => ({ id, kind, title })),
+        reminder: "Cherche aussi les mots effacés avec search : un autre texte peut les répéter.",
+      };
+    });
+  }
+}
+
+/** A figure the person erased: it stops coming from the watch until they connect it again. */
+const unwanted = (m: { name: string; subject?: string | null | undefined }) => `garmin-measure-${normal(label(m))}`;
+
+type Save = ReturnType<typeof parseSave>;
+interface OldPlanned {
+  title: string;
+  type: string;
+  start_day: string;
+  end_day: string;
+  time: string | null;
+  content: string;
+  silence: string;
+  said: string | null;
+}
+
+async function inOrder<T, R>(items: T[], work: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = [];
+  for (const item of items) results.push(await work(item));
+  return results;
+}
+
+function parseSave(input: SaveInput) {
+  return parse(saveSchema, input);
+}
+
+type PlannedInput = { id?: number | undefined } & Partial<z.output<typeof plannedItem>>;
+
+/** One request can create the same session every week, or change several at once. */
+function spread(p: ReturnType<typeof parseSave>["planned"][number]): PlannedInput[] {
+  if ("ids" in p) {
+    const { ids, ...change } = p;
+    return ids.map((id) => ({ id, ...change }));
+  }
+  if ("id" in p) return [p];
+  const { repeat_weeks = 1, ...item } = p;
+  return Array.from({ length: repeat_weeks }, (_, week) => ({
+    ...item,
+    start: addDays(item.start, 7 * week),
+    ...(item.end ? { end: addDays(item.end, 7 * week) } : {}),
+  }));
+}
+
+function imageType(b: Uint8Array): "jpeg" | "png" | "webp" | undefined {
+  const ascii = (from: number, to: number) => String.fromCharCode(...b.subarray(from, to));
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "jpeg";
+  if (b[0] === 0x89 && ascii(1, 4) === "PNG") return "png";
+  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "webp";
+  return undefined;
+}

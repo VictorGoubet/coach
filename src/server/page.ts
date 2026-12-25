@@ -1,0 +1,95 @@
+import { type GarminStatus, garminStatus } from "./garmin.ts";
+import { UserError, type ViewSpec } from "./schemas.ts";
+import { type StatsResult, stats } from "./stats.ts";
+import type { Entry, Planned, Store, WatchToday } from "./store.ts";
+import { addDays, frenchDay, weekStart } from "./time.ts";
+
+export type ResolvedView =
+  | { type: "line" | "bars"; title: string; by: "day" | "week" | "month"; stats: StatsResult }
+  | { type: "number"; title: string; days: number; stats: StatsResult; previous: number | null }
+  | { type: "calendar"; title: string; from: string; to: string; planned: Planned[] }
+  | { type: "list"; title: string; items: string[]; entries: Entry[] }
+  | { type: "text"; title: string; body: string }
+  | { type: "error"; title: string; message: string };
+
+export interface PageData {
+  name: string;
+  today: string;
+  today_label: string;
+  week: { day: string; planned: Planned[] }[];
+  this_week: Planned[];
+  planned_today: Planned[];
+  planned_tomorrow: Planned[];
+  garmin: GarminStatus;
+  watch: WatchToday | null;
+  views: ({ id: number } & ResolvedView)[];
+  last_backup: string | null;
+}
+
+async function resolve(store: Store, spec: ViewSpec): Promise<ResolvedView> {
+  const today = await store.today();
+  const { title } = spec;
+  switch (spec.type) {
+    case "line":
+    case "bars": {
+      const { type, by, name, subject, agg } = spec;
+      const first = addDays(today, 1 - spec.days);
+      // Whole weeks and months only: a cut first bucket would look like a drop.
+      const from = by === "week" ? weekStart(first) : by === "month" ? `${first.slice(0, 7)}-01` : first;
+      return { type, title, by, stats: await stats(store, { name, subject, agg, by, from }) };
+    }
+    case "number": {
+      const { name, subject, agg, days } = spec;
+      const from = addDays(today, 1 - days);
+      const before = await stats(store, { name, subject, agg, from: addDays(from, -days), to: addDays(from, -1) });
+      return { type: "number", title, days, stats: await stats(store, { name, subject, agg, from }), previous: before.value };
+    }
+    case "calendar": {
+      const to = addDays(weekStart(today), 6);
+      const from = addDays(to, 1 - 7 * spec.weeks);
+      return { type: "calendar", title, from, to, planned: await store.planned(from, to) };
+    }
+    case "list":
+      return {
+        type: "list",
+        title,
+        items: spec.items ?? [],
+        entries: spec.entry_type ? await store.entries("0000-01-01", today, spec.entry_type, spec.limit ?? 10) : [],
+      };
+    case "text":
+      return { type: "text", title, body: spec.body };
+  }
+}
+
+export async function page(store: Store): Promise<PageData> {
+  const today = await store.today();
+  const monday = weekStart(today);
+  const visible = (await store.planned(monday, addDays(monday, 7))).filter((p) => p.state !== "cancelled");
+  const on = (day: string) => visible.filter((p) => p.start <= day && p.end >= day);
+  const backup = await store.db.get<{ at: string | null }>("SELECT max(at) AS at FROM backup_run");
+  const views: PageData["views"] = [];
+  for (const v of await store.views())
+    try {
+      views.push({ id: v.id, ...(await resolve(store, v.spec)) });
+    } catch (error) {
+      if (!(error instanceof UserError)) throw error;
+      views.push({ id: v.id, type: "error", title: v.spec.title, message: error.message });
+    }
+  return {
+    name: (await store.person()).name,
+    today,
+    today_label: frenchDay(today, false),
+    // The strip shows dated items; those left open within the week are listed apart.
+    week: Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((day) => ({
+      day,
+      planned: on(day).filter((p) => p.start === p.end),
+    })),
+    this_week: visible.filter((p) => p.start !== p.end && p.start <= addDays(monday, 6)),
+    planned_today: on(today).filter((p) => p.start === p.end),
+    planned_tomorrow: on(addDays(today, 1)).filter((p) => p.start === p.end),
+    garmin: await garminStatus(store.db),
+    watch: await store.watchToday(),
+    views,
+    last_backup: backup?.at ?? null,
+  };
+}

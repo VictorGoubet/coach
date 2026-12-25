@@ -1,0 +1,235 @@
+import { z } from "zod";
+import { isDay, isTimeZone } from "./time.ts";
+
+const day = z.string().refine(isDay, "date attendue au format AAAA-MM-JJ");
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "heure attendue au format HH:MM");
+const id = z.number().int().positive().max(2_147_483_647);
+const label = z.string().trim().min(1).max(200);
+const text = z.string().max(50_000);
+
+const measureKey = { name: label, subject: label.optional() };
+
+const measureValue = z
+  .strictObject({
+    ...measureKey,
+    value: z.number(),
+    low: z.number().optional(),
+    high: z.number().optional(),
+    group: z.number().int().optional(),
+  })
+  .refine((v) => (v.low ?? v.value) <= v.value && v.value <= (v.high ?? v.value), {
+    message: "la fourchette doit contenir la valeur",
+  });
+
+const reduction = z.enum(["sum", "mean", "min", "max", "last"]);
+const bucket = z.enum(["total", "day", "week", "month"]);
+
+const plannedFields = {
+  title: label,
+  type: label,
+  start: day,
+  end: day.optional(),
+  time: time.nullable().optional(),
+  content: text.optional(),
+  silence: z.enum(["done", "unknown"]),
+  said: z.enum(["confirmed", "not_done", "cancelled"]).nullable().optional(),
+  measures: z.array(measureValue).optional(),
+};
+
+export const plannedItem = z.strictObject(plannedFields);
+
+/** Like a union, but the keys present choose the shape, so errors name the field to fix. */
+function either<T extends z.ZodType>(choose: (value: object) => T) {
+  const schema = z.unknown().transform((value, ctx) => {
+    if (typeof value !== "object" || value === null) return ctx.addIssue({ code: "custom", message: "objet attendu" });
+    const result = choose(value).safeParse(value);
+    if (result.success) return result.data;
+    for (const { message, path } of result.error.issues) ctx.addIssue({ code: "custom", message, path: [...path] });
+  });
+  return schema as unknown as z.ZodType<z.output<T>, z.input<T>>;
+}
+
+const documentFields = {
+  kind: label,
+  title: label,
+  body: text,
+  load: z.enum(["always", "session", "search"]),
+  active: z.boolean().optional(),
+  from: day.nullable().optional(),
+  to: day.nullable().optional(),
+  review_on: day.nullable().optional(),
+};
+
+const chart = {
+  title: label,
+  ...measureKey,
+  agg: reduction,
+  by: z.enum(["day", "week", "month"]),
+  days: z.number().int().min(1).max(3660),
+};
+
+export const viewSpec = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("line"), ...chart }),
+  z.strictObject({ type: z.literal("bars"), ...chart }),
+  z.strictObject({
+    type: z.literal("number"),
+    title: label,
+    ...measureKey,
+    agg: reduction,
+    days: z.number().int().min(1).max(3660),
+  }),
+  z.strictObject({ type: z.literal("calendar"), title: label, weeks: z.number().int().min(1).max(53) }),
+  z.strictObject({
+    type: z.literal("list"),
+    title: label,
+    items: z.array(z.string().max(500)).max(50).optional(),
+    entry_type: label.optional(),
+    limit: z.number().int().min(1).max(50).optional(),
+  }),
+  z.strictObject({ type: z.literal("text"), title: label, body: text }),
+]);
+
+const plannedChange = z.strictObject({ id, ...z.object(plannedFields).partial().shape });
+const plannedChanges = z.strictObject({
+  ids: z.array(id).min(1),
+  ...z.object(plannedFields).omit({ start: true, end: true }).partial().shape,
+});
+const plannedNew = z.strictObject({ ...plannedFields, repeat_weeks: z.number().int().min(1).max(26).optional() });
+const documentChange = z.strictObject({
+  id,
+  ...z.object(documentFields).partial().shape,
+  purge_history: z.boolean().optional(),
+  read_version: id.optional(),
+});
+const documentNew = z.strictObject(documentFields);
+
+export const measureSchema = z.strictObject({
+  ...measureKey,
+  unit: z.string().max(40),
+  description: z.string().max(1000).optional(),
+  aliases: z.array(label).optional(),
+  daily: reduction.optional(),
+  domain: label.nullable().optional(),
+});
+
+export const saveSchema = z.strictObject({
+  messages: z.array(id).default([]),
+  nothing: z.array(id).default([]),
+  person: z
+    .strictObject({
+      name: label.optional(),
+      timezone: z.string().refine(isTimeZone, "fuseau horaire inconnu").optional(),
+    })
+    .optional(),
+  measures: z
+    .array(measureSchema)
+    .default([]),
+  merge_measures: z.array(z.strictObject({ from: id, into: id })).default([]),
+  entries: z
+    .array(
+      z.strictObject({
+        type: label,
+        title: label,
+        day: day.optional(),
+        end_day: day.optional(),
+        time: time.optional(),
+        text: text.optional(),
+        data: z.record(z.string(), z.unknown()).optional(),
+        estimated: z.boolean().optional(),
+        planned_id: id.nullable().optional(),
+        replaces: id.optional(),
+        measures: z.array(measureValue).default([]),
+      }),
+    )
+    .default([]),
+  planned: z
+    .array(
+      either<typeof plannedChange | typeof plannedChanges | typeof plannedNew>((v) =>
+        "ids" in v ? plannedChanges : "id" in v ? plannedChange : plannedNew,
+      ),
+    )
+    .default([]),
+  documents: z
+    .array(
+      either<typeof documentChange | typeof documentNew>((v) => ("id" in v ? documentChange : documentNew)),
+    )
+    .default([]),
+  coverage: z
+    .array(z.strictObject({ day, domain: label, state: z.enum(["complete", "partial", "unknown"]) }))
+    .default([]),
+  views: z
+    .array(z.strictObject({ id: id.optional(), position: z.number().optional(), spec: viewSpec }))
+    .default([]),
+  remove_views: z.array(id).default([]),
+  photos: z
+    .array(
+      z.strictObject({
+        id,
+        caption: z.string().max(1000).optional(),
+        day: day.optional(),
+        entry_id: id.nullable().optional(),
+      }),
+    )
+    .default([]),
+});
+
+export const messageSchema = z.strictObject({
+  uid: z.string().min(8).max(100),
+  session: z.string().max(200),
+  text: z.string().max(2_000_000),
+  at: z.iso.datetime().optional(),
+  source: z.enum(["person", "scheduled"]).default("person"),
+});
+
+export const statsSchema = z.strictObject({
+  ...measureKey,
+  agg: reduction.default("sum"),
+  by: bucket.default("total"),
+  from: day.optional(),
+  to: day.optional(),
+});
+
+export const searchSchema = z.strictObject({
+  query: z.string().max(500).optional(),
+  from: day.optional(),
+  to: day.optional(),
+  kind: z.enum(["entry", "planned", "document", "message"]).optional(),
+  type: label.optional(),
+  limit: z.coerce.number().int().min(1).max(5000).default(30),
+});
+
+export const forgetSchema = z.strictObject({
+  entries: z.array(id).default([]),
+  messages: z.array(id).default([]),
+  documents: z.array(id).default([]),
+  planned: z.array(id).default([]),
+  photos: z.array(id).default([]),
+  measures: z.array(id).default([]),
+});
+
+export type SaveInput = z.input<typeof saveSchema>;
+export type MessageInput = z.input<typeof messageSchema>;
+export type StatsInput = z.input<typeof statsSchema>;
+export type SearchInput = z.input<typeof searchSchema>;
+export type ForgetInput = z.input<typeof forgetSchema>;
+export type ViewSpec = z.infer<typeof viewSpec>;
+export type Reduction = z.infer<typeof reduction>;
+export type Bucket = z.infer<typeof bucket>;
+export type MeasureValueInput = z.infer<typeof measureValue>;
+
+type Status = 400 | 401 | 404 | 409 | 413 | 415 | 429 | 503;
+
+/** An error whose message is meant for whoever made the request, the coach included. */
+export class UserError extends Error {
+  readonly status: Status;
+  constructor(message: string, status: Status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function parse<T extends z.ZodType>(schema: T, value: unknown): z.output<T> {
+  const result = schema.safeParse(value);
+  if (result.success) return result.data;
+  throw new UserError(`Demande invalide.\n${z.prettifyError(result.error)}`);
+}

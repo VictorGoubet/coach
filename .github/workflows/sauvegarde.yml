@@ -1,0 +1,42 @@
+# Une copie chiffrée par jour, gardée 30 jours dans l'onglet Actions. Le dimanche, avec les photos.
+# Trois secrets à créer dans Settings > Secrets and variables > Actions : COACH_URL, COACH_TOKEN et
+# BACKUP_PASSWORD, à garder aussi dans un gestionnaire de mots de passe : sans lui, la copie est illisible.
+name: Sauvegarde
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  copie:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      COACH_URL: ${{ secrets.COACH_URL }}
+      COACH_TOKEN: ${{ secrets.COACH_TOKEN }}
+      BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+    steps:
+      - name: Copier et chiffrer
+        if: env.COACH_URL != ''
+        run: |
+          set -euo pipefail
+          [ ${#BACKUP_PASSWORD} -ge 12 ] || { echo "BACKUP_PASSWORD : 12 caractères ou plus"; exit 1; }
+          photos=0
+          if [ "$(date +%u)" = 7 ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then photos=1; fi
+          printf 'header = "Authorization: Bearer %s"\n' "$COACH_TOKEN" > "$RUNNER_TEMP/auth"
+          curl -fsS --retry 3 --config "$RUNNER_TEMP/auth" "$COACH_URL/api/export?photos=$photos" -o copie.tar.gz
+          tar -xzOf copie.tar.gz coach.json | jq -e . > /dev/null
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:BACKUP_PASSWORD -in copie.tar.gz -out coach.tar.gz.enc
+          rm copie.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: env.COACH_URL != ''
+        with:
+          name: coach-${{ github.run_id }}
+          path: coach.tar.gz.enc
+          retention-days: 30
+          if-no-files-found: error
+      - name: Le dire à la page
+        if: env.COACH_URL != ''
+        run: |
+          curl -fsS --config "$RUNNER_TEMP/auth" -X POST "$COACH_URL/api/backups"
+          rm "$RUNNER_TEMP/auth"

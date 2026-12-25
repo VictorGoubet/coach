@@ -1,0 +1,10 @@
+# Données personnelles : jamais dans git
+data/
+*.tar.gz*
+.env*
+!.env.example
+
+node_modules/
+dist/
+.vercel/
+.DS_Store
