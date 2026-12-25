@@ -3,6 +3,16 @@
 One rule runs through the code: **it knows shapes, never sport**. Sessions, measures, documents and views are created
 by the coach or by a source, with free names.
 
+## Develop
+A folder linked to a coach **is** the coach: its messages go into the memory. To work on the code, use another clone, not linked, or set `COACH_URL=` to nothing.
+
+| Command | |
+|---|---|
+| `npm ci && npm run build` | Dependencies, and the page in `dist/` |
+| `npm run dev:web` | The page with live reload |
+| `npm run typecheck` | Types, and the words missing in a language |
+| `npm test` | Every test, on a database in memory |
+
 ## What is where
 | | |
 |---|---|
@@ -16,8 +26,12 @@ by the coach or by a source, with free names.
 | `src/server/schema.ts` | The tables. Applied at each start, so it must accept an older database |
 | `src/languages/` | The words of the page, one file per language |
 | `src/web/` | The page |
-| `CLAUDE.md` | The coach's way of being |
-| `.claude/settings.json`, `.mcp.json` | The hooks and tools that load the memory and check that everything is noted |
+| `COACH.md`, `knowledge/` | The coach's way of being, and what its advice rests on |
+| `AGENTS.md` | What an agent opening this folder should do. `CLAUDE.md` loads both files for Claude Code |
+| `src/server/mcp.ts` | The same tools for apps, over HTTP, at `/mcp` |
+| `src/server/start.ts` | How far the first conversation went |
+| `bin/tools.js`, `bin/setup.js` | The coach's tools, and the installation |
+| `.claude/`, `.mcp.json`, `.cursor/`, `.codex/` | The hooks and tools that load the memory and check that everything is noted |
 | `bin/coach` | The link between a session and the server, without dependencies. Node 22.21 or later |
 | `test/` | The tests |
 

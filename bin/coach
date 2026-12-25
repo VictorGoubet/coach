@@ -1,30 +1,36 @@
 #!/usr/bin/env -S NODE_USE_ENV_PROXY=1 node --disable-warning=UNDICI-EHPA
-// The only link between a Claude Code session and the platform: used by the hooks and by the coach.
+// The only link between a session on a computer and the platform: used by the hooks and by the coach. `setup` installs it all.
 // No dependency on purpose: a fresh container must be able to run it right away.
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import { INSTRUCTIONS, Refused, SLOW_MS, toolsOf } from "./tools.js";
 
-/** Without an address, this is a session to work on the code: nothing said in it belongs to the journal. */
-const COACHING = Boolean(process.env.COACH_URL);
 const WORK = path.join(import.meta.dirname, "..", ".coach");
+/** Where the platform is, and its key: from the environment, or left here by `setup` and `connect`. */
+function connection() {
+  if (process.env.COACH_URL !== undefined) return { url: process.env.COACH_URL, token: process.env.COACH_TOKEN };
+  try {
+    return JSON.parse(fs.readFileSync(path.join(WORK, "connection.json"), "utf8"));
+  } catch {
+    return {};
+  }
+}
+/** Without an address, nothing said here belongs to the journal: someone installs the coach, or works on its code. */
+const coaching = () => Boolean(connection().url);
 const QUEUE = path.join(WORK, "queue");
 const TIMEOUT_MS = 15_000;
-const SLOW_MS = 60_000;
-
-/** The platform answered and refused: worth showing, useless to retry. */
-class Refused extends Error {}
 
 async function request(method, route, body, timeout = TIMEOUT_MS) {
-  const base = process.env.COACH_URL;
-  if (!base) throw new Error("COACH_URL is not set in the environment");
+  const { url: base, token } = connection();
+  if (!base) throw new Error("no platform is connected: run bin/coach setup, or set COACH_URL");
   const url = new URL(`/api/${route}`, base);
   if (url.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(url.hostname))
     throw new Error("COACH_URL must start with https://");
   // In a cloud session the key is a network secret, added to the request outside the container.
-  const headers = process.env.COACH_TOKEN ? { Authorization: `Bearer ${process.env.COACH_TOKEN}` } : {};
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
   let response;
   try {
     response = await fetch(url, { method, headers, body, signal: AbortSignal.timeout(timeout) });
@@ -98,7 +104,7 @@ function catchUp() {
     const before = git("rev-parse", "HEAD");
     git("fetch", "--quiet", "origin", "main");
     git("merge", "--quiet", "--ff-only", "FETCH_HEAD");
-    if (git("rev-parse", "HEAD") !== before) console.log("Your tools and your instructions have just been updated: read CLAUDE.md again before you go on.\n");
+    if (git("rev-parse", "HEAD") !== before) console.log("Your tools and your instructions have just been updated: read COACH.md again before you go on.\n");
   } catch {
     // Offline, or a copy with changes of its own: the tools at hand still work.
   }
@@ -175,145 +181,27 @@ const HOOKS = {
   },
 };
 
-const object = (description, properties = {}, required = []) => ({ description, inputSchema: { type: "object", properties, required } });
-const string = (description) => ({ type: "string", description });
-const list = (description, items) => ({ type: "array", description, items });
-const [ids, items] = [{ type: "integer" }, { type: "object" }];
-const kinds = { type: "string", enum: ["entry", "planned", "document", "message", "event"] };
+const TOOLS = toolsOf({ request, get, post, session: `tool-${randomUUID()}`, readFile: (file) => fs.readFileSync(file) });
+/** The hooks already record every message where they exist. */
+const offered = () => Object.entries(TOOLS).filter(([name]) => name !== "hear" || !process.env.COACH_HOOKS);
 const text = (value) => [{ type: "text", text: value }];
-
-/** The same commands as tools, so that JSON never goes through a shell. */
-const TOOLS = {
-  context: {
-    ...object("What must be known now. `more` gives the rest: portrait, last 7 days, next 2 weeks, measures.", {
-      more: { type: "boolean" },
-    }),
-    run: async ({ more }) => text(await get(more ? "context?level=more" : "context")),
-  },
-  save: {
-    ...object("Saves everything at once. The content of each key is described in CLAUDE.md. All of it goes through, or none.", {
-      messages: list("Numbers of the messages this save handles", ids),
-      nothing: list("Numbers of the messages with nothing to keep", ids),
-      person: items,
-      measures: list("New measures to follow", items),
-      entries: list("What happened", items),
-      planned: list("What is planned, or changes to it", items),
-      documents: list("What is true today", items),
-      events: list("What life brings: a trip, a party, an illness, a loss, with what it does to the sessions", items),
-      exercises: list("Exercises a watch got wrong, or missed, in an entry", items),
-      adjust: list("One exercise changed, removed or added, in the program or for one day", items),
-      exercise_cards: list("What is true of an exercise whatever the session", items),
-      coverage: list("Complete or partial days of a domain", items),
-      views: list("Tracking page", items),
-      remove_views: list("Views to remove", ids),
-      layouts: list("How each type of activity is shown", items),
-      targets: list("Where measures should get", items),
-      program: { type: "object", description: "What was agreed: the parts that change, and why" },
-      traits: list("What is true of the person and is not a figure to follow", items),
-      photos: list("Caption, day or entry of a photo", items),
-      merge_measures: list("Duplicate measures", items),
-    }),
-    run: async (input) => text(JSON.stringify(await post("save", input))),
-  },
-  stats: {
-    ...object(
-      "Computes on a measure: sum, mean, minimum, maximum, last value, trend.",
-      {
-        name: string("Name of the measure"),
-        subject: string("Subject of the measure, if it has one"),
-        type: string("Only what this type of activity gave"),
-        agg: { type: "string", enum: ["sum", "mean", "min", "max", "last"] },
-        by: { type: "string", enum: ["total", "day", "week", "month"] },
-        from: string("YYYY-MM-DD"),
-        to: string("YYYY-MM-DD"),
-      },
-      ["name", "agg"],
-    ),
-    run: async (input) => text(JSON.stringify(await post("stats", input))),
-  },
-  search: {
-    ...object("Searches the whole history. Without words, gives the latest.", {
-      query: string("Words to look for, in the language the person uses"),
-      from: string("YYYY-MM-DD"),
-      to: string("YYYY-MM-DD"),
-      kind: kinds,
-      type: string("Type chosen when saving"),
-      limit: { type: "integer" },
-    }),
-    run: async (input) => text(await get(`search?${new URLSearchParams(input)}`)),
-  },
-  show: {
-    ...object("Gives one item in full, with the original words or the older versions.", { kind: kinds, id: ids }, ["kind", "id"]),
-    run: async ({ kind, id }) => text(await get(`show/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`)),
-  },
-  list: {
-    ...object("Gives the full list of documents, events of their life, measures followed (subject: number), pending messages, photos, traits, the program, or the card of each exercise (usual load, last time, best, progress). `pending` leaves out the messages of the last ten minutes: the conversation they were said in handles them.", {
-      what: { type: "string", enum: ["documents", "events", "exercises", "measures", "pending", "photos", "program", "traits"] },
-    }, ["what"]),
-    run: async ({ what }) => {
-      if (!["documents", "events", "exercises", "measures", "pending", "photos", "program", "traits"].includes(what)) throw new Refused("unknown list");
-      return text(await get(what === "measures" ? "measures?by=name" : what));
-    },
-  },
-  garmin: {
-    ...object(
-      "Reads the Garmin watch live, whatever the sport. Daily data (recent activities, sleep, HRV, weight...) already comes in by itself: use this to dig deeper. " +
-        "`sync` fetches right away what has just arrived. `activities` gives the list and the totals by type and by month (from, to, type). " +
-        "`activity` details one activity (id), `workouts` its exercises and the workout followed, if any. `day`, `sleep`, `hrv`, `heart_rate`, `spo2`, `food`, `fitness_age`, `cycle` take `day`. " +
-        "`body_battery`, `hydration`, `weight` take from and to, 28 days at most. `zones`: heart rate zones.",
-      {
-        what: { type: "string", enum: ["sync", "activities", "activity", "workouts", "day", "sleep", "hrv", "heart_rate", "spo2", "food", "fitness_age", "cycle", "body_battery", "hydration", "weight", "zones"] },
-        day: string("YYYY-MM-DD, today if left out"), from: string("YYYY-MM-DD"), to: string("YYYY-MM-DD"),
-        id: string("Garmin number of the activity"), type: string("Type of activity as Garmin writes it: running, strength_training"),
-      },
-      ["what"],
-    ),
-    run: async ({ what, ...rest }) => {
-      if (what !== "sync") return text(await (await request("GET", `sources/garmin/${encodeURIComponent(what)}?${new URLSearchParams(rest)}`, undefined, SLOW_MS)).text());
-      const [status] = await (await request("POST", "sources/sync", undefined, SLOW_MS)).json();
-      const waiting = JSON.parse(await get("pending")).filter((m) => m.source === "watch");
-      return text(JSON.stringify({ ...status, activities_to_file: waiting.map(({ id, text }) => ({ message: id, text })) }));
-    },
-  },
-  add_photo: {
-    ...object("Stores a JPEG, PNG or WebP photo from the session's disk. A photo attached to the conversation is there too, at the path given with it.", {
-      path: string("Path of the file"), day: string("YYYY-MM-DD"), caption: string("Caption"),
-    }, ["path"]),
-    run: async ({ path: file, ...rest }) =>
-      text(await (await request("POST", `photos?${new URLSearchParams(rest)}`, fs.readFileSync(file), SLOW_MS)).text()),
-  },
-  see_photo: {
-    ...object("Shows a photo stored on the platform.", { id: ids }, ["id"]),
-    run: async ({ id }) => {
-      const response = await request("GET", `photos/${encodeURIComponent(id)}/file`, undefined, SLOW_MS);
-      const data = Buffer.from(await response.arrayBuffer()).toString("base64");
-      return [{ type: "image", data, mimeType: response.headers.get("content-type") }];
-    },
-  },
-  forget: {
-    ...object("Really erases, only if the person asks for it. Then says what may still repeat the fact.", {
-      entries: list("", ids), messages: list("", ids), documents: list("", ids),
-      planned: list("", ids), events: list("", ids), photos: list("", ids), measures: list("", ids),
-    }),
-    run: async (input) => text(JSON.stringify(await post("forget", input))),
-  },
-};
 
 const RPC = {
   initialize: ({ protocolVersion }) => ({
     protocolVersion,
+    instructions: coaching() ? INSTRUCTIONS : undefined,
     capabilities: { tools: { listChanged: true } },
-    serverInfo: { name: "coach", version: "1.13.0" },
+    serverInfo: { name: "coach", version: "1.14.0" },
   }),
   ping: () => ({}),
   "tools/list": () => ({
-    tools: COACHING ? Object.entries(TOOLS).map(([name, { description, inputSchema }]) => ({ name, description, inputSchema })) : [],
+    tools: coaching() ? offered().map(([name, { description, inputSchema }]) => ({ name, description, inputSchema })) : [],
   }),
   async "tools/call"({ name, arguments: input = {} }) {
     try {
       return { content: await TOOLS[name].run(input) };
     } catch (error) {
-      const lost = !(error instanceof Refused) && ["save", "forget"].includes(name);
+      const lost = !(error instanceof Refused) && ["save", "forget", "hear"].includes(name);
       return {
         isError: true,
         content: text(`Error: ${error.message}${lost ? ". Perhaps saved anyway: send exactly the same request again, it will count only once" : ""}`),
@@ -324,9 +212,11 @@ const RPC = {
 
 function serveMcp() {
   const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
-  const written = () => fs.statSync(import.meta.filename, { throwIfNoEntry: false })?.mtimeMs;
+  const files = [import.meta.filename, path.join(import.meta.dirname, "tools.js")];
+  const written = () => files.map((file) => fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs).join();
   const started = written();
-  fs.watchFile(import.meta.filename, { interval: 2_000, persistent: false }, () => send({ method: "notifications/tools/list_changed" }));
+  for (const file of [...files, path.join(WORK, "connection.json")])
+    fs.watchFile(file, { interval: 2_000, persistent: false }, (now, before) => now.mtimeMs !== before.mtimeMs && send({ method: "notifications/tools/list_changed" }));
   createInterface({ input: process.stdin }).on("line", async (line) => {
     let request;
     try {
@@ -347,10 +237,14 @@ function serveMcp() {
   });
 }
 
-const HELP = `bin/coach <tool> [file.json]: the coach's memory, when the "coach" tools are missing.
+const HELP = `bin/coach setup      Puts your coach online on Vercel, free, or brings it up to date.
+bin/coach open       Opens your page, to choose your password or a new one.
+bin/coach connect    Links this folder to a coach already online.
+
+bin/coach <tool> [file.json]: the coach's memory, when the "coach" tools are missing.
 The file holds the parameters in JSON, "-" reads them from standard input.
 
-${Object.entries(TOOLS).map(([name, { description }]) => `  ${name.padEnd(10)} ${description}`).join("\n")}`;
+${Object.entries(TOOLS).map(([name, { description, inputSchema }]) => `  ${name.padEnd(10)} ${description} Parameters: ${Object.keys(inputSchema.properties).join(", ")}.`).join("\n")}`;
 
 async function main([command, argument]) {
   if (command === "mcp") return serveMcp();
@@ -359,14 +253,16 @@ async function main([command, argument]) {
     try {
       input = JSON.parse(fs.readFileSync(0, "utf8"));
     } catch {}
-    if (COACHING) return HOOKS[argument](input);
+    if (coaching()) return HOOKS[argument](input);
     if (argument === "session-start")
       console.log(
-        "DEVELOPMENT SESSION: COACH_URL is not set in this environment. You work on the code, you are not the coach, and nothing is recorded. " +
-          "If the person talks about their sport or their meals, tell them right away, in their language, that this session keeps nothing and that they must open one in the coach's environment (docs/hosting.md).",
+        "NO COACH CONNECTED, so this is a DEVELOPMENT SESSION, or someone new. You are not the coach yet, and nothing is recorded. " +
+          "If they greet you, ask what this is, or talk about their sport or their meals: tell them in their language that nothing is kept yet, and offer to install their coach now, following docs/install.md. " +
+          "If they already have one, `bin/coach connect` links this folder to it. If they ask for a change in the code, work on the code.",
       );
     return;
   }
+  if (["setup", "connect", "open"].includes(command)) return (await import("./setup.js"))[command](process.argv.slice(3), { request, connection, WORK });
   if (!Object.hasOwn(TOOLS, command ?? "")) return console.log(HELP);
   let input = {};
   if (argument) {

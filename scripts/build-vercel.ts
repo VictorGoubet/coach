@@ -21,6 +21,9 @@ await build({
   // pg is written with require().
   banner: { js: `import { createRequire } from "node:module"; const require = createRequire(import.meta.url);` },
 });
+// What the coach reads, for the apps that have no copy of the repository.
+cpSync("COACH.md", `${FUNCTION}/COACH.md`);
+cpSync("knowledge", `${FUNCTION}/knowledge`, { recursive: true });
 json(`${FUNCTION}/.vc-config.json`, {
   runtime: "nodejs24.x",
   handler: "index.mjs",
@@ -35,6 +38,6 @@ json(`${OUT}/config.json`, {
     { src: "/.*", headers: SECURITY_HEADERS, continue: true },
     { src: "/assets/.*", headers: { "Cache-Control": "public, max-age=31536000, immutable" }, continue: true },
     { handle: "filesystem" },
-    { src: "/(api/.*|health)", dest: "/server" },
+    { src: "/(api/.*|health|mcp)", dest: "/server" },
   ],
 });

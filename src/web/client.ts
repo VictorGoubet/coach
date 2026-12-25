@@ -24,7 +24,7 @@ export async function api<T>(path: string, init?: { method: string; body?: unkno
   }
   if (response.ok) return response.json() as Promise<T>;
   const error = await response.json().catch(() => ({}));
-  if (response.status === 401 && path !== "login") window.dispatchEvent(new Event("signed-out"));
+  if (response.status === 401 && !["login", "start", "key"].includes(path)) window.dispatchEvent(new Event("signed-out"));
   throw new ApiError(response.status, t.errors[(error as { code?: ErrorCode }).code ?? "unknown"]);
 }
 

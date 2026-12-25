@@ -8,6 +8,8 @@ import { HOOK_LIMIT, essential, more, turn } from "./context.ts";
 import type { Database } from "./db.ts";
 import { SECURITY_HEADERS } from "./headers.ts";
 import { allCards } from "./cards.ts";
+import { Refused } from "../../bin/tools.js";
+import { answer } from "./mcp.ts";
 import { page } from "./page.ts";
 import { readPicture } from "./pictures.ts";
 import { goalsOf, profile } from "./profile.ts";
@@ -52,6 +54,8 @@ export function createApp(database: Database, credentials: Credentials, options:
     throw new UserError("Too large to send.", 413, "too_large");
   };
 
+  const json = bodyLimit({ maxSize: MAX_BODY, onError: tooLarge });
+
   app.use(async (c, next) => {
     await next();
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) c.header(name, value);
@@ -79,6 +83,39 @@ export function createApp(database: Database, credentials: Credentials, options:
     return c.json({ ok: true });
   });
 
+  /** The first visit, or a forgotten password: the link opened by `bin/coach open` stands for the old one. */
+  app.post("/api/start", bodyLimit({ maxSize: 10_000, onError: tooLarge }), async (c) => {
+    const { code, password, person } = await c.req.json<{ code?: unknown; password?: unknown; person?: unknown }>();
+    if (typeof code !== "string" || typeof password !== "string") throw new UserError("The password is missing.");
+    const { session, maxAge, first } = await withAuth((auth) => auth.choosePassword(code, password));
+    // The browser knows their language and their time zone: one question less.
+    if (first && person) await database.use((db) => new Store(db, options.clock).save({ person: person as object }, "person")).catch(() => {});
+    setCookie(c, COOKIE, session, { ...COOKIE_OPTIONS, maxAge });
+    return c.json({ ok: true });
+  });
+
+  /** The coach's tools for any app that speaks the Model Context Protocol, with the coach's key. */
+  app.all("/mcp", json, async (c) => {
+    const authorization = c.req.header("Authorization") ?? "";
+    const bearer = authorization.match(/^Bearer (.+)$/i)?.[1];
+    if (!bearer || !(await withAuth(async (auth) => auth.checkToken(bearer)))) return c.json({ error: "The coach's key is missing or wrong." }, 401, { "WWW-Authenticate": "Bearer" });
+    if (c.req.method !== "POST") return c.body(null, 405, { Allow: "POST" });
+    const request = async (method: string, route: string, body?: string | Uint8Array) => {
+      const response = await app.request(`/api/${route}`, { method, headers: { Authorization: `Bearer ${bearer}` }, ...(body === undefined ? {} : { body: body as BodyInit }) });
+      if (response.ok) return response;
+      const { error } = (await response.json().catch(() => ({}))) as { error?: string };
+      throw response.status < 500 && error ? new Refused(error) : new Error(error ?? String(response.status));
+    };
+    const link = {
+      request, session: "app",
+      get: async (route: string) => (await request("GET", route)).text(),
+      post: async (route: string, value: unknown) => (await request("POST", route, JSON.stringify(value))).json(),
+    };
+    const said = await c.req.json();
+    const answers = (await Promise.all([said].flat().map((call) => answer(call as Parameters<typeof answer>[0], link)))).filter((a) => a !== undefined);
+    return answers.length ? c.json(Array.isArray(said) ? answers : answers[0]!) : c.body(null, 202);
+  });
+
   app.use("/api/*", async (c, next) => {
     const bearer = c.req.header("Authorization")?.match(/^Bearer (.+)$/)?.[1];
     const cookie = getCookie(c, COOKIE);
@@ -97,7 +134,17 @@ export function createApp(database: Database, credentials: Credentials, options:
     return c.json({ ok: true });
   });
 
-  const json = bodyLimit({ maxSize: MAX_BODY, onError: tooLarge });
+  app.post("/api/start-code", async (c) => {
+    if (c.get("author") !== "coach") throw new UserError("Request refused.", 401);
+    return c.json({ code: await withAuth((auth) => auth.startCode()) });
+  });
+  /** To connect an app from the page: the key opens everything, so the password is asked again. */
+  app.post("/api/key", json, async (c) => {
+    const { password } = await c.req.json<{ password?: unknown }>();
+    if (c.get("author") !== "person" || typeof password !== "string") throw new UserError("Request refused.", 401);
+    await withAuth((auth) => auth.confirm(password, client(c)));
+    return c.json({ key: credentials.token });
+  });
 
   // --- the sources: they wait for another server, so they must not keep a database connection meanwhile ---
 

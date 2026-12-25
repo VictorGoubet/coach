@@ -5,7 +5,7 @@
 **Plan of v1, finished, kept for the record. 1.1 replaced SQLite, restic and the hosting provider: see
 [decisions.md](decisions.md).**
 
-**Spec:** [spec-v1.md](spec-v1.md), [time.md](time.md)
+**Spec:** [spec-v1.md](spec-v1.md), [time.md](../time.md)
 
 **Architecture:** a Node server that runs TypeScript directly, SQLite built into Node, a React page served by the
 same server. The session calls the API through `bin/coach`, without dependencies.
@@ -60,14 +60,14 @@ same server. The session calls the API through `bin/coach`, without dependencies
 - [x] Token, password, cookie, limited attempts, photos, export
 - [x] Tests: every route refuses without access; blocked after failures; fake image type refused
 
-### 6. Session, at that time in a second repository: `bin/coach`, `.claude/settings.json`, `CLAUDE.md`
+### 6. Session, at that time in a second repository: `bin/coach`, `.claude/settings.json`, `COACH.md`
 - [x] Tests of `bin/coach` against a real server; cut then resume; `Stop` blocks only once
 - [x] Real Claude Code sessions with a fake profile
 
 ### 7. Page: `src/web/`
 - [x] Today, History, Photos, Me, login; checked in Chromium, light and dark
 
-### 8. Operations: `Dockerfile`, `src/server/backup.ts`, `docs/hosting.md`
+### 8. Operations: `Dockerfile`, `src/server/backup.ts`, `docs/install.md`
 - [x] restic backup, restore tested, Sunday task described
 
 ### 9. Independent review, fixes, update of the notes

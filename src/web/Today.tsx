@@ -10,6 +10,7 @@ import { Icon } from "./Icon.tsx";
 import { Plan } from "./Plan.tsx";
 import { SayActions, Tick, useSaid } from "./Session.tsx";
 import { Dot, Ring } from "./State.tsx";
+import { Welcome } from "./Start.tsx";
 import { t } from "./language.ts";
 import { Views } from "./Views.tsx";
 import { WatchCard } from "./Watch.tsx";
@@ -66,6 +67,7 @@ export function Today() {
     return () => clearInterval(timer);
   }, [synced, filling, reload]);
   if (!data) return <p className="empty">{error ?? t.loading}</p>;
+  if (data.fresh) return <Welcome />;
   const shown = data.week.find((d) => d.day === chosen) ?? data.week.find((d) => d.day === data.today)!;
   // What answers a planned item already shows with it.
   const extra = shown.entries.filter((e) => !shown.planned.some((p) => p.id === e.planned_id));
@@ -126,9 +128,6 @@ export function Today() {
       {watch && <WatchCard watch={watch} today={data.today} />}
 
       <Views views={data.views} />
-      {!data.views.length && !week.length && (
-        <section><h3>{t.start_title}</h3><p>{t.start_body}</p></section>
-      )}
     </>
   );
 }

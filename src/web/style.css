@@ -450,3 +450,4 @@ nav a[aria-current] { color: var(--ink); background: light-dark(rgb(0 0 0 / 0.07
 @media (min-width: 800px) {
   .views { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+.hello h2 { margin-bottom: 8px; }

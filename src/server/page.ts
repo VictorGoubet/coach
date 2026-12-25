@@ -1,5 +1,6 @@
 import { UserError, type ViewSpec } from "./schemas.ts";
 import { type SourceStatus, sourceStatus } from "./sources/index.ts";
+import { start } from "./start.ts";
 import { type StatsResult, stats } from "./stats.ts";
 import type { Carded, Entry, LifeEvent, Planned, Store, WatchToday } from "./store.ts";
 import { addDays, weekStart } from "./time.ts";
@@ -15,6 +16,8 @@ export type ResolvedView =
 export type ShownView = { id: number } & ResolvedView;
 
 export interface PageData {
+  /** Nobody has talked to the coach yet. */
+  fresh: boolean;
   name: string;
   today: string;
   week: { day: string; planned: Planned[]; entries: Carded[]; watch: WatchToday | null }[];
@@ -88,6 +91,7 @@ export async function page(store: Store): Promise<PageData> {
   const backup = await store.db.get<{ at: string | null }>("SELECT max(at) AS at FROM backup_run");
   const [done, watch] = [await store.withCards(await store.entries(monday, today)), await store.watchFigures(monday, today)];
   return {
+    fresh: (await start(store)).fresh,
     name: (await store.person()).name,
     today,
     // The strip shows dated items; those left open within the week are listed apart.

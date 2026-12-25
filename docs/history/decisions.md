@@ -6,7 +6,7 @@
 - The platform is the long-term memory and the tracking page; the coach is Claude.
 - The coach runs in Claude Code. It reads and notes by itself, the session guarantees that nothing is forgotten.
 - It knows the date, and what is planned today and tomorrow.
-- Without information: session done, nutrition unknown. See [time.md](time.md).
+- Without information: session done, nutrition unknown. See [time.md](../time.md).
 - Nutrition module that can be turned on.
 - Daily use from the phone.
 - Design first, implementation next. Personal GitHub repository.
@@ -35,7 +35,7 @@
 - **Vercel and Neon**: free, no bank card. Netlify would work too, without adding anything more.
 - **Postgres everywhere**, built into the server when there is none: a single version of the code to maintain.
 - **Garmin's official access** to your own data, read-only. No Garmin password stored, no workaround login.
-  See [garmin.md](garmin.md).
+  See [garmin.md](../garmin.md).
 - **One installation per person**: their data, their accounts, their password.
 
 ## Chosen for 1.3
@@ -45,7 +45,7 @@
 
 ## Open
 1. Should the coach write first, on its own initiative? Not for now.
-2. Strava, Apple Health, other watches? Each would be one more connector: see [architecture.md](architecture.md).
+2. Strava, Apple Health, other watches? Each would be one more connector: see [architecture.md](../architecture.md).
 
 ## Known limits
 - The photos and the journal are not encrypted by the application in the database: whoever holds the Neon account, or

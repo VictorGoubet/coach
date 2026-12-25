@@ -6,6 +6,7 @@ import { api, shortDay, useApi } from "./client.ts";
 import { Icon } from "./Icon.tsx";
 import { language, setLanguage, t } from "./language.ts";
 import { Sources } from "./Sources.tsx";
+import { Talk } from "./Start.tsx";
 
 export function Settings({ onSignOut }: { onSignOut: () => void }) {
   const page = useApi<PageData>("page").data;
@@ -17,6 +18,7 @@ export function Settings({ onSignOut }: { onSignOut: () => void }) {
       <a className="back" href="#me"><Icon name="back" />{t.tabs.me}</a>
       <header><h1>{t.settings}</h1></header>
       {error && <p className="alert">{error}</p>}
+      <Talk />
       <Sources />
       <h2 className="group">{t.about_you.title}</h2>
       {person && (

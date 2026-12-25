@@ -19,8 +19,7 @@ function use(next: Language) {
   t = LANGUAGES[next];
   document.documentElement.lang = next;
 }
-const first = remembered();
-use(isLanguage(first) ? first : DEFAULT_LANGUAGE);
+use([remembered(), navigator.language.slice(0, 2)].find(isLanguage) ?? DEFAULT_LANGUAGE);
 
 export function setLanguage(next: Language) {
   if (next === language) return;
