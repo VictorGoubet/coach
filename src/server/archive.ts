@@ -80,7 +80,7 @@ export async function restoreArchive(database: Database, archive: Buffer): Promi
   return database.use((db) =>
     db.transaction(async () => {
       if (await db.get("SELECT 1 FROM message UNION ALL SELECT 1 FROM entry UNION ALL SELECT 1 FROM document UNION ALL SELECT 1 FROM planned LIMIT 1"))
-        throw new Error("La base contient déjà des données. Restaure dans une base vide.");
+        throw new Error("This database already holds data. Restore into an empty one.");
       await db.all("DELETE FROM person");
       let photos = 0;
       for (const table of TABLES) {

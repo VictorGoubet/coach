@@ -1,28 +1,28 @@
 # Vision
 
-## Ce qu'on veut
-Avoir un vrai coach sportif et nutrition dans la vie de tous les jours. Il conseille, regarde
-si on tient, adapte, et aide à revoir les choses quand on n'a pas suivi.
+## What we want
+Have a real sport and nutrition coach in everyday life. It gives advice, checks whether we keep going, adapts,
+and helps to rethink things when we have not followed the plan.
 
-C'est comme une session Claude dédiée et toujours ouverte. La plateforme ajoute le contexte et
-l'historique dans la durée, et s'en sert pour afficher un beau suivi.
+It is like a dedicated Claude session that is always open. The platform adds context and history over time, and
+uses them to show beautiful tracking.
 
-## Principes demandés
-1. **Générique.** Tout sport, tout physique, tout objectif, toute alimentation.
-2. **Rien de codé en dur.** La logique de coaching est faite par le LLM.
-3. **Suggérer, jamais contraindre.** Une chose non faite est une information pour adapter la suite.
-4. **Jamais dans le jugement.**
-5. **Respecter les contraintes de la personne**, même si le coach ferait autrement.
-6. **Parler suffit.** Tout peut se dire à l'oral.
-7. **Le téléphone d'abord.**
-8. **Modèle interchangeable**, Claude en premier. Il doit accepter les images.
+## Principles requested
+1. **Generic.** Any sport, any body, any goal, any diet.
+2. **Nothing hard-coded.** The coaching logic is done by the LLM.
+3. **Suggest, never force.** Something not done is information to adapt what comes next.
+4. **Never judge.**
+5. **Respect the person's constraints**, even if the coach would do it differently.
+6. **Talking is enough.** Everything can be said out loud.
+7. **Phone first.**
+8. **Interchangeable model**, Claude first. It must accept images.
 
-## Premier utilisateur
-- Objectif physique : à préciser pendant le setup.
+## First user
+- Physical goal: to be defined during setup.
 
-## Ce qui serait un échec (proposé)
-- Devoir remplir des formulaires.
-- Un coach qui oublie, ou qui repose une question déjà répondue.
-- Une app qui culpabilise : séries perdues, alertes rouges, « objectif raté ».
-- Un nouveau sport qui demande de modifier le code.
-- Des chiffres faussement précis : calories et masse grasse sur photo sont des estimations.
+## What would be a failure (proposed)
+- Having to fill in forms.
+- A coach that forgets, or that asks again a question already answered.
+- An app that makes you feel guilty: lost streaks, red alerts, "goal missed".
+- A new sport that requires a change in the code.
+- Falsely precise numbers: calories and body fat from a photo are estimates.

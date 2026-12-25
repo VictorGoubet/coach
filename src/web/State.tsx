@@ -1,19 +1,11 @@
 import type { Planned, PlannedState } from "../server/store.ts";
 import { capital } from "./client.ts";
-
-export const STATE_LABEL: Record<PlannedState, string> = {
-  confirmed: "faite",
-  supposed: "supposée faite",
-  planned: "prévue",
-  not_done: "pas faite",
-  unknown: "sans nouvelles",
-  cancelled: "annulée",
-};
+import { t } from "./language.ts";
 
 /** Shape carries the state, colour only supports it. */
 export function Dot({ state }: { state: PlannedState }) {
   return (
-    <svg className={`dot ${state}`} viewBox="0 0 16 16" role="img" aria-label={STATE_LABEL[state]}>
+    <svg className={`dot ${state}`} viewBox="0 0 16 16" role="img" aria-label={t.states[state]}>
       {state === "confirmed" && <circle cx="8" cy="8" r="6" className="fill" />}
       {state === "supposed" && (
         <>
@@ -32,7 +24,7 @@ export function Legend({ planned }: { planned: Planned[] }) {
   const shown = (["confirmed", "supposed", "planned", "not_done", "unknown"] as const).filter((s) => planned.some((p) => p.state === s));
   return (
     <p className="legend">
-      {shown.map((s) => <span key={s}><Dot state={s} /> {capital(STATE_LABEL[s])}</span>)}
+      {shown.map((s) => <span key={s}><Dot state={s} /> {capital(t.states[s])}</span>)}
     </p>
   );
 }

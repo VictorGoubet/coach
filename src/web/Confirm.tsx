@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { t } from "./language.ts";
 
 export function Confirm(props: { label: string; question: string; onConfirm: () => Promise<unknown> }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -10,7 +11,7 @@ export function Confirm(props: { label: string; question: string; onConfirm: () 
         <p>{props.question}</p>
         {error && <p className="alert">{error}</p>}
         <div className="actions">
-          <button onClick={() => dialog.current!.close()}>Garder</button>
+          <button onClick={() => dialog.current!.close()}>{t.keep}</button>
           <button className="danger" onClick={() => props.onConfirm().then(() => dialog.current?.close(), (e: Error) => setError(e.message))}>
             {props.label}
           </button>

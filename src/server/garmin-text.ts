@@ -1,5 +1,5 @@
 import { LIST_UNITS, SET_UNITS, UNITS } from "./garmin-units.ts";
-import { frenchDay, localTime } from "./time.ts";
+import { longDay, localTime } from "./time.ts";
 
 type Row = Record<string, unknown>;
 
@@ -7,23 +7,23 @@ type Row = Record<string, unknown>;
 const LEFT_OUT =
   /^(owner|user|activityLike|numberOfActivity|requestor|has[A-Z]|is(?!PR)[A-Z]|device|manufacturer|privacy|accessControl|metadata|comments|video|multiDay|beginTimestamp|sportTypeId|parentId|typeId|parentTypeId|eventId|createdBy|updateD|id$|uuid|decoDive|qualifyingDive|manualActivity|autoCalc|elevationCorrected|excludeFrom|favorite|parent$|pr$|feature|timeZoneUnit)|(Latitude|Longitude|UUID|Url|ProfilePk|ProfilePK|ProfileId|DisplayUnitsDTO)|(likedBy|commentedBy)User/;
 
-const french = (n: number, digits = 2) => n.toLocaleString("fr-FR", { maximumFractionDigits: digits, useGrouping: false });
+const figure = (n: number, digits = 2) => String(Number(n.toFixed(digits)));
 
 /** The figure as Garmin gives it, and in the unit people use. */
 function withUnit(value: number, unit: string): string {
-  const raw = `${french(value)} ${unit}`;
-  const minutes = (s: number) => `${french(s / 60, 1)} min`;
+  const raw = `${figure(value)} ${unit}`;
+  const minutes = (s: number) => `${figure(s / 60, 1)} min`;
   switch (unit) {
     case "s": return value >= 60 ? `${raw} (${minutes(value)})` : raw;
-    case "ms": return value >= 60_000 ? minutes(value / 1000) : value >= 1000 ? `${french(value / 1000, 1)} s` : raw;
-    case "m": return value >= 1000 ? `${raw} (${french(value / 1000)} km)` : raw;
-    case "cm": return value >= 100 ? `${french(value / 100)} m` : raw;
-    case "g": return value >= 1000 ? `${french(value / 1000, 1)} kg` : raw;
+    case "ms": return value >= 60_000 ? minutes(value / 1000) : value >= 1000 ? `${figure(value / 1000, 1)} s` : raw;
+    case "m": return value >= 1000 ? `${raw} (${figure(value / 1000)} km)` : raw;
+    case "cm": return value >= 100 ? `${figure(value / 100)} m` : raw;
+    case "g": return value >= 1000 ? `${figure(value / 1000, 1)} kg` : raw;
     case "cm/ms": return withUnit(value * 10, "m/s");
     case "m/s": {
       if (value <= 0.3) return raw;
       const pace = Math.round(1000 / value);
-      return `${raw} (${french(value * 3.6, 1)} km/h, ${Math.floor(pace / 60)}:${String(pace % 60).padStart(2, "0")} /km)`;
+      return `${raw} (${figure(value * 3.6, 1)} km/h, ${Math.floor(pace / 60)}:${String(pace % 60).padStart(2, "0")} /km)`;
     }
     default: return raw;
   }
@@ -57,7 +57,7 @@ export function readable(value: unknown, units: Map<string, string>, timezone: s
   return unit ? withUnit(value, unit) : Number(value.toFixed(3));
 }
 
-const type = (a: Row) => String((a.activityType as Row | undefined)?.typeKey ?? "inconnu");
+const type = (a: Row) => String((a.activityType as Row | undefined)?.typeKey ?? "unknown");
 const FIRST = ["duration", "distance", "elevationGain", "averageHR", "maxHR", "calories", "totalSets", "totalReps", "aerobicTrainingEffect", "anaerobicTrainingEffect", "activityTrainingLoad"];
 
 /** One activity in words, whatever the sport: everything the watch measured, and nothing about what it means. */
@@ -70,9 +70,9 @@ export function describeActivity(a: Row, timezone: string): string {
   const ordered = [...FIRST.filter((k) => names.includes(k)), ...names.filter((k) => !FIRST.includes(k))];
   const show = (v: unknown) => (typeof v === "object" ? JSON.stringify(v) : String(v));
   return [
-    `Activité Garmin ${activityId} « ${activityName || "sans nom"} », type ${type(a)}${event && event !== "uncategorized" ? ` (${event})` : ""}, le ${frenchDay(day)} (${day}) à ${time.slice(0, 5)}.`,
-    description ? `Note écrite dans Garmin : ${description}` : "",
-    ordered.map((k) => `${k} : ${show(facts![k])}`).join(" ; "),
+    `Garmin activity ${activityId} "${activityName || "unnamed"}", type ${type(a)}${event && event !== "uncategorized" ? ` (${event})` : ""}, on ${longDay(day)} (${day}) at ${time.slice(0, 5)}.`,
+    description ? `Note written in Garmin: ${description}` : "",
+    ordered.map((k) => `${k}: ${show(facts![k])}`).join("; "),
   ].filter(Boolean).join("\n");
 }
 

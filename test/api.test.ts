@@ -25,7 +25,7 @@ async function setup(credentials = { token: TOKEN, password: PASSWORD } as Crede
 test("nothing is readable or writable without a credential", async () => {
   const { app, store } = await setup();
   await store.addPhoto(JPEG);
-  const paths = ["context", "pending", "measures", "search", "show/entry/1", "documents", "photos", "photos/1/file", "page", "export"];
+  const paths = ["context", "pending", "measures", "person", "search", "show/entry/1", "documents", "photos", "photos/1/file", "page", "export"];
   for (const path of paths)
     for (const headers of [{}, { Authorization: "Bearer nope" }, { Cookie: "coach=nope" }] as Record<string, string>[])
       assert.equal((await app.request(`/api/${path}`, { headers })).status, 401, path);
@@ -44,7 +44,7 @@ test("a platform without real secrets lets nobody in", async () => {
 test("a new password signs every browser out", async () => {
   const { database, clock, login } = await setup();
   const headers = await login();
-  const later = createApp(database, { token: TOKEN, password: "un autre mot de passe" }, { clock: () => clock.now });
+  const later = createApp(database, { token: TOKEN, password: "another password" }, { clock: () => clock.now });
   assert.equal((await later.request("/api/page", { headers })).status, 401);
 });
 
@@ -54,7 +54,7 @@ test("the page signs in with a cookie scripts cannot read, and needs its own hea
   assert.match(res.headers.get("set-cookie")!, /HttpOnly.*Secure.*SameSite=Strict/);
   const cookie = await login();
   assert.equal((await app.request("/api/page", { headers: cookie })).status, 200);
-  const doc = { documents: [{ kind: "objectif", title: "Objectif", body: "Courir", load: "always" }] };
+  const doc = { documents: [{ kind: "goal", title: "Goal", body: "Run", load: "always" }] };
   assert.equal((await post("/api/save", doc, cookie)).status, 401);
   assert.equal((await post("/api/save", doc, { ...cookie, "X-Coach": "1" })).status, 200);
   assert.equal((await store.documents())[0]!.author, "person");
@@ -75,17 +75,17 @@ test("password guessing is stopped, then allowed again later", async () => {
 test("errors say what to fix", async () => {
   const { app, post, bearer } = await setup();
   const error = async (res: Response) => [res.status, ((await res.json()) as { error: string }).error] as const;
-  const [status, message] = await error(await post("/api/save", { entries: [{ type: "course", title: "x", day: "demain" }] }));
+  const [status, message] = await error(await post("/api/save", { entries: [{ type: "run", title: "x", day: "tomorrow" }] }));
   assert.equal(status, 400);
-  assert.match(message, /AAAA-MM-JJ[\s\S]*entries\[0\]\.day/);
-  assert.equal((await error(await app.request("/api/save", { method: "POST", headers: bearer, body: "{oups" })))[0], 400);
+  assert.match(message, /YYYY-MM-DD[\s\S]*entries\[0\]\.day/);
+  assert.equal((await error(await app.request("/api/save", { method: "POST", headers: bearer, body: "{oops" })))[0], 400);
   assert.equal((await error(await app.request("/api/show/entry/12", { headers: bearer })))[0], 404);
 });
 
 test("photos: real images only, served back as they were", async () => {
   const { app, post, bearer } = await setup();
   assert.equal((await post("/api/photos", new TextEncoder().encode("<html>"))).status, 415);
-  const photo = (await (await post("/api/photos?day=2026-12-01&caption=Face", JPEG)).json()) as { id: number; day: string };
+  const photo = (await (await post("/api/photos?day=2026-12-01&caption=Front", JPEG)).json()) as { id: number; day: string };
   assert.equal(photo.day, "2026-12-01");
   const file = await app.request(`/api/photos/${photo.id}/file`, { headers: bearer });
   assert.equal(file.headers.get("content-type"), "image/jpeg");
@@ -94,10 +94,10 @@ test("photos: real images only, served back as they were", async () => {
 
 test("a copy holds everything, reads with ordinary tools, and restores into an empty database", async () => {
   const { app, post, bearer, say, store, database, everything } = await setup();
-  const planned = { title: "Course", type: "course", start: "2026-12-24", silence: "done", measures: [{ name: "distance", value: 10 }] };
+  const planned = { title: "Run", type: "run", start: "2026-12-24", silence: "done", measures: [{ name: "distance", value: 10 }] };
   await post("/api/save", { person: { name: "Alex" }, measures: [{ name: "distance", unit: "km", daily: "sum", aliases: ["km"] }], planned: [planned] });
-  await post("/api/save", { messages: [await say("ma première course")], entries: [{ type: "course", title: "10 km", planned_id: 1, data: { lieu: "canal" } }] });
-  await post("/api/save", { entries: [{ type: "course", title: "11 km", replaces: 1 }] });
+  await post("/api/save", { messages: [await say("my très first run")], entries: [{ type: "run", title: "10 km", planned_id: 1, data: { place: "canal" } }] });
+  await post("/api/save", { entries: [{ type: "run", title: "11 km", replaces: 1 }] });
   await post("/api/photos", JPEG);
   await post("/api/backups", {});
   const download = async (query = "") => Buffer.from(await (await app.request(`/api/export${query}`, { headers: bearer })).arrayBuffer());
@@ -106,16 +106,16 @@ test("a copy holds everything, reads with ordinary tools, and restores into an e
   const file = join(mkdtempSync(join(tmpdir(), "coach-")), "copy.tar.gz");
   writeFileSync(file, archive);
   assert.match(execFileSync("tar", ["-tzf", file]).toString(), /^coach\.json\nphotos\/1\.jpeg\n$/);
-  assert.match(execFileSync("tar", ["-xzOf", file, "coach.json"]).toString(), /ma première course/);
+  assert.match(execFileSync("tar", ["-xzOf", file, "coach.json"]).toString(), /my très first run/);
 
-  await assert.rejects(restoreArchive(database, archive), /contient déjà des données/);
+  await assert.rejects(restoreArchive(database, archive), /already holds data/);
   const before = await everything();
   const empty = await fakeStore();
   assert.deepEqual(await restoreArchive(empty.database, archive), { entries: 2, photos: 1 });
   const kept = (text: string) => text.split("\n").filter((row) => !/^\([0-9a-f]{64},/.test(row)).sort();
   assert.deepEqual(kept(await everything()), kept(before));
-  assert.deepEqual((await store.search({ query: "premiere" })).map((h) => h.id), [1]);
-  assert.equal((await empty.store.addMessage({ uid: "after-restore", session: "s", text: "la suite" })).id, 2, "numbering goes on");
+  assert.deepEqual((await store.search({ query: "tres" })).map((h) => h.id), [1]);
+  assert.equal((await empty.store.addMessage({ uid: "after-restore", session: "s", text: "what comes next" })).id, 2, "numbering goes on");
 
   const partial = await download("?photos=0");
   const light = await fakeStore();
@@ -125,10 +125,10 @@ test("a copy holds everything, reads with ordinary tools, and restores into an e
 test("the page keeps working when a view can no longer be drawn", async () => {
   const { app, post, bearer, store } = await setup();
   await post("/api/save", {
-    measures: [{ name: "poids", unit: "kg", daily: "mean" }],
+    measures: [{ name: "weight", unit: "kg", daily: "mean" }],
     views: [
-      { spec: { type: "line", title: "Poids", name: "poids", agg: "mean", by: "week", days: 84 } },
-      { spec: { type: "text", title: "Cap", body: "On garde le volume." } },
+      { spec: { type: "line", title: "Weight", name: "weight", agg: "mean", by: "week", days: 84 } },
+      { spec: { type: "text", title: "Direction", body: "We keep the volume." } },
     ],
   });
   await store.forget({ measures: [(await store.measures())[0]!.id] });

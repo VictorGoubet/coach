@@ -18,17 +18,17 @@ class Refused extends Error {}
 
 async function request(method, route, body, timeout = TIMEOUT_MS) {
   const base = process.env.COACH_URL;
-  if (!base) throw new Error("COACH_URL n'est pas défini dans l'environnement");
+  if (!base) throw new Error("COACH_URL is not set in the environment");
   const url = new URL(`/api/${route}`, base);
   if (url.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(url.hostname))
-    throw new Error("COACH_URL doit commencer par https://");
+    throw new Error("COACH_URL must start with https://");
   // In a cloud session the key is a network secret, added to the request outside the container.
   const headers = process.env.COACH_TOKEN ? { Authorization: `Bearer ${process.env.COACH_TOKEN}` } : {};
   let response;
   try {
     response = await fetch(url, { method, headers, body, signal: AbortSignal.timeout(timeout) });
   } catch (error) {
-    throw new Error(`plateforme injoignable (${error.cause?.code ?? error.name})`);
+    throw new Error(`platform unreachable (${error.cause?.code ?? error.name})`);
   }
   if (response.ok) return response;
   const text = await response.text();
@@ -37,10 +37,10 @@ async function request(method, route, body, timeout = TIMEOUT_MS) {
     refusal = JSON.parse(text).error;
   } catch {}
   // Hosts refuse what is too big themselves, before the platform sees it.
-  if (response.status === 413) throw new Refused(refusal ?? "envoi trop lourd pour l'hébergeur (4 Mo au plus). Pour une photo, réduis-la d'abord");
+  if (response.status === 413) throw new Refused(refusal ?? "too large for the host (4 MB at most). For a photo, make it smaller first");
   // A host whose application is down also answers 404: only the platform's own words are a refusal.
   if (typeof refusal === "string" && [400, 404, 409, 415].includes(response.status)) throw new Refused(refusal);
-  throw new Error(`plateforme indisponible (${response.status} : ${refusal ?? text.slice(0, 200)})`);
+  throw new Error(`platform unavailable (${response.status}: ${refusal ?? text.slice(0, 200)})`);
 }
 const get = async (route) => (await request("GET", route)).text();
 const post = async (route, value) => (await request("POST", route, JSON.stringify(value))).json();
@@ -76,17 +76,17 @@ async function flushQueue(except) {
     } catch (error) {
       if (!(error instanceof Refused)) throw error;
       fs.renameSync(file, `${file}.refused`);
-      console.log(`ATTENTION : un message gardé pendant une panne a été refusé (${error.message}). Il est dans ${file}.refused : lis-le et enregistre ce qu'il contient.`);
+      console.log(`WARNING: a message kept during an outage was refused (${error.message}). It is in ${file}.refused: read it and save what it says.`);
     }
   }
 }
 
 /** A hook's output is cut at 10,000 characters. */
 function waitingList(messages) {
-  if (!messages.length) return "Aucun message en attente.";
-  const lines = messages.slice(0, 30).map((m) => `- message ${m.id} : ${m.text.replace(/\s+/g, " ").slice(0, 200)}`);
+  if (!messages.length) return "No pending message.";
+  const lines = messages.slice(0, 30).map((m) => `- message ${m.id}: ${m.text.replace(/\s+/g, " ").slice(0, 200)}`);
   const cut = messages.length > lines.length || messages.some((m) => m.text.length > 200);
-  return `Il reste ${messages.length} message(s) à traiter dans la mémoire :\n${lines.join("\n")}${cut ? "\nTextes complets : list avec pending." : ""}`;
+  return `${messages.length} message(s) still to handle in the memory:\n${lines.join("\n")}${cut ? "\nFull texts: list with pending." : ""}`;
 }
 
 const HOOKS = {
@@ -96,9 +96,9 @@ const HOOKS = {
       console.log(await get("context"));
     } catch (error) {
       console.log(
-        `ATTENTION, MÉMOIRE NON CHARGÉE : ${error.message}. Dis-le tout de suite à la personne. ` +
-          "Ne fais pas comme si tu connaissais son programme ou son historique. " +
-          "Ses messages sont gardés dans cette session et seront envoyés dès que la plateforme répondra.",
+        `WARNING, MEMORY NOT LOADED: ${error.message}. Tell the person right away, in the language they write in (French if you do not know). ` +
+          "Do not act as if you knew their program or their history. " +
+          "Their messages are kept in this session and will be sent as soon as the platform answers.",
       );
     }
   },
@@ -109,8 +109,8 @@ const HOOKS = {
       // The first hook already told the coach.
     }
   },
-  async prompt({ prompt = "", session_id = "inconnue" }) {
-    const automatic = /^\s*(\[tâche planifiée\]|<task-notification>)/i.test(prompt);
+  async prompt({ prompt = "", session_id = "unknown" }) {
+    const automatic = /^\s*(\[scheduled task\]|<task-notification>)/i.test(prompt);
     const message = {
       uid: randomUUID(),
       session: session_id,
@@ -126,12 +126,12 @@ const HOOKS = {
       console.log(automatic ? waitingList(JSON.parse(await get("pending"))) : saved.context);
     } catch (error) {
       console.log(
-        `ATTENTION : ${error.message}. Ce message n'est pas encore enregistré, il attend dans cette session. ` +
-          "Dis-le simplement à la personne, et ne prétends pas avoir noté quoi que ce soit.",
+        `WARNING: ${error.message}. This message is not recorded yet, it waits in this session. ` +
+          "Simply tell the person, and do not claim to have noted anything.",
       );
     }
   },
-  async stop({ session_id = "inconnue", stop_hook_active }) {
+  async stop({ session_id = "unknown", stop_hook_active }) {
     if (stop_hook_active) return;
     try {
       await flushQueue();
@@ -142,8 +142,8 @@ const HOOKS = {
           decision: "block",
           reason:
             `${waitingList(waiting)}\n` +
-            'Fais un seul envoi avec l\'outil save : "messages" avec ce qu\'il faut retenir, ou "nothing" s\'il n\'y a rien à retenir. ' +
-            "Ensuite termine sans répéter ta réponse, que la personne a déjà lue.",
+            'Send a single save: "messages" with what must be kept, or "nothing" if there is nothing to keep. ' +
+            "Then finish without repeating your answer, which the person has already read.",
         }),
       );
     } catch {
@@ -152,9 +152,9 @@ const HOOKS = {
   },
   async "pre-compact"() {
     console.log(
-      "Garde dans le résumé : où en est la séance en cours (ce qui est fait, ce qui reste, les remplacements), " +
-        "les questions posées sans réponse et tout ce qui n'a pas encore été enregistré. " +
-        "Le reste sera rechargé depuis la plateforme.",
+      "Keep in the summary: where the current session stands (what is done, what remains, the replacements), " +
+        "the questions still unanswered and everything not saved yet. " +
+        "The rest will be loaded again from the platform.",
     );
   },
 };
@@ -169,77 +169,77 @@ const text = (value) => [{ type: "text", text: value }];
 /** The same commands as tools, so that JSON never goes through a shell. */
 const TOOLS = {
   context: {
-    ...object("Ce qu'il faut savoir maintenant. `more` donne la suite : portrait, 7 derniers jours, 2 semaines à venir, mesures.", {
+    ...object("What must be known now. `more` gives the rest: portrait, last 7 days, next 2 weeks, measures.", {
       more: { type: "boolean" },
     }),
     run: async ({ more }) => text(await get(more ? "context?level=more" : "context")),
   },
   save: {
-    ...object("Enregistre tout en une fois. Le contenu de chaque clé est décrit dans CLAUDE.md. Tout passe ou rien ne passe.", {
-      messages: list("Numéros des messages traités par cet envoi", ids),
-      nothing: list("Numéros des messages où il n'y a rien à retenir", ids),
+    ...object("Saves everything at once. The content of each key is described in CLAUDE.md. All of it goes through, or none.", {
+      messages: list("Numbers of the messages this save handles", ids),
+      nothing: list("Numbers of the messages with nothing to keep", ids),
       person: items,
-      measures: list("Nouvelles mesures à suivre", items),
-      entries: list("Ce qui s'est passé", items),
-      planned: list("Ce qui est prévu, ou ses changements", items),
-      documents: list("Ce qui est vrai aujourd'hui", items),
-      coverage: list("Jours complets ou partiels d'un domaine", items),
-      views: list("Page de suivi", items),
-      remove_views: list("Vues à retirer", ids),
-      photos: list("Légende, date ou entrée d'une photo", items),
-      merge_measures: list("Mesures en double", items),
+      measures: list("New measures to follow", items),
+      entries: list("What happened", items),
+      planned: list("What is planned, or changes to it", items),
+      documents: list("What is true today", items),
+      coverage: list("Complete or partial days of a domain", items),
+      views: list("Tracking page", items),
+      remove_views: list("Views to remove", ids),
+      photos: list("Caption, day or entry of a photo", items),
+      merge_measures: list("Duplicate measures", items),
     }),
     run: async (input) => text(JSON.stringify(await post("save", input))),
   },
   stats: {
     ...object(
-      "Calcule sur une mesure : somme, moyenne, minimum, maximum, dernière valeur, tendance.",
+      "Computes on a measure: sum, mean, minimum, maximum, last value, trend.",
       {
-        name: string("Nom de la mesure"),
-        subject: string("Sujet de la mesure, si elle en a un"),
+        name: string("Name of the measure"),
+        subject: string("Subject of the measure, if it has one"),
         agg: { type: "string", enum: ["sum", "mean", "min", "max", "last"] },
         by: { type: "string", enum: ["total", "day", "week", "month"] },
-        from: string("AAAA-MM-JJ"),
-        to: string("AAAA-MM-JJ"),
+        from: string("YYYY-MM-DD"),
+        to: string("YYYY-MM-DD"),
       },
       ["name", "agg"],
     ),
     run: async (input) => text(JSON.stringify(await post("stats", input))),
   },
   search: {
-    ...object("Cherche dans tout l'historique. Sans mots, donne le plus récent.", {
-      query: string("Mots cherchés"),
-      from: string("AAAA-MM-JJ"),
-      to: string("AAAA-MM-JJ"),
+    ...object("Searches the whole history. Without words, gives the latest.", {
+      query: string("Words to look for, in the language the person uses"),
+      from: string("YYYY-MM-DD"),
+      to: string("YYYY-MM-DD"),
       kind: kinds,
-      type: string("Type choisi à l'enregistrement"),
+      type: string("Type chosen when saving"),
       limit: { type: "integer" },
     }),
     run: async (input) => text(await get(`search?${new URLSearchParams(input)}`)),
   },
   show: {
-    ...object("Donne un élément en entier, avec les mots d'origine ou les anciennes versions.", { kind: kinds, id: ids }, ["kind", "id"]),
+    ...object("Gives one item in full, with the original words or the older versions.", { kind: kinds, id: ids }, ["kind", "id"]),
     run: async ({ kind, id }) => text(await get(`show/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`)),
   },
   list: {
-    ...object("Donne la liste complète des documents, des mesures suivies, des messages en attente ou des photos.", {
+    ...object("Gives the full list of documents, measures followed, pending messages or photos.", {
       what: { type: "string", enum: ["documents", "measures", "pending", "photos"] },
     }, ["what"]),
     run: async ({ what }) => {
-      if (!["documents", "measures", "pending", "photos"].includes(what)) throw new Refused("liste inconnue");
+      if (!["documents", "measures", "pending", "photos"].includes(what)) throw new Refused("unknown list");
       return text(await get(what));
     },
   },
   garmin: {
     ...object(
-      "Lit la montre Garmin en direct, quel que soit le sport. Le quotidien (activités récentes, sommeil, VFC, poids...) arrive déjà tout seul : sert à creuser. " +
-        "`sync` va chercher tout de suite ce qui vient d'arriver. `activities` donne la liste et les totaux par type et par mois (from, to, type). " +
-        "`activity` et `workouts` détaillent une activité (id). `day`, `sleep`, `hrv`, `heart_rate`, `spo2`, `food`, `fitness_age`, `cycle` prennent `day`. " +
-        "`body_battery`, `hydration`, `weight` prennent from et to, 28 jours au plus. `zones` : zones cardiaques.",
+      "Reads the Garmin watch live, whatever the sport. Daily data (recent activities, sleep, HRV, weight...) already comes in by itself: use this to dig deeper. " +
+        "`sync` fetches right away what has just arrived. `activities` gives the list and the totals by type and by month (from, to, type). " +
+        "`activity` and `workouts` detail one activity (id). `day`, `sleep`, `hrv`, `heart_rate`, `spo2`, `food`, `fitness_age`, `cycle` take `day`. " +
+        "`body_battery`, `hydration`, `weight` take from and to, 28 days at most. `zones`: heart rate zones.",
       {
         what: { type: "string", enum: ["sync", "activities", "activity", "workouts", "day", "sleep", "hrv", "heart_rate", "spo2", "food", "fitness_age", "cycle", "body_battery", "hydration", "weight", "zones"] },
-        day: string("AAAA-MM-JJ, aujourd'hui sinon"), from: string("AAAA-MM-JJ"), to: string("AAAA-MM-JJ"),
-        id: string("Numéro Garmin de l'activité"), type: string("Type d'activité tel que Garmin l'écrit"),
+        day: string("YYYY-MM-DD, today if left out"), from: string("YYYY-MM-DD"), to: string("YYYY-MM-DD"),
+        id: string("Garmin number of the activity"), type: string("Type of activity as Garmin writes it"),
       },
       ["what"],
     ),
@@ -251,14 +251,14 @@ const TOOLS = {
     },
   },
   add_photo: {
-    ...object("Range une photo JPEG, PNG ou WebP présente sur le disque de la session. Une photo jointe à la discussion y est aussi, au chemin indiqué avec elle.", {
-      path: string("Chemin du fichier"), day: string("AAAA-MM-JJ"), caption: string("Légende"),
+    ...object("Stores a JPEG, PNG or WebP photo from the session's disk. A photo attached to the conversation is there too, at the path given with it.", {
+      path: string("Path of the file"), day: string("YYYY-MM-DD"), caption: string("Caption"),
     }, ["path"]),
     run: async ({ path: file, ...rest }) =>
       text(await (await request("POST", `photos?${new URLSearchParams(rest)}`, fs.readFileSync(file), SLOW_MS)).text()),
   },
   see_photo: {
-    ...object("Montre une photo rangée sur la plateforme.", { id: ids }, ["id"]),
+    ...object("Shows a photo stored on the platform.", { id: ids }, ["id"]),
     run: async ({ id }) => {
       const response = await request("GET", `photos/${encodeURIComponent(id)}/file`, undefined, SLOW_MS);
       const data = Buffer.from(await response.arrayBuffer()).toString("base64");
@@ -266,7 +266,7 @@ const TOOLS = {
     },
   },
   forget: {
-    ...object("Efface vraiment, seulement si la personne le demande. Dit ensuite ce qui peut encore répéter le fait.", {
+    ...object("Really erases, only if the person asks for it. Then says what may still repeat the fact.", {
       entries: list("", ids), messages: list("", ids), documents: list("", ids),
       planned: list("", ids), photos: list("", ids), measures: list("", ids),
     }),
@@ -278,7 +278,7 @@ const RPC = {
   initialize: ({ protocolVersion }) => ({
     protocolVersion,
     capabilities: { tools: {} },
-    serverInfo: { name: "coach", version: "1.1.0" },
+    serverInfo: { name: "coach", version: "1.2.0" },
   }),
   ping: () => ({}),
   "tools/list": () => ({
@@ -291,7 +291,7 @@ const RPC = {
       const lost = !(error instanceof Refused) && ["save", "forget"].includes(name);
       return {
         isError: true,
-        content: text(`Erreur : ${error.message}${lost ? ". Peut-être enregistré quand même : renvoie exactement la même demande, elle ne comptera qu'une fois" : ""}`),
+        content: text(`Error: ${error.message}${lost ? ". Perhaps saved anyway: send exactly the same request again, it will count only once" : ""}`),
       };
     }
   },
@@ -313,8 +313,8 @@ function serveMcp() {
   });
 }
 
-const HELP = `bin/coach <outil> [fichier.json] : la mémoire du coach, quand les outils « coach » manquent.
-Le fichier contient les paramètres en JSON, « - » les lit sur l'entrée standard.
+const HELP = `bin/coach <tool> [file.json]: the coach's memory, when the "coach" tools are missing.
+The file holds the parameters in JSON, "-" reads them from standard input.
 
 ${Object.entries(TOOLS).map(([name, { description }]) => `  ${name.padEnd(10)} ${description}`).join("\n")}`;
 
@@ -328,8 +328,8 @@ async function main([command, argument]) {
     if (COACHING) return HOOKS[argument](input);
     if (argument === "session-start")
       console.log(
-        "SESSION DE DÉVELOPPEMENT : COACH_URL n'est pas réglé dans cet environnement. Tu travailles sur le code, tu n'es pas le coach, et rien n'est enregistré. " +
-          "Si la personne parle de son sport ou de ses repas, dis-lui tout de suite que cette session ne garde rien et qu'il faut l'ouvrir dans l'environnement du coach (docs/mise-en-ligne.md).",
+        "DEVELOPMENT SESSION: COACH_URL is not set in this environment. You work on the code, you are not the coach, and nothing is recorded. " +
+          "If the person talks about their sport or their meals, tell them right away, in their language, that this session keeps nothing and that they must open one in the coach's environment (docs/hosting.md).",
       );
     return;
   }
@@ -340,7 +340,7 @@ async function main([command, argument]) {
     try {
       input = JSON.parse(source);
     } catch (error) {
-      throw new Error(`le JSON est illisible (${error.message})`);
+      throw new Error(`the JSON cannot be read (${error.message})`);
     }
   }
   const { isError, content } = await RPC["tools/call"]({ name: command, arguments: input });
@@ -357,6 +357,6 @@ async function main([command, argument]) {
 }
 
 main(process.argv.slice(2)).catch((error) => {
-  console.error(`Erreur : ${error.message}`);
+  console.error(`Error: ${error.message}`);
   process.exitCode = 1;
 });

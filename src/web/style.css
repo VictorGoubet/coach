@@ -142,7 +142,7 @@ button.danger { color: var(--danger); }
 .round input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .with-action { display: flex; align-items: center; justify-content: space-between; }
 .back { display: inline-flex; align-items: center; min-height: 44px; margin: -8px 0 4px -6px; padding-right: 12px; color: var(--soft); font-weight: 600; }
-input, textarea { font: inherit; color: var(--ink); background: var(--fill); border: 0; border-radius: 12px; padding: 10px 14px; max-width: 100%; }
+input, textarea, select { font: inherit; color: var(--ink); background: var(--fill); border: 0; border-radius: 12px; padding: 10px 14px; max-width: 100%; }
 textarea { width: 100%; resize: vertical; background: var(--page); }
 .search { display: flex; align-items: center; background: var(--fill); border-radius: 14px; padding-left: 12px; color: var(--soft); margin-bottom: 8px; }
 .search:focus-within { outline: 2px solid var(--accent); }
@@ -173,6 +173,7 @@ textarea { width: 100%; resize: vertical; background: var(--page); }
 .documents details > .note { margin-bottom: 12px; }
 .line { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 52px; text-align: left; }
 .line span { color: var(--soft); }
+.line select { padding: 7px 10px; font-weight: 600; cursor: pointer; }
 .steps { list-style: decimal; padding-left: 20px; margin-bottom: 14px; }
 .steps li + li { margin-top: 8px; }
 .steps a { color: var(--accent); font-weight: 600; }

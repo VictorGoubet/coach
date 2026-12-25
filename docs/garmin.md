@@ -1,37 +1,38 @@
-# La montre Garmin
+# The Garmin watch
 
-## La connecter
-1. Ouvrir https://connect.garmin.com/app/settings/personalApiToken et se connecter à son compte Garmin.
-2. « Create Key », accepter les conditions, choisir la durée la plus longue (1 an), copier la clé. Garmin ne la
-   montre qu'une fois.
-3. Sur la page du coach : **Moi**, « Connecter une montre Garmin », coller la clé.
+## Connect it
+1. Open https://connect.garmin.com/app/settings/personalApiToken and sign in to your Garmin account.
+2. "Create Key", accept the terms, choose the longest duration (1 year), copy the key. Garmin shows it only
+   once.
+3. On the coach's page: **Me** ("Moi"), "Connect a Garmin watch" ("Connecter une montre Garmin"), paste the key.
 
-La clé ne se donne **jamais dans la discussion**. Garmin envoie un e-mail environ une semaine avant qu'elle
-expire : en refaire une et la coller au même endroit. On peut la supprimer chez Garmin à tout moment.
+**Never give the key in the discussion.** Garmin sends an email about a week before it expires: make a new one
+and paste it in the same place. You can delete it on Garmin's side at any time.
 
-C'est l'accès officiel de Garmin à ses propres données : gratuit, en lecture seule, pour un usage personnel.
+This is Garmin's official access to your own data: free, read-only, for personal use.
 
-## Ce qui arrive tout seul
-| | Ce que ça devient |
+## What arrives by itself
+| | What it becomes |
 |---|---|
-| **Activités, tous sports** | Un message que le coach range : séance prévue correspondante, ou séance en plus. Tout ce que la montre a mesuré est transmis avec son unité, même pour un type d'activité inconnu |
-| **Chaque jour** | Des mesures : sommeil et score, variabilité cardiaque, cœur au repos, Body Battery, pas ou poussées de fauteuil, dépense, stress, poids, masse grasse, VO2 max |
+| **Activities, all sports** | A message that the coach files: the matching planned session, or an extra session. Everything the watch measured is passed on with its unit, even for an unknown type of activity |
+| **Every day** | Measures: sleep and score, heart rate variability, resting heart rate, Body Battery, steps or wheelchair pushes, energy spent, stress, weight, body fat, VO2 max |
 
-À la première connexion, un an de chiffres quotidiens est repris petit à petit. Les activités plus anciennes
-restent chez Garmin : le coach peut les consulter quand il en a besoin.
+At the first connection, one year of daily numbers is brought in little by little. Older activities stay at
+Garmin: the coach can look them up when it needs them.
 
-La lecture se fait à l'ouverture de la page ou de la discussion, au plus toutes les dix minutes. La montre doit
-s'être synchronisée avec le téléphone avant. Si Garmin ne répond pas, le reste marche normalement.
+Reading happens when the page or the discussion is opened, at most every ten minutes. The watch must have
+synced with the phone before. If Garmin does not answer, the rest works normally.
 
-## Ce que le coach peut aller chercher en plus
-Le détail d'une activité, une nuit, la fréquence cardiaque du jour, l'oxygène, l'hydratation, les zones, les
-repas notés chez Garmin, le cycle si la personne en parle.
+## What the coach can fetch in addition
+The details of an activity, a night, the heart rate of the day, oxygen, hydration, zones, meals noted in
+Garmin, the menstrual cycle if the person talks about it.
 
-## Ce que Garmin ne donne pas
-Training Readiness, Training Status et le temps de récupération ne sont pas dans cet accès.
+## What Garmin does not give
+Training Readiness, Training Status and recovery time are not in this access.
 
-## Garder la main
-- Ce que la personne dit l'emporte sur la montre.
-- Une journée ou une mesure effacée ne revient pas.
-- Déconnecter arrête la lecture et efface la clé. Ce qui est déjà enregistré reste.
-- La clé est chiffrée avec `COACH_TOKEN` et n'est pas dans l'export. Si `COACH_TOKEN` change, il faut la recoller.
+## Staying in control
+- What the person says wins over the watch.
+- A day or a measure that was erased does not come back.
+- "Disconnect" ("Déconnecter") stops the reading and erases the key. What is already saved stays.
+- The key is encrypted with `COACH_TOKEN` and is not in the export. If `COACH_TOKEN` changes, it must be pasted
+  again.

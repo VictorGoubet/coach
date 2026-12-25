@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addDays, diffDays, frenchDay, isDay, localDay, localTime, weekStart } from "../src/server/time.ts";
+import { addDays, diffDays, isDay, localDay, localTime, longDay, weekStart } from "../src/server/time.ts";
 
 const PARIS = "Europe/Paris";
 
@@ -27,9 +27,9 @@ test("impossible dates are refused", () => {
   assert.equal(isDay("2028-02-29"), true);
   assert.equal(isDay("2026-02-29"), false);
   assert.equal(isDay("2026-13-01"), false);
-  assert.equal(isDay("demain"), false);
+  assert.equal(isDay("tomorrow"), false);
 });
 
-test("days read in French", () => {
-  assert.equal(frenchDay("2026-12-24"), "jeudi 24 décembre 2026");
+test("days read in words", () => {
+  assert.match(longDay("2026-12-24"), /^Thursday,? 24 December 2026$/);
 });

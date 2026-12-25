@@ -1,42 +1,56 @@
-import { type FormEvent, StrictMode, useEffect, useState } from "react";
+import { type FormEvent, StrictMode, useEffect, useReducer, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { api } from "./client.ts";
+import type { Person } from "../server/store.ts";
+import { api, useApi } from "./client.ts";
 import { History } from "./History.tsx";
 import { Icon } from "./Icon.tsx";
+import { setLanguage, t } from "./language.ts";
 import { Me } from "./Me.tsx";
 import { Photos } from "./Photos.tsx";
 import "./style.css";
 import { Today } from "./Today.tsx";
 
-const TABS = { suivi: "Suivi", historique: "Historique", photos: "Photos", moi: "Moi" } as const;
-type Tab = keyof typeof TABS;
-const currentTab = (): Tab => (location.hash.slice(1) in TABS ? (location.hash.slice(1) as Tab) : "suivi");
+const TABS = ["today", "history", "photos", "me"] as const;
+type Tab = (typeof TABS)[number];
+const currentTab = (): Tab => TABS.find((tab) => tab === location.hash.slice(1)) ?? "today";
 
 function App() {
-  const [tab, setTab] = useState(currentTab);
   const [signedOut, setSignedOut] = useState(false);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
-    const onTab = () => (setTab(currentTab()), scrollTo(0, 0));
     const onSignedOut = () => setSignedOut(true);
-    addEventListener("hashchange", onTab);
     addEventListener("signed-out", onSignedOut);
+    addEventListener("language", redraw);
     return () => {
-      removeEventListener("hashchange", onTab);
       removeEventListener("signed-out", onSignedOut);
+      removeEventListener("language", redraw);
     };
   }, []);
-  if (signedOut) return <Login onDone={() => setSignedOut(false)} />;
+  return signedOut ? <Login onDone={() => setSignedOut(false)} /> : <Pages onSignOut={() => setSignedOut(true)} />;
+}
+
+function Pages({ onSignOut }: { onSignOut: () => void }) {
+  const [tab, setTab] = useState(currentTab);
+  const { data: person } = useApi<Person>("person");
+  useEffect(() => {
+    if (person) setLanguage(person.language);
+  }, [person]);
+  useEffect(() => {
+    const onTab = () => (setTab(currentTab()), scrollTo(0, 0));
+    addEventListener("hashchange", onTab);
+    return () => removeEventListener("hashchange", onTab);
+  }, []);
   return (
     <>
       <main key={tab}>
-        {tab === "suivi" && <Today />}
-        {tab === "historique" && <History />}
+        {tab === "today" && <Today />}
+        {tab === "history" && <History />}
         {tab === "photos" && <Photos />}
-        {tab === "moi" && <Me onSignOut={() => setSignedOut(true)} />}
+        {tab === "me" && <Me onSignOut={onSignOut} />}
       </main>
       <nav>
-        {(Object.keys(TABS) as Tab[]).map((t) => (
-          <a key={t} href={`#${t}`} aria-current={t === tab ? "page" : undefined}><Icon name={t} />{TABS[t]}</a>
+        {TABS.map((name) => (
+          <a key={name} href={`#${name}`} aria-current={name === tab ? "page" : undefined}><Icon name={name} />{t.tabs[name]}</a>
         ))}
       </nav>
     </>
@@ -55,9 +69,9 @@ function Login({ onDone }: { onDone: () => void }) {
       <img src="/icon.svg" alt="" width="72" height="72" />
       <h1>Coach</h1>
       <input type="text" name="username" autoComplete="username" value="coach" readOnly hidden />
-      <input type="password" name="password" placeholder="Mot de passe" aria-label="Mot de passe" autoComplete="current-password" required autoFocus />
+      <input type="password" name="password" placeholder={t.password} aria-label={t.password} autoComplete="current-password" required autoFocus />
       {error && <p className="alert" role="alert">{error}</p>}
-      <button className="primary">Entrer</button>
+      <button className="primary">{t.enter}</button>
     </form>
   );
 }

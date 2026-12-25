@@ -3,7 +3,7 @@ import type { Database, Db } from "./db.ts";
 import { describeActivities, describeActivity, readAny } from "./garmin-text.ts";
 import { UserError } from "./schemas.ts";
 import { Store, type WatchDay, type WatchSource } from "./store.ts";
-import { addDays, frenchDay, isDay } from "./time.ts";
+import { addDays, longDay, isDay } from "./time.ts";
 
 /** Garmin's official, read-only API for one's own data: https://developer.garmin.com/gc-developer-program/personal/ */
 const HOST = "https://personal.connectapi.garmin.com";
@@ -73,15 +73,15 @@ const SOURCES: Record<string, { path: (from: string, to: string) => string; read
       list(answer?.data).map((d) => ({
         day: d.calendarDate,
         values: [
-          { name: "fréquence cardiaque au repos", unit: "bpm", daily: "mean", value: positive(d.heartRate?.restingValue) },
-          { name: "Body Battery", unit: "sur 100", daily: "max", description: "Plus haut niveau du jour, le plus souvent au réveil", value: positive(d.bodyBattery?.maxValue) },
+          { key: "resting_heart_rate", unit: "bpm", daily: "mean", value: positive(d.heartRate?.restingValue) },
+          { key: "body_battery", unit: "/100", daily: "max", description: "Highest level of the day, most often on waking up", value: positive(d.bodyBattery?.maxValue) },
           // Not finished yet, today would look like a bad day.
           ...(d.calendarDate < today
             ? ([
-                { name: "pas", unit: "pas", daily: "sum", value: positive(d.movement?.steps?.value) },
-                { name: "poussées", unit: "poussées", daily: "sum", description: "Poussées de fauteuil", value: positive(d.movement?.pushes?.value) },
-                { name: "dépense énergétique", unit: "kcal", daily: "sum", description: "Dépense totale estimée par la montre", value: positive(d.calories?.burnedTotal) },
-                { name: "stress", unit: "sur 100", daily: "mean", description: "Stress moyen estimé par la montre", value: positive(d.stress?.avgLevel) },
+                { key: "steps", unit: "", daily: "sum", value: positive(d.movement?.steps?.value) },
+                { key: "pushes", unit: "", daily: "sum", description: "Wheelchair pushes", value: positive(d.movement?.pushes?.value) },
+                { key: "energy", unit: "kcal", daily: "sum", description: "Total energy burned, estimated by the watch", value: positive(d.calories?.burnedTotal) },
+                { key: "stress", unit: "/100", daily: "mean", description: "Average stress estimated by the watch", value: positive(d.stress?.avgLevel) },
               ] as const)
             : []),
         ],
@@ -92,15 +92,15 @@ const SOURCES: Record<string, { path: (from: string, to: string) => string; read
     read: (answer) =>
       list(answer).map((d) => {
         const [start, end] = [hour(d.sleepStartTimestampLocal), hour(d.sleepEndTimestampLocal)];
-        const phases = ([["profond", d.deepSleepSeconds], ["paradoxal", d.remSleepSeconds], ["éveillé", d.awakeSleepSeconds], ["siestes", d.napTimeSeconds]] as const)
+        const phases = ([["deep", d.deepSleepSeconds], ["REM", d.remSleepSeconds], ["awake", d.awakeSleepSeconds], ["naps", d.napTimeSeconds]] as const)
           .flatMap(([name, seconds]) => (positive(seconds) ? [`${name} ${Math.round(seconds / 60)} min`] : []));
         return {
           day: d.calendarDate,
           values: [
-            { name: "sommeil", unit: "h", daily: "sum", description: "Nuit qui finit ce jour-là, sans les siestes", value: positive(d.sleepTimeSeconds, 3600) },
-            { name: "score de sommeil", unit: "sur 100", daily: "mean", value: positive(d.sleepScores?.overall?.value) },
+            { key: "sleep", unit: "h", daily: "sum", description: "The night that ends on this day, without naps", value: positive(d.sleepTimeSeconds, 3600) },
+            { key: "sleep_score", unit: "/100", daily: "mean", value: positive(d.sleepScores?.overall?.value) },
           ],
-          text: [start && end && `Endormi à ${start}, levé à ${end}.`, phases.length && `Sommeil ${phases.join(", ")}.`].filter(Boolean).join(" "),
+          text: [start && end && `Asleep at ${start}, up at ${end}.`, phases.length && `Sleep: ${phases.join(", ")}.`].filter(Boolean).join(" "),
         };
       }),
   },
@@ -109,9 +109,9 @@ const SOURCES: Record<string, { path: (from: string, to: string) => string; read
     read: (answer) =>
       list(answer?.hrvSummaries).map((d) => ({
         day: d.calendarDate,
-        values: [{ name: "VFC", unit: "ms", daily: "mean", description: "Variabilité de la fréquence cardiaque, moyenne de la nuit", value: positive(d.lastNightAvg) }],
+        values: [{ key: "hrv", unit: "ms", daily: "mean", description: "Heart rate variability, average of the night", value: positive(d.lastNightAvg) }],
         text: d.status && d.status !== "NONE"
-          ? `VFC : statut ${d.status}${d.baseline?.balancedLow ? `, zone habituelle ${d.baseline.balancedLow} à ${d.baseline.balancedUpper} ms` : ""}.`
+          ? `HRV: status ${d.status}${d.baseline?.balancedLow ? `, usual range ${d.baseline.balancedLow} to ${d.baseline.balancedUpper} ms` : ""}.`
           : "",
       })),
   },
@@ -124,8 +124,8 @@ const SOURCES: Record<string, { path: (from: string, to: string) => string; read
           day,
           values: [
             // Described in kilograms, but Garmin's other addresses give grams.
-            { name: "poids", unit: "kg", daily: "mean", value: positive(last.weight, last.weight > 1000 ? 1000 : 1) },
-            { name: "masse grasse", unit: "%", daily: "mean", value: positive(last.bodyFat) },
+            { key: "weight", unit: "kg", daily: "mean", value: positive(last.weight, last.weight > 1000 ? 1000 : 1) },
+            { key: "body_fat", unit: "%", daily: "mean", value: positive(last.bodyFat) },
           ],
         };
       }),
@@ -140,7 +140,7 @@ const SOURCES: Record<string, { path: (from: string, to: string) => string; read
             ? [{
                 day: v.calendarDate,
                 values: [{
-                  name: "VO2 max", subject: kind === "generic" ? undefined : (({ cycling: "vélo", rowing: "rame" } as Record<string, string>)[kind] ?? kind), unit: "ml/kg/min", daily: "last" as const,
+                  key: "vo2_max" as const, subject: kind === "generic" ? undefined : kind, unit: "ml/kg/min", daily: "last" as const,
                   value: positive(v.vo2MaxPreciseValue ?? v.vo2MaxValue),
                 }],
               }]
@@ -206,13 +206,13 @@ export class Garmin {
 
   async connect(input: unknown): Promise<GarminStatus> {
     const key = typeof input === "string" ? input.trim().replace(/^ApiKey\s+/i, "") : "";
-    if (!/^[\x21-\x7e]{8,4096}$/.test(key)) throw new UserError("Colle la clé entière, telle que Garmin l'affiche.");
+    if (!/^[\x21-\x7e]{8,4096}$/.test(key)) throw new UserError("Paste the whole key, as Garmin shows it.", 400, "garmin_key_incomplete");
     try {
       this.token = undefined;
       await this.accessToken(key);
     } catch (error) {
-      if (error instanceof RefusedKey) throw new UserError("Garmin refuse cette clé. Vérifie qu'elle est entière, ou crée-en une nouvelle.");
-      throw new UserError("Garmin ne répond pas. Réessaie dans quelques minutes.", 503);
+      if (error instanceof RefusedKey) throw new UserError("Garmin refuses this key. Check that it is complete, or create a new one.", 400, "garmin_key_refused");
+      throw new UserError("Garmin does not answer. Try again in a few minutes.", 503, "garmin_unavailable");
     }
     await this.use((db) =>
       db.transaction(async () => {
@@ -415,30 +415,30 @@ export class Garmin {
 
   async read(what: string, input: Record<string, string | undefined>): Promise<unknown> {
     const known = Object.hasOwn(READS, what) ? READS[what]! : undefined;
-    if (what !== "activities" && !known) throw new UserError(`Lecture inconnue. Choix : activities, ${Object.keys(READS).join(", ")}.`);
+    if (what !== "activities" && !known) throw new UserError(`Unknown reading. Choose among: activities, ${Object.keys(READS).join(", ")}.`);
     const { key, today, timezone } = await this.use(async (db, store) => ({
       key: (await db.get<Row>("SELECT key FROM garmin"))?.key,
       today: await store.today(),
       timezone: (await store.person()).timezone,
     }));
-    if (!key) throw new UserError("Aucune montre Garmin n'est connectée. La personne peut le faire sur sa page, écran Moi.", 409);
+    if (!key) throw new UserError("No Garmin watch is connected. The person can connect one on their page, Me screen.", 409);
 
     const { day = today, to = today, from = addDays(to, -6), id = "", type } = input;
-    for (const value of [day, from, to]) if (!isDay(value)) throw new UserError("Date attendue au format AAAA-MM-JJ.");
-    if (known?.needs === "id" && !/^\d{1,19}$/.test(id)) throw new UserError("Donne l'id de l'activité, tel que Garmin l'écrit.");
-    if (type !== undefined && !/^\w{1,60}$/.test(type)) throw new UserError("Type d'activité invalide.");
-    if (from > to) throw new UserError("La période finit avant de commencer.");
-    if (known?.needs === "range" && from < addDays(to, 1 - RANGE_DAYS)) throw new UserError(`${RANGE_DAYS} jours au plus à la fois. Pour plus long, utilise stats.`);
+    for (const value of [day, from, to]) if (!isDay(value)) throw new UserError("Expected a date written YYYY-MM-DD.");
+    if (known?.needs === "id" && !/^\d{1,19}$/.test(id)) throw new UserError("Give the id of the activity, as Garmin writes it.");
+    if (type !== undefined && !/^\w{1,60}$/.test(type)) throw new UserError("Invalid type of activity.");
+    if (from > to) throw new UserError("The period ends before it starts.");
+    if (known?.needs === "range" && from < addDays(to, 1 - RANGE_DAYS)) throw new UserError(`${RANGE_DAYS} days at most at a time. For longer, use stats.`);
     try {
       const plain = this.unlock(key);
       if (!known) return { from, to, ...describeActivities(await this.activities(plain, from, to, type, 2000)) };
-      return readAny(await this.get(plain, known.path({ day, from, to, id })), timezone) ?? `Rien chez Garmin ${known.needs === "day" ? `pour le ${frenchDay(day)}` : "pour cette demande"}.`;
+      return readAny(await this.get(plain, known.path({ day, from, to, id })), timezone) ?? `Garmin has nothing ${known.needs === "day" ? `for ${longDay(day)}` : "for this request"}.`;
     } catch (error) {
-      if (error instanceof RefusedKey) throw new UserError("Garmin refuse la clé : elle a expiré ou a été supprimée. La personne doit en donner une nouvelle sur sa page, écran Moi.", 409);
-      if (error instanceof GarminError && [400, 403, 404].includes(error.status)) throw new UserError("Garmin n'a pas cette donnée.", 404);
-      if (error instanceof GarminError && error.status === 429) throw new UserError("Garmin demande de ralentir. Réessaie plus tard.", 429);
+      if (error instanceof RefusedKey) throw new UserError("Garmin refuses the key: it has expired or was deleted. The person must give a new one on their page, Me screen.", 409);
+      if (error instanceof GarminError && [400, 403, 404].includes(error.status)) throw new UserError("Garmin does not have this.", 404);
+      if (error instanceof GarminError && error.status === 429) throw new UserError("Garmin asks to slow down. Try again later.", 429);
       console.warn(JSON.stringify({ level: "warn", message: "garmin read", what, error: String(error) }));
-      throw new UserError("Garmin ne répond pas pour l'instant.", 503);
+      throw new UserError("Garmin does not answer for now.", 503);
     }
   }
 }
