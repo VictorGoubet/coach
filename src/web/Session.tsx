@@ -79,6 +79,7 @@ export function Session({ from, id, back }: { from: "program" | "planned"; id: s
           <p className="facts">{[data.duration, data.blocks.some((b) => b.steps.some((s) => s.options.some((o) => o.picture))) && t.session.size(data.blocks.reduce((sum, b) => sum + b.steps.length, 0)), (head?.optional || data.planned?.silence === "optional") && t.program.optional].filter(Boolean).map((x) => <span key={String(x)}>{x}</span>)}</p>
           {data.aim && <p className="lead">{data.aim}</p>}
           {data.planned?.why && <p className="lead why">{[data.planned.state === "cancelled" && capital(t.states.cancelled), data.planned.why].filter(Boolean).join(" · ")}</p>}
+          {data.planned?.state === "cancelled" && data.planned.end >= data.today && <div className="actions"><button onClick={() => say(data.planned!, data.today, null)}>{t.day.restore}</button></div>}
           {data.planned && <SayActions planned={data.planned} today={data.today} say={say} />}
           {data.content && <section className="content"><Content content={data.content} /></section>}
           {data.blocks.map((b, i) => <BlockCard key={i} block={b} number={() => ++n} />)}

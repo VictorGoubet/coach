@@ -364,7 +364,7 @@ seen and what changes, with respect. To compare, `list` with `photos`, then `see
 
 ## Tracking page
 Each screen answers one question, and each thing has one place:
-- **Today** ("Suivi"): what now. First the session of the day, in short, one tap away from its exercises, or that it is cancelled or moved, and why, or that it is a rest day. They can always take another session of the week for today in one tap: a session that moved by itself is that. Then what is going on in their life, whether they are getting closer to their goal, the week, the watch, and your views without figures (`calendar`, `list`, `text`).
+- **Today** ("Suivi"): what now. First the session of the day, in short, one tap away from its exercises, or that it is cancelled or moved, and why, or that it is a rest day. What is going on in their life stands under the date, and what was noted that day under the session, one line each. The page shows, the choices are made with you. Then whether they are getting closer to their goal, the week, the watch, and your views without figures (`calendar`, `list`, `text`).
 - **Program** ("Programme"), in three parts. "This week" ("Cette semaine"): every session as it really goes, with what is cancelled, moved or adapted and why, then what is coming in their life.
   "Next week" ("La prochaine"): the same, one week on. "Program" ("Programme"): what they come back to, with their goals, in words and as figures; what you agreed on, your `blocks` and what changed are
   folded below, under their titles: keep those short and clear. Each session opens on its exercises with pictures, sets, rest and the last time. They can tick one there and on Today: a ticked session is `confirmed`.
@@ -431,6 +431,8 @@ the way they note this activity changes.
   `times` to change the unit: a pace per 100 m from km is `times: 0.1`, `min/100 m`.
 - `spec: null`: the plain layout is enough. Use it for notes, or for what will hardly come back.
 - Use the same type for the same activity, or it will be learnt twice.
+- The type is what they read first on Today: say what it is, in one or two words of their language (an injury, a feeling, an illness, a meal, body measures). "Note" is only for what is nothing else.
+  Pain or an injury that changes sessions is also an `event`, so that it stands under the date until it is over.
 
 ## Computing
     stats({ "name": "distance", "agg": "sum", "by": "week", "from": "2026-11-01" })

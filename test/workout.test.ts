@@ -136,24 +136,6 @@ test("the coach is told when its word gets old", async () => {
   assert.match(await essential(store), /Your word on the Me screen dates from/);
 });
 
-test("what is left of the week can be done today, and goes back where it was", async () => {
-  const { store } = await fakeStore();
-  await store.save({ program: { why: "Start", title: "Week", sessions: [{ title: "Climb", type: "climbing", days: [3] }, { title: "Run", type: "running", or_days: [6, 7] }, { title: "Swim", type: "swimming", days: [1] }] } });
-  const { planned } = await store.save({ planned: [
-    { title: "Run", type: "running", start: "2026-12-21", end: "2026-12-27", silence: "done" },
-    { title: "Swim", type: "swimming", start: "2026-12-21", silence: "done", said: "confirmed" },
-  ] }) as { planned: number[] };
-  const open = async () => (await week(store)).items.filter((x) => x.open).map((x) => x.title);
-  assert.deepEqual(await open(), ["Climb", "Run"], "one never planned, one free within the week, not the one already done");
-  await store.save({ planned: [{ id: planned[0]!, start: "2026-12-24", end: "2026-12-24" }] }, "person");
-  assert.deepEqual(await open(), ["Climb"], "set for today, it is no longer a choice");
-  await store.save({ planned: [{ id: planned[0]!, start: "2026-12-21", end: "2026-12-27" }] }, "person");
-  const added = await store.save({ planned: [{ title: "Climb", type: "climbing", start: "2026-12-24", silence: "done" }] }, "person") as { planned: number[] };
-  assert.deepEqual(await open(), ["Run"]);
-  await store.forget({ planned: [added.planned[0]!] });
-  assert.deepEqual(await open(), ["Climb", "Run"]);
-});
-
 test("the program fills each week by itself, and a change stays in its own week", async () => {
   const { store, on } = await fakeStore();
   await store.save({ program: { title: "Week", sessions: [{ title: "Push", type: "gym", days: [1, 4] }, { title: "Legs", type: "gym", days: [5], exercises: [{ name: "squat", sets: 4 }] }] } });

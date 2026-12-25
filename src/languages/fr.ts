@@ -204,15 +204,10 @@ export const fr: Texts = {
   },
   day: {
     rest: "Repos",
-    rest_note: "Rien au programme aujourd'hui.",
-    anyway: "Faire une séance quand même ?",
+    rest_note: "Rien au programme.",
     restore: "La faire quand même",
-    free: "Rien de fixé aujourd'hui",
-    choose: "Envie d'une de celles-ci ?",
-    more: "Une autre séance aujourd'hui ?",
-    take: "Aujourd'hui",
-    take_named: (title) => `Faire « ${title} » aujourd'hui`,
-    put_back: "Finalement, pas aujourd'hui",
+    noted_today: "Noté aujourd'hui",
+    noted: "Noté ce jour-là",
   },
   session: {
     all: "Tout",
