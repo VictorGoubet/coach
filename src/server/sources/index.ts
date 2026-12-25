@@ -10,7 +10,9 @@ const CONNECTORS: Connector[] = [garmin];
 
 const MINUTE = 60_000;
 const EVERY_MS = 10 * MINUTE;
-const SOON_MS = MINUTE;
+const FORCED_EVERY_MS = MINUTE;
+/** While the past is still coming in. */
+const FILLING_EVERY_MS = 2 * MINUTE;
 /** A watch may be uploaded days later, and yesterday is only complete today. */
 const RECENT_DAYS = 7;
 /** How many days are asked for at once. */
@@ -20,6 +22,8 @@ const HISTORY_DAYS = 365;
 const EMPTY_DAYS = 180;
 /** Free hosts stop a request after a minute. */
 const HISTORY_MS = 20_000;
+/** Sources refuse whoever reads years at once. */
+const RANGES_PER_SYNC = 3;
 
 export interface SourceOptions {
   /** Encrypts the keys in the database, so that a copy of the database does not open the accounts. */
@@ -202,12 +206,12 @@ class Source {
     return { recent, all };
   }
 
-  /** One sync at a time, even when several copies of the server run. Often while the past is still coming in. */
+  /** One sync at a time, even when several copies of the server run. */
   private claim(force: boolean): Promise<Row | undefined> {
     return this.use((db) =>
       db.get<Row>(
-        `UPDATE source SET tried_at = ? WHERE name = ? AND (tried_at IS NULL OR tried_at <= CASE WHEN ? OR (error IS NULL AND NOT (history_done AND activities_done)) THEN ? ELSE ? END) AND (paused_until IS NULL OR paused_until <= ?) RETURNING *`,
-        this.at(), this.connector.name, force, this.at(-SOON_MS), this.at(-EVERY_MS), this.at(),
+        `UPDATE source SET tried_at = ? WHERE name = ? AND (tried_at IS NULL OR tried_at <= CASE WHEN error IS NULL AND NOT (history_done AND activities_done) THEN ? ELSE ? END) AND (paused_until IS NULL OR paused_until <= ?) RETURNING *`,
+        this.at(), this.connector.name, this.at(-(force ? FORCED_EVERY_MS : FILLING_EVERY_MS)), this.at(-(force ? FORCED_EVERY_MS : EVERY_MS)), this.at(),
       ),
     );
   }
@@ -244,7 +248,7 @@ class Source {
   /** The past, a few weeks at a time, latest first, until nothing more is found. */
   private async bringPastDays(reader: Reader, today: string, until: number): Promise<void> {
     const { name } = this.connector;
-    while (Date.now() < until) {
+    for (let i = 0; i < RANGES_PER_SYNC && Date.now() < until; i++) {
       const row = await this.use((db) =>
         db.get<Row & { oldest: string | null }>("SELECT s.*, (SELECT min(day) FROM entry WHERE uid LIKE ?) AS oldest FROM source s WHERE name = ?", `${name}-day-%`, name),
       );

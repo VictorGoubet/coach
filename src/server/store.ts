@@ -459,6 +459,17 @@ export class Store {
       .sort((a, b) => a.day.localeCompare(b.day));
   }
 
+  /** A resting heart rate is only right after a night with the watch on. */
+  async mostlyUnreliable(m: MeasureRow, from: string): Promise<boolean> {
+    if (watchKey(m) !== "resting_heart_rate") return false;
+    const nights = (await this.measures()).filter((x) => NIGHT.includes(watchKey(x))).map((x) => x.id);
+    const row = await this.db.get<{ days: number; nights: number }>(
+      `SELECT count(*)::int AS days, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM measure_value n WHERE n.entry_id = e.id AND n.measure_id IN (${[0, ...nights].join(", ")})))::int AS nights
+       FROM entry e JOIN measure_value v ON v.entry_id = e.id WHERE v.measure_id = ? AND e.auto = 'day' AND e.day >= ?`, m.id, from,
+    );
+    return row!.nights * 2 < row!.days;
+  }
+
   async documents(filter: { activeOnly?: boolean } = {}): Promise<Doc[]> {
     return this.db.all<Doc>(
       `${DOCUMENT_QUERY} WHERE d.person_id = ? ${filter.activeOnly ? "AND d.active" : ""} ORDER BY d.kind, d.id`, this.personId,

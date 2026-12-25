@@ -254,7 +254,7 @@ test("the past fills up by itself, and old activities go into the journal withou
   for (let i = 1; i <= 360; i++) g.sleep.push({ calendarDate: new Date(Date.parse("2026-12-24T00:00:00Z") - i * 86_400_000).toISOString().slice(0, 10), sleepTimeSeconds: 28800 });
   g.activities = [activity(1, "running", "2026-11-02T19:00")];
   await connect();
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 9; i++) {
     later(11);
     await send("GET", "context");
     await settled();
