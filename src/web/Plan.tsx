@@ -14,14 +14,14 @@ export function Content({ content }: { content: string }) {
 }
 
 /** What to do in a session, in words and exercise by exercise. */
-export function Plan({ content, exercises = [] }: { content?: string | undefined; exercises?: Exercise[] | undefined }) {
+export function Plan({ content, exercises = [], brief = false }: { content?: string | undefined; exercises?: Exercise[] | undefined; /** Without the notes. */ brief?: boolean }) {
   return (
     <>
       {content && <Content content={content} />}
       {exercises.length > 0 && (
         <dl>
           {exercises.map((e, i) => (
-            <div key={i}><dt>{names(e)}{e.note && <small>{e.note}</small>}</dt><dd>{dose(e)}</dd></div>
+            <div key={i}><dt>{names(e)}{e.note && !brief && <small>{e.note}</small>}</dt><dd>{dose(e)}</dd></div>
           ))}
         </dl>
       )}

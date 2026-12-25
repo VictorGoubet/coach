@@ -19,7 +19,7 @@ import { type MessageInput, UserError, messageSchema, parse } from "./schemas.ts
 import { type SourceOptions, Sources } from "./sources/index.ts";
 import { stats } from "./stats.ts";
 import { type Author, type MeasureRow, Store } from "./store.ts";
-import { isDay } from "./time.ts";
+import { addDays, isDay } from "./time.ts";
 import { direction } from "./direction.ts";
 import { evolution } from "./evolution.ts";
 import { trend } from "./trends.ts";
@@ -235,7 +235,10 @@ export function createApp(database: Database, credentials: Credentials, options:
   // --- for the page ---
 
   app.get("/api/person", async (c) => c.json(await c.get("store").person()));
-  app.get("/api/week", async (c) => c.json(await week(c.get("store"))));
+  app.get("/api/week", async (c) => {
+    const store = c.get("store");
+    return c.json(await week(store, c.req.query("next") ? addDays(await store.today(), 7) : undefined));
+  });
   app.get("/api/session/:from/:id", async (c) => c.json(await sessionPage(c.get("store"), c.req.param("from"), number(c, "id"))));
   app.get("/api/goals", async (c) => c.json(await goalsOf(c.get("store"))));
   app.get("/api/direction", async (c) => c.json(await direction(c.get("store"))));

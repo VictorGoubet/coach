@@ -26,21 +26,46 @@ export function daysOf({ when, days = [], or_days: others = [] }: Pick<Session, 
   return [capital(named), when].filter(Boolean).join(" · ");
 }
 
-/** The week first, then where it leads. How it was built stays one tap away. */
-export function Program() {
-  const { data, error } = useApi<Agreed | null>("program");
-  const phase = data?.phases?.[currentPhase(data.phases)];
+const SCREENS = ["program", "next", "agreed"] as const;
+
+/** This week as it really goes, the next one, then what they come from. */
+export function Program({ shown }: { shown: (typeof SCREENS)[number] }) {
   return (
     <>
-      <header>
-        <h1>{t.tabs.program}</h1>
-        {phase && <p>{[phase.title, phase.to && t.program.span(undefined, shortDay(phase.to))].filter(Boolean).join(" · ")}</p>}
-      </header>
+      <header><h1>{t.tabs.program}</h1></header>
+      <div className="segments" role="group">
+        {SCREENS.map((name) => <a key={name} href={`#${name}`} aria-current={name === shown}>{t.week[name]}</a>)}
+      </div>
+      {shown === "agreed" ? <Base /> : <Sessions key={shown} next={shown === "next"} />}
+    </>
+  );
+}
+
+/** What is meant for every week. How it was built stays one tap away. */
+function Base() {
+  const { data, error } = useApi<Agreed | null>("program");
+  const phase = data?.phases?.[currentPhase(data.phases)];
+  const groups = [...Map.groupBy((data?.sessions ?? []).map((agreed, i) => ({ agreed, number: i + 1 })), (x) => x.agreed.group ?? "")];
+  return (
+    <>
       {error && <p className="alert">{error}</p>}
       {data === undefined && !error && <p className="empty">{t.loading}</p>}
-      <Sessions />
+      {data && <p className="lead">{[t.week.base, phase && [phase.title, phase.to && t.program.span(undefined, shortDay(phase.to))].filter(Boolean).join(", ")].filter(Boolean).join(" ")}</p>}
+      {groups.map(([name, found]) => (
+        <section key={name} className="sessions">
+          {name && <h3>{name}</h3>}
+          {found.map(({ agreed, number }) => (
+            <div key={number}>
+              <a href={`#session-${number}`}>
+                <DayMark days={[...(agreed.days ?? []), ...(agreed.or_days ?? [])]} />
+                <span><b>{agreed.title}</b><span className="note">{about(agreed, agreed.exercises?.length ?? 0) || t.session.any_day}</span></span>
+                <Icon name="next" />
+              </a>
+            </div>
+          ))}
+        </section>
+      ))}
       {data !== undefined && <Goals />}
-      <Coming today={today()} />
       {data === null && <section><h3>{t.program.empty_title}</h3><p>{t.program.empty}</p></section>}
       {data && (
         <>
@@ -108,60 +133,74 @@ function Phases({ phases }: { phases: Phase[] }) {
   );
 }
 
-/** What there is to do this week, whatever the day. */
-function Sessions() {
-  const { data, reload } = useApi<Week>("week");
+/** Everything there is to do that week, whatever the day, and what is not as usual. */
+function Sessions({ next }: { next: boolean }) {
+  const { data, error: failed, reload } = useApi<Week>(next ? "week?next=1" : "week");
   const { say, error } = useSaid(reload);
   const [chosen, setChosen] = useState("");
-  if (!data?.items.length) return null;
+  if (!data) return <p className="empty">{failed ?? t.loading}</p>;
   const types = [...Map.groupBy(data.items.filter((x) => x.type), (x) => x.type.toLowerCase())];
   const items = data.items.filter((x) => !chosen || x.type.toLowerCase() === chosen).toSorted((a, b) => place(a) - place(b));
   const groups = [...Map.groupBy(items, (x) => x.agreed?.group ?? "")];
+  const changed = data.items.filter((x) => change(x)).length;
   return (
     <>
-      <h2 className="group">{t.session.week}</h2>
+      <p className="lead">{[t.range(shortDay(data.from), shortDay(addDays(data.from, 6))), data.program && t.week.changed(changed)].filter(Boolean).join(" · ")}</p>
       {types.length > 1 && data.items.length > MANY && (
         <div className="chips">
           {[["", data.items] as const, ...types].map(([type, found]) => <button key={type} aria-pressed={chosen === type} onClick={() => setChosen(type)}>{type ? capital(found[0]!.type) : t.session.all} <small>{found.length}</small></button>)}
         </div>
       )}
-      {error && <p className="alert">{error}</p>}
+      {(error || failed) && <p className="alert">{error || failed}</p>}
+      {!items.length && <section><p className="note">{t.nothing_planned}</p></section>}
       {groups.map(([name, found]) => (
         <section key={name} className="sessions">
           {name && <h3>{name}</h3>}
-          {found.map((x) => <Row key={`${x.number} ${x.planned?.id}`} item={x} today={data.today} say={say} />)}
+          {found.map((x) => <Row key={`${x.number} ${x.id} ${x.start}`} item={x} today={data.today} say={say} />)}
         </section>
       ))}
+      <Coming today={data.today} />
     </>
   );
 }
 
-const nth = (day: string) => (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7 + 1;
-const fixed = ({ planned }: WeekItem) => (planned && planned.start === planned.end ? nth(planned.start) : null);
-const daysIn = (x: WeekItem) => { const one = fixed(x); return one ? [one] : [...(x.agreed?.days ?? []), ...(x.agreed?.or_days ?? [])]; };
-const place = (x: WeekItem) => daysIn(x)[0] ?? 8;
+export const dayNumber = (day: string) => (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7 + 1;
+export const daysIn = (x: WeekItem) => (x.start === x.end ? [dayNumber(x.start)] : [...(x.agreed?.days ?? []), ...(x.agreed?.or_days ?? [])]);
+export const place = (x: WeekItem) => daysIn(x)[0] ?? 8;
+export const linkTo = (x: WeekItem) => (x.id === null ? `#session-${x.number}` : `#planned-${x.id}`);
+
+/** What makes it differ from the program, in a few words. */
+export const change = (x: WeekItem): string | false =>
+  x.state === "cancelled" || x.state === "paused" ? capital(t.states[x.state]) : x.usual ? t.week.instead(weekday(x.usual)) : x.adapted && x.state === "planned" && t.week.adapted;
 
 /** A title often names its sport already, in full or not. */
 const says = (title: string, type: string) => title.toLowerCase().includes(type.toLowerCase().slice(0, 4));
+const about = (s: Pick<Session, "title" | "type" | "optional" | "when" | "duration" | "times">, size: number) =>
+  [s.optional && t.program.optional, s.type && !says(s.title, s.type) && capital(s.type), !s.optional && s.when, s.duration, size > 3 && t.session.size(size), s.times && s.times > 1 && t.program.times(s.times)].filter(Boolean).join(" · ");
+
+export function DayMark({ days }: { days: number[] }) {
+  return <i className="day" aria-hidden="true">{(days.length && days.length < 4 ? days : [0]).map((d) => <span key={d}>{d ? shortWeekday(dayAt(d)).replace(".", "") : days.length ? `${days.length}×` : "–"}</span>)}</i>;
+}
 
 function Row({ item, today, say }: { item: WeekItem; today: string; say: ReturnType<typeof useSaid>["say"] }) {
-  const { title, type, agreed, planned, size } = item;
-  const days = daysIn(item);
-  const done = planned?.state === "confirmed" || planned?.state === "supposed";
-  const optional = agreed?.optional || planned?.silence === "optional";
-  const line = [!optional && !done && agreed?.when, agreed?.duration, size > 3 && t.session.size(size), agreed?.times && agreed.times > 1 && t.program.times(agreed.times)].filter(Boolean).join(" · ");
-  const state = optional && !done ? t.program.optional : planned && !["planned", "unknown", "confirmed"].includes(planned.state) ? capital(t.states[planned.state]) : "";
+  const { title, type, agreed, state } = item;
+  const done = state === "confirmed" || state === "supposed";
+  const optional = !done && item.silence === "optional";
+  const said = change(item) || (state === "supposed" || state === "not_done" ? capital(t.states[state]) : "");
+  const off = state === "cancelled" || state === "paused";
+  const tick = item.start <= today && !item.told && !off && !(item.id === null && state === "unknown");
   return (
-    <div className={done ? "done" : undefined}>
-      <a href={planned ? `#planned-${planned.id}` : `#session-${item.number}`}>
-        <i className="day" aria-hidden="true">{(days.length && days.length < 4 ? days : [0]).map((d) => <span key={d}>{d ? shortWeekday(dayAt(d)).replace(".", "") : days.length ? `${days.length}×` : "–"}</span>)}</i>
+    <div className={done ? "done" : off ? "off" : undefined}>
+      <a href={linkTo(item)}>
+        <DayMark days={daysIn(item)} />
         <span>
           <b>{title}</b>
-          <span className="note">{[state, !says(title, type) && capital(type), line].filter(Boolean).join(" · ") || t.session.any_day}</span>
+          {(said || item.why) && <span className={change(item) || item.why ? "changed" : "note"}>{[said, item.why].filter(Boolean).join(" · ")}</span>}
+          {!off && <span className="note">{about({ ...agreed, title, type, optional, when: done ? undefined : agreed?.when }, item.exercises.length) || (!said && t.session.any_day)}</span>}
         </span>
-        {!(planned && planned.start <= today && !planned.told) && <Icon name="next" />}
+        {!tick && <Icon name="next" />}
       </a>
-      {planned && <Tick planned={planned} today={today} say={say} />}
+      {tick && <Tick planned={item} today={today} say={say} />}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { UserError, type ViewSpec } from "./schemas.ts";
+import { type WeekItem, week } from "./session.ts";
 import { type SourceStatus, sourceStatus } from "./sources/index.ts";
 import { start } from "./start.ts";
 import { type StatsResult, stats } from "./stats.ts";
@@ -20,12 +21,14 @@ export interface PageData {
   fresh: boolean;
   name: string;
   today: string;
-  week: { day: string; planned: Planned[]; entries: Carded[]; watch: WatchToday | null }[];
-  this_week: Planned[];
+  /** `moved` holds what the program has that day, and that takes another one this week. */
+  week: { day: string; planned: WeekItem[]; moved: WeekItem[]; entries: Carded[]; watch: WatchToday | null }[];
+  this_week: WeekItem[];
   /** Those of the week, then what comes. */
   events: LifeEvent[];
-  planned_today: Planned[];
-  planned_tomorrow: Planned[];
+  /** Something was done today already. */
+  active_today: boolean;
+  planned_tomorrow: WeekItem[];
   sources: SourceStatus[];
   watch: WatchToday | null;
   /** The ones without figures: those are in Stats. */
@@ -86,8 +89,12 @@ export async function views(store: Store, figures: boolean): Promise<ShownView[]
 export async function page(store: Store): Promise<PageData> {
   const today = await store.today();
   const monday = weekStart(today);
-  const visible = (await store.planned(monday, addDays(monday, 7))).filter((p) => p.state !== "cancelled");
-  const on = (day: string) => visible.filter((p) => p.start <= day && p.end >= day);
+  const tomorrow = addDays(today, 1);
+  const { items } = await week(store);
+  const next = tomorrow > addDays(monday, 6) ? (await week(store, tomorrow)).items : items;
+  const meals = (await store.planned(monday, addDays(monday, 7))).filter((p) => p.silence === "unknown" && p.state !== "cancelled").map((p): WeekItem => ({ ...p, number: null, agreed: null, usual: null, open: false }));
+  // Nobody knows what became of a past day of the program that nothing was said of.
+  const known = [...items, ...meals].filter((x) => x.id !== null || x.state !== "unknown");
   const backup = await store.db.get<{ at: string | null }>("SELECT max(at) AS at FROM backup_run");
   const [done, watch] = [await store.withCards(await store.entries(monday, today)), await store.watchFigures(monday, today)];
   return {
@@ -97,14 +104,15 @@ export async function page(store: Store): Promise<PageData> {
     // The strip shows dated items; those left open within the week are listed apart.
     week: Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((day) => ({
       day,
-      planned: on(day).filter((p) => p.start === p.end),
+      planned: known.filter((x) => x.start === day && x.end === day).toSorted((a, b) => (a.time ?? "").localeCompare(b.time ?? "")),
+      moved: items.filter((x) => x.usual === day && x.state !== "cancelled"),
       entries: done.filter((e) => e.day <= day && (e.end_day ?? e.day) >= day).toReversed(),
       watch: watch.find((w) => w.day === day) ?? null,
     })),
-    this_week: visible.filter((p) => p.start !== p.end && p.start <= addDays(monday, 6)),
+    this_week: known.filter((x) => x.start !== x.end && (x.id !== null || x.silence !== "optional")),
     events: (await store.events()).filter((e) => (e.end ?? "9999") >= monday && e.start <= addDays(today, 21)),
-    planned_today: on(today).filter((p) => p.start === p.end),
-    planned_tomorrow: on(addDays(today, 1)).filter((p) => p.start === p.end),
+    active_today: (await store.activeDays(today, today)).length > 0,
+    planned_tomorrow: [...next, ...meals].filter((x) => x.start === tomorrow && x.end === tomorrow && x.state !== "cancelled"),
     sources: await sourceStatus(store.db),
     watch: await store.watchToday(),
     views: await views(store, false),

@@ -202,7 +202,7 @@ main > .lead { margin: 0 4px 16px; color: var(--soft); }
 .hero, .viewer { color-scheme: dark; --ink: #f5f5f7; --soft: #a1a1a8; --line: #38383a; --fill: #2c2c2e; --accent: #ff6a3d; --supposed: #7d3a22; --danger: #ff7a70; }
 .hero { background: #161618; color: var(--ink); border-radius: 28px; padding: 24px; animation: arrive 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
 @media (prefers-color-scheme: dark) { .hero { background: #1f1f22; } }
-.hero article + article { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--line); }
+.hero article + article, .hero .put-back + article { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--line); }
 .hero .state { display: flex; align-items: center; gap: 8px; color: var(--soft); font-size: 0.9375rem; font-weight: 600; margin-bottom: 8px; }
 .hero h2 { font-size: 1.75rem; line-height: 1.15; letter-spacing: -0.024em; font-weight: 700; text-wrap: balance; }
 .hero .text, .hero dl { margin-top: 16px; }
@@ -451,3 +451,12 @@ nav a[aria-current] { color: var(--ink); background: light-dark(rgb(0 0 0 / 0.07
   .views { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .hello h2 { margin-bottom: 8px; }
+.hero .choices { margin-top: 12px; padding: 0; }
+.take { flex: none; min-height: 40px; padding: 8px 14px; border-radius: 999px; background: var(--fill); font-weight: 600; font-size: 0.875rem; }
+.put-back { min-height: 44px; margin-top: 8px; color: var(--soft); font-size: 0.9375rem; }
+.hero h2 + .note { margin-top: 6px; }
+.hero details > .open { margin-top: 0; padding-top: 0; border: 0; }
+.off h2, .off b { color: var(--soft); }
+.off .day { opacity: 0.6; }
+.sessions .changed { color: var(--accent); font-size: 0.875rem; }
+.sessions .off .changed { color: var(--soft); }

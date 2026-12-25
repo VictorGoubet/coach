@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS planned (
 ALTER TABLE planned DROP CONSTRAINT IF EXISTS planned_silence_check;
 ALTER TABLE planned ADD CONSTRAINT planned_silence_check CHECK (silence IN ('done', 'optional', 'unknown'));
 ALTER TABLE planned ADD COLUMN IF NOT EXISTS exercises JSONB NOT NULL DEFAULT '[]';
+ALTER TABLE planned ADD COLUMN IF NOT EXISTS why TEXT NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS planned_days ON planned(person_id, end_day);
 
 CREATE TABLE IF NOT EXISTS entry (

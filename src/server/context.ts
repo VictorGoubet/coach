@@ -2,6 +2,7 @@ import { LANGUAGES } from "../languages/index.ts";
 import { describeDirection, direction } from "./direction.ts";
 import { describeExercise } from "./exercises.ts";
 import { type Profile, profile } from "./profile.ts";
+import { unsaid, week } from "./session.ts";
 import { ahead, describeProgram, program, unplanned } from "./program.ts";
 import { signals } from "./signals.ts";
 import { start } from "./start.ts";
@@ -46,7 +47,7 @@ function when(p: Planned): string {
   const day = p.start === p.end ? short(p.start) : `between ${short(p.start)} and ${short(p.end)}`;
   return p.time ? `${day}, ${p.time}` : day;
 }
-const plannedLine = (p: Planned) => `- [planned ${p.id}] ${when(p)}: ${oneLine(p.title, 100)} (${STATE[p.state]}${p.silence === "optional" ? ", optional" : ""})`;
+const plannedLine = (p: Planned) => `- [planned ${p.id}] ${when(p)}: ${oneLine(p.title, 100)} (${STATE[p.state]}${p.silence === "optional" ? ", optional" : ""})${p.why && ` Why: ${oneLine(p.why, 120)}`}`;
 const plannedFull = (p: Planned) =>
   [plannedLine(p), p.content && cut(p.content, 700), cut(p.exercises.map(describeExercise).join("\n"), 1200), p.measures.length && `Volume counted ${p.silence === "optional" ? "if done" : "without news"}: ${p.measures.map(amount).join(", ")}`]
     .filter(Boolean)
@@ -100,6 +101,8 @@ async function alerts(store: Store, documents: Doc[]): Promise<string[]> {
     else if (!(await planned(7, 14)).length)
       found.push(`${last ? `The last planned item is on ${longDay(last)}` : "Nothing is planned for the next two weeks"}. Suggest what comes next at the right moment.`);
   }
+  const expected = unsaid(await week(store));
+  if (expected.length) found.push(`Their page shows these sessions of the program this week, though nothing is planned for them: ${expected.map((x) => `${oneLine(x.title, 80)} (${short(x.start)})`).join(", ")}. If they hold, plan them. If something in life changes them, save it now, moved or \`cancelled\`, with its \`why\`.`);
   for (const d of documents) {
     if (d.review_on && d.review_on <= today) found.push(`Review to do: "${oneLine(d.title, 100)}" [document ${d.id}], planned on ${short(d.review_on)}.`);
     if (d.to_rewrite) found.push(`To rewrite with purge_history after a deletion: "${oneLine(d.title, 100)}" [document ${d.id}].`);
