@@ -1,0 +1,194 @@
+import { serveStatic } from "@hono/node-server/serve-static";
+import { type Context, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { exportArchive } from "./archive.ts";
+import { Auth, type Credentials } from "./auth.ts";
+import { HOOK_LIMIT, essential, more, turn } from "./context.ts";
+import type { Database } from "./db.ts";
+import { Garmin, type GarminOptions } from "./garmin.ts";
+import { SECURITY_HEADERS } from "./headers.ts";
+import { page } from "./page.ts";
+import { type MessageInput, UserError, messageSchema, parse } from "./schemas.ts";
+import { stats } from "./stats.ts";
+import { type Author, Store } from "./store.ts";
+import { isDay } from "./time.ts";
+
+const COOKIE = "coach";
+const COOKIE_OPTIONS = { path: "/", httpOnly: true, secure: true, sameSite: "Strict" } as const;
+const MB = 1024 * 1024;
+
+/** Free hosts refuse bodies above 4.5 MB, so the platform says so first, in words. */
+const MAX_BODY = 4 * MB;
+
+type Env = {
+  Variables: { author: Author; store: Store };
+  Bindings: { incoming?: { socket: { remoteAddress?: string } } };
+};
+
+export interface AppOptions {
+  clock?: () => Date;
+  webDir?: string | undefined;
+  /** Behind a proxy every request has the same address: the header, set by the host, that carries the real one. */
+  clientHeader?: string | undefined;
+  garmin?: Pick<GarminOptions, "fetch" | "background">;
+}
+
+export function createApp(database: Database, credentials: Credentials, options: AppOptions = {}) {
+  const app = new Hono<Env>();
+  const garmin = new Garmin(database, { ...options.garmin, secret: credentials.token ?? "", clock: options.clock });
+  const withAuth = <T>(work: (auth: Auth) => Promise<T>) => database.use((db) => work(new Auth(db, credentials, options.clock)));
+  const client = (c: Context<Env>) =>
+    (options.clientHeader && c.req.header(options.clientHeader)) || c.env?.incoming?.socket.remoteAddress || "";
+  const tooLarge = () => {
+    throw new UserError("Envoi trop volumineux.", 413);
+  };
+
+  app.use(async (c, next) => {
+    await next();
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) c.header(name, value);
+  });
+
+  app.onError((error, c) => {
+    if (error instanceof UserError) return c.json({ error: error.message }, error.status);
+    if (error instanceof SyntaxError) return c.json({ error: "Le JSON envoyé est illisible." }, 400);
+    console.error(JSON.stringify({ level: "error", path: c.req.path, error: String(error) }));
+    return c.json({ error: "Erreur interne." }, 500);
+  });
+
+  app.get("/health", (c) => c.json({ ok: true }));
+
+  app.use("/api/*", async (c, next) => {
+    c.header("Cache-Control", "no-store");
+    await next();
+  });
+
+  app.post("/api/login", bodyLimit({ maxSize: 10_000, onError: tooLarge }), async (c) => {
+    const { password } = await c.req.json<{ password?: unknown }>();
+    if (typeof password !== "string") throw new UserError("Mot de passe manquant.");
+    const { session, maxAge } = await withAuth((auth) => auth.login(password, client(c)));
+    setCookie(c, COOKIE, session, { ...COOKIE_OPTIONS, maxAge });
+    return c.json({ ok: true });
+  });
+
+  app.use("/api/*", async (c, next) => {
+    const bearer = c.req.header("Authorization")?.match(/^Bearer (.+)$/)?.[1];
+    const cookie = getCookie(c, COOKIE);
+    if (bearer && (await withAuth(async (auth) => auth.checkToken(bearer)))) c.set("author", "coach");
+    else if (cookie && (await withAuth((auth) => auth.checkSession(cookie)))) {
+      // A header another site cannot send, on top of the SameSite cookie.
+      if (c.req.method !== "GET" && c.req.header("X-Coach") !== "1") throw new UserError("Demande refusée.", 401);
+      c.set("author", "person");
+    } else throw new UserError("Connexion requise.", 401);
+    await next();
+  });
+
+  app.post("/api/logout", async (c) => {
+    await withAuth((auth) => auth.logout(getCookie(c, COOKIE) ?? ""));
+    deleteCookie(c, COOKIE, COOKIE_OPTIONS);
+    return c.json({ ok: true });
+  });
+
+  const json = bodyLimit({ maxSize: MAX_BODY, onError: tooLarge });
+
+  // --- the watch: waits for another server, so it must not keep a database connection meanwhile ---
+
+  app.get("/api/garmin", async (c) => c.json(await garmin.status()));
+  app.post("/api/garmin", json, async (c) => {
+    // A key pasted in a conversation would stay in it: only the page takes one.
+    if (c.get("author") !== "person") throw new UserError("La personne connecte sa montre elle-même, sur sa page, écran Moi.", 401);
+    return c.json(await garmin.connect((await c.req.json<{ key?: unknown }>()).key));
+  });
+  app.delete("/api/garmin", async (c) => c.json(await garmin.disconnect()));
+  app.post("/api/garmin/sync", async (c) => {
+    await garmin.refresh({ force: c.get("author") === "coach", wait: 20_000 });
+    return c.json(await garmin.status());
+  });
+  app.get("/api/garmin/:what", async (c) => c.json(await garmin.read(c.req.param("what"), c.req.query())));
+
+  /** The coach always starts from what the watch knows now. */
+  app.on(["GET", "POST"], ["/api/context", "/api/messages"], async (c, next) => {
+    if (c.req.query("level") !== "more") await garmin.refresh();
+    await next();
+  });
+
+  app.use("/api/*", async (c, next) => {
+    await database.use(async (db) => {
+      c.set("store", new Store(db, options.clock));
+      await next();
+    });
+  });
+
+  // --- for the coach's session ---
+
+  app.get("/api/context", async (c) =>
+    c.text(
+      c.req.query("level") === "more"
+        ? await more(c.get("store"), c.req.query("hook") ? HOOK_LIMIT : undefined)
+        : await essential(c.get("store")),
+    ),
+  );
+  app.post("/api/messages", json, async (c) => {
+    const store = c.get("store");
+    const message = parse(messageSchema, await c.req.json<MessageInput>());
+    const at = message.at ?? store.now().toISOString();
+    const saved = await store.addMessage({ ...message, at });
+    return c.json({ ...saved, context: await turn(store, { id: saved.id, at }) });
+  });
+  app.get("/api/pending", async (c) => {
+    const session = c.req.query("session");
+    return c.json(await (session === undefined ? c.get("store").leftover() : c.get("store").pending(session)));
+  });
+  app.get("/api/measures", async (c) => c.json(await c.get("store").measures()));
+
+  // --- for both ---
+
+  app.post("/api/save", json, async (c) => c.json(await c.get("store").save(await c.req.json(), c.get("author"))));
+  app.post("/api/stats", json, async (c) => c.json(await stats(c.get("store"), await c.req.json())));
+  app.post("/api/forget", json, async (c) => c.json(await c.get("store").forget(await c.req.json())));
+  app.get("/api/search", async (c) => c.json(await c.get("store").search(c.req.query() as object)));
+  app.get("/api/show/:kind/:id", async (c) => c.json(await c.get("store").show(c.req.param("kind"), number(c, "id"))));
+  app.get("/api/documents", async (c) => c.json(await c.get("store").documents()));
+
+  app.get("/api/photos", async (c) => c.json(await c.get("store").photos()));
+  app.post("/api/photos", json, async (c) => {
+    const day = c.req.query("day");
+    if (day !== undefined && !isDay(day)) throw new UserError("Date attendue au format AAAA-MM-JJ.");
+    const caption = (c.req.query("caption") ?? "").slice(0, 1000);
+    return c.json(await c.get("store").addPhoto(new Uint8Array(await c.req.arrayBuffer()), day, caption));
+  });
+  app.get("/api/photos/:id/file", async (c) => {
+    const { mime, bytes } = await c.get("store").readPhoto(number(c, "id"));
+    return c.body(new Uint8Array(bytes), 200, { "Content-Type": mime });
+  });
+
+  // --- for the page ---
+
+  app.get("/api/page", async (c) => c.json(await page(c.get("store"))));
+
+  // --- copies ---
+
+  app.get("/api/export", async (c) =>
+    c.body(exportArchive(database, c.req.query("photos") !== "0"), 200, {
+      "Content-Type": "application/gzip",
+      "Content-Disposition": `attachment; filename="coach-${await c.get("store").today()}.tar.gz"`,
+    }),
+  );
+  /** Told by the scheduled copy once it is stored elsewhere, so that a copy that stops is noticed. */
+  app.post("/api/backups", async (c) => {
+    await c.get("store").backedUp();
+    return c.json({ ok: true });
+  });
+
+  app.all("/api/*", () => {
+    throw new UserError("Adresse inconnue.", 404);
+  });
+  if (options.webDir) app.use("/*", serveStatic({ root: options.webDir }));
+  return app;
+}
+
+function number(c: Context, name: string): number {
+  const value = Number(c.req.param(name));
+  if (!Number.isInteger(value) || value < 1) throw new UserError("Numéro invalide.");
+  return value;
+}

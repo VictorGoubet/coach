@@ -1,0 +1,58 @@
+import { after } from "node:test";
+import { PGlite } from "@electric-sql/pglite";
+import pg from "pg";
+import { Db, embedded, postgres } from "../src/server/db.ts";
+import { Store } from "../src/server/store.ts";
+
+/** The address of a throwaway server, whose content is erased, to run the same tests on a real Postgres. */
+const SERVER = process.env.COACH_TEST_POSTGRES;
+const RESET = "DROP SCHEMA public CASCADE; CREATE SCHEMA public;";
+
+let shared: Promise<PGlite> | undefined;
+let client: Promise<pg.Client> | undefined;
+after(async () => (await client)?.end());
+
+async function emptyDatabase() {
+  if (SERVER) {
+    client ??= (async () => {
+      const opened = new pg.Client(SERVER);
+      await opened.connect();
+      return opened;
+    })();
+    const direct = await client;
+    await direct.query(RESET);
+    const database = postgres(SERVER);
+    await database.use(async () => {});
+    return { database, db: new Db(direct) };
+  }
+  const lite = await (shared ??= PGlite.create());
+  await lite.exec(RESET);
+  return { database: await embedded(lite), db: new Db(lite) };
+}
+
+/** An empty store with a clock the test can move. Starts on Thursday 24 December 2026, 10:00 in Paris. */
+export async function fakeStore() {
+  const { database, db } = await emptyDatabase();
+  const clock = { now: new Date("2026-12-24T09:00:00Z") };
+  const store = new Store(db, () => clock.now);
+  let uid = 0;
+  return {
+    clock,
+    database,
+    store,
+    on: (day: string, time = "09:00") => (clock.now = new Date(`${day}T${time}:00Z`)),
+    say: async (text: string, session = "s1") => (await store.addMessage({ uid: `message-${++uid}`, session, text })).id,
+    ids: (saved: Record<string, unknown>, key: string) => saved[key] as number[],
+    /** Every word the database holds, whatever the table. */
+    everything: async () => {
+      const tables = await store.db.all<{ name: string }>("SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'public'");
+      const rows = [];
+      for (const { name } of tables) rows.push(...(await store.db.all<{ row: string }>(`SELECT t::text AS row FROM ${name} t`)));
+      return rows.map((r) => r.row).join("\n");
+    },
+  };
+}
+
+export const TOKEN = "t".repeat(40);
+export const PASSWORD = "un long mot de passe";
+export const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);

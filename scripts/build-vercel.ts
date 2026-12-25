@@ -1,0 +1,40 @@
+// Lays out the page and the server the way Vercel expects them (Build Output API, version 3).
+import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { build } from "esbuild";
+import { SECURITY_HEADERS } from "../src/server/headers.ts";
+
+const OUT = ".vercel/output";
+const FUNCTION = `${OUT}/functions/server.func`;
+const json = (file: string, value: unknown) => writeFileSync(file, JSON.stringify(value, null, 2));
+
+rmSync(OUT, { recursive: true, force: true });
+mkdirSync(FUNCTION, { recursive: true });
+cpSync("dist/web", `${OUT}/static`, { recursive: true });
+await build({
+  entryPoints: ["src/server/vercel.ts"],
+  outfile: `${FUNCTION}/index.mjs`,
+  bundle: true,
+  platform: "node",
+  target: "node22",
+  format: "esm",
+  external: ["pg-native"],
+  // pg is written with require().
+  banner: { js: `import { createRequire } from "node:module"; const require = createRequire(import.meta.url);` },
+});
+json(`${FUNCTION}/.vc-config.json`, {
+  runtime: "nodejs24.x",
+  handler: "index.mjs",
+  launcherType: "Nodejs",
+  supportsResponseStreaming: true,
+  regions: ["fra1"], // Next to the database, in Frankfurt.
+  maxDuration: 60,
+});
+json(`${OUT}/config.json`, {
+  version: 3,
+  routes: [
+    { src: "/.*", headers: SECURITY_HEADERS, continue: true },
+    { src: "/assets/.*", headers: { "Cache-Control": "public, max-age=31536000, immutable" }, continue: true },
+    { handle: "filesystem" },
+    { src: "/(api/.*|health)", dest: "/server" },
+  ],
+});
