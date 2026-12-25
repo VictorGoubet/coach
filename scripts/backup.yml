@@ -1,3 +1,4 @@
+# To copy into a private repository, as .github/workflows/backup.yml: see docs/backup.md.
 # One encrypted copy a day, kept 30 days in the Actions tab. On Sundays, with the photos.
 # To turn it on, in Settings > Secrets and variables > Actions: the variable COACH_URL, and the secrets COACH_TOKEN and
 # BACKUP_PASSWORD, to keep in a password manager too: without it, the copy cannot be read.

@@ -5,7 +5,7 @@
 - **If nothing is said, the sessions were done.**
 - **For nutrition, without information, it is unknown.**
 
-## Time (proposed)
+## Time
 - The date and time come from the code, in the person's time zone, and are given again with each message:
   a conversation can stay open for several days.
 - The code computes "today", "tomorrow", "this week", "3 weeks ago".
@@ -13,12 +13,12 @@
 - "I'll do it tomorrow" moves the session. Nothing is late.
 
 ## The program and the week
-- The program is what the person does when nothing gets in the way. Each week starts from it: a session shows on its usual day even when the coach planned nothing.
+- The program is what the person does when nothing gets in the way. Each week starts from it, and a session shows on its usual day even when the coach planned nothing.
 - Life changes a week, not the program: a session cancelled, moved or adapted keeps its reason, and the next week is as usual.
 - A lasting change goes in the program, with its own reason.
 - The page shows this week, the next one and the program apart, and Today says what is planned, cancelled or moved, or that it is a rest day.
 
-## Silence (proposed)
+## Silence
 | Situation | State | Counts in the tracking |
 |---|---|---|
 | Past session, nothing said | Done (assumed) | Yes |
@@ -37,4 +37,4 @@
 - The calorie average only takes complete days, and says how many days it covers.
 - After more than 7 days without a message, the coach asks a single question when the person comes back.
 - When the coach wanted to know how something went, the page can ask it with one notification, between 5 pm and 10 pm, never more than one a day. It is off until it is turned on in the settings, on each device.
-- At the weekly review, the coach sums up what it assumed, and we correct if needed.
+- At the weekly review, the coach sums up what it assumed, and the person corrects if needed.

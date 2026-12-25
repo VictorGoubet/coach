@@ -4,10 +4,10 @@
 
 ## Every night, on GitHub
 In a **private** repository of your own, never a public one nor a fork of this one: anyone can download what a public repository keeps, and the copy refuses to run there. Create an empty private
-repository, put the file `.github/workflows/backup.yml` of this one in it, at the same path, and nothing else. It makes an encrypted copy every night and keeps it for 30 days, with the photos on Sundays.
+repository, put [`scripts/backup.yml`](../scripts/backup.yml) in it as `.github/workflows/backup.yml`, and nothing else. It makes an encrypted copy every night and keeps it for 30 days, with the photos on Sundays.
 To turn it on, in that repository: "Settings", "Secrets and variables", "Actions":
 - in the "Variables" tab, `COACH_URL`, the address of the page;
-- in the "Secrets" tab, `COACH_TOKEN`, as above;
+- in the "Secrets" tab, `COACH_TOKEN`, [the key of the coach](security.md);
 - in the "Secrets" tab, `BACKUP_PASSWORD`, 12 characters or more. **Keep it in the password manager too**: without it, the copies are
   unreadable, for everyone.
 
@@ -38,4 +38,4 @@ With Docker, server stopped and a new volume:
 docker run --rm -v coach-data:/data -v "$PWD/coach.tar.gz:/tmp/coach.tar.gz:ro" coach node scripts/restore.ts /tmp/coach.tar.gz
 ```
 
-This is also the way to move from A to B, or the other way round. The watch has to be connected again.
+This is also the way to move from Vercel to your own machine, or the other way round. The watch has to be connected again.
