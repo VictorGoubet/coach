@@ -2,7 +2,6 @@ import { type ReactNode, useState } from "react";
 import type { Doc } from "../../server/data/model.ts";
 import { api, capital, shortDay, useApi } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
-import { Dishes } from "../parts/Dishes.tsx";
 import { Traits } from "../parts/Traits.tsx";
 import { Confirm } from "../ui/Confirm.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -15,8 +14,8 @@ export function Known() {
   const [archives, setArchives] = useState(false);
   const isArchive = (d: Doc) => !d.active || d.load === "search";
   const order = { always: 0, session: 1, search: 2 };
-  // The goal is in Program, and where they are in Me.
-  const elsewhere = new Set(["goal", "assessment"].map((kind) => data?.findLast((d) => d.active && d.kind.toLowerCase() === kind)?.id));
+  // The goal is in Program, where they are in Me, what they eat in Nutrition.
+  const elsewhere = new Set(["goal", "assessment", "nutrition"].map((kind) => data?.findLast((d) => d.active && d.kind.toLowerCase() === kind)?.id));
   const shown = (data ?? []).filter((d) => !elsewhere.has(d.id)).filter((d) => archives || !isArchive(d)).sort((a, b) => order[a.load] - order[b.load] || a.id - b.id);
   const hidden = (data ?? []).filter(isArchive).length;
   return (
@@ -24,7 +23,6 @@ export function Known() {
       <a className="back" href="#me"><Icon name="back" />{t.tabs.me}</a>
       <header><h1>{t.traits.title}</h1></header>
       <Traits />
-      <Dishes />
       <Alert>{error}</Alert>
       {shown.length > 0 && (
         <>

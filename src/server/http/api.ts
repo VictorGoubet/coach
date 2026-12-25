@@ -14,6 +14,7 @@ import { shownDishes } from "../memory/dishes.ts";
 import { forget } from "../memory/forget.ts";
 import { save } from "../memory/save.ts";
 import { show } from "../memory/show.ts";
+import { nutrition } from "../page/nutrition.ts";
 import { page } from "../page/page.ts";
 import { direction } from "../progress/direction.ts";
 import { evolution } from "../progress/evolution.ts";
@@ -236,6 +237,7 @@ export function createApp(database: Database, credentials: Credentials, options:
     return c.json(await picturesFor(c.get("store"), name, like));
   });
   app.get("/api/dishes", async (c) => c.json(await shownDishes(c.get("store"))));
+  app.get("/api/nutrition", async (c) => c.json(await nutrition(c.get("store"))));
   app.get("/api/traits", async (c) => c.json(await c.get("store").traits()));
   app.get("/api/events", async (c) => c.json(await c.get("store").events()));
   app.get("/api/documents", async (c) => c.json(await c.get("store").documents()));

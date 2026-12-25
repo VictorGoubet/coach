@@ -14,7 +14,7 @@ function between(points: Points, x: number): number {
 /** What a body burns lying still all day, in kcal: Mifflin and St Jeor, 1990. Off by about 10 % for one person. */
 export const restingEnergy = (weight: number, height: number, age: number, sex: Sex) => 10 * weight + 6.25 * height - 5 * age + (sex === "male" ? 5 : -161);
 /** What a day without sport multiplies it by. */
-export const DAILY_LIFE = { "mostly seated": [1.3, 1.5], "mostly on their feet": [1.5, 1.8] } as const;
+export const DAILY_LIFE = { seated: [1.3, 1.5], standing: [1.5, 1.8] } as const;
 
 /** Where someone stands: the share of people they are ahead of, and their points out of 100. */
 export interface Standing {

@@ -5,6 +5,7 @@ import { useApi } from "./lib/client.ts";
 import { setLanguage, t } from "./lib/language.ts";
 import { Known } from "./screens/Known.tsx";
 import { Me } from "./screens/Me.tsx";
+import { Nutrition } from "./screens/Nutrition.tsx";
 import { Photos } from "./screens/Photos.tsx";
 import { Program } from "./screens/Program.tsx";
 import { Ranks } from "./screens/Rank.tsx";
@@ -17,7 +18,7 @@ import { Stats } from "./screens/Trends.tsx";
 import "./style.css";
 import { Icon } from "./ui/Icon.tsx";
 
-const TABS = ["today", "program", "trends", "me"] as const;
+const TABS = ["today", "program", "nutrition", "trends", "me"] as const;
 /** These open from a tab, without one of their own. */
 const UNDER = { next: "program", agreed: "program", history: "trends", photos: "me", known: "me", rank: "me", share: "me", settings: "me" } as const;
 const SCREENS = [...TABS, ...(Object.keys(UNDER) as (keyof typeof UNDER)[]), "session", "planned"] as const;
@@ -71,6 +72,7 @@ function Pages({ onSignOut }: { onSignOut: () => void }) {
       <main key={under === "trends" ? under : `${tab}${id}`}>
         {tab === "today" && <Today />}
         {(tab === "program" || tab === "next" || tab === "agreed") && <Program shown={tab} />}
+        {tab === "nutrition" && <Nutrition />}
         {under === "trends" && <Stats journal={tab === "history"} />}
         {tab === "known" && <Known />}
         {tab === "photos" && <Photos />}

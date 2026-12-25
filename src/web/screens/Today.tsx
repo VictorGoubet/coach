@@ -1,18 +1,17 @@
 import { useEffect, useState } from "react";
-import type { Carded } from "../../server/data/model.ts";
 import type { PageData } from "../../server/page/page.ts";
 import type { SourceStatus } from "../../server/sources/index.ts";
 import { addDays } from "../../server/time.ts";
 import type { WeekItem } from "../../server/training/session.ts";
-import { api, capital, dayMonth, spoken, useApi, weekday, weekdayDay, weekdayLetter } from "../lib/client.ts";
+import { api, capital, dayMonth, useApi, weekday, weekdayDay, weekdayLetter } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
 import { change, isOff, linkTo } from "../lib/week.ts";
 import { Direction } from "../parts/Direction.tsx";
 import { Going, Next, Span } from "../parts/Events.tsx";
+import { Noted } from "../parts/Noted.tsx";
 import { Views } from "../parts/Views.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Alert, Dot, Ring, Waiting } from "../ui/State.tsx";
-import { Text } from "../ui/Text.tsx";
 import { Choices, type Say, SayActions, Tick, useSaid } from "./Session.tsx";
 import { Welcome } from "./Start.tsx";
 
@@ -44,20 +43,6 @@ function SessionCard({ planned: p, today, say, moved = false }: { planned: WeekI
 
 /** The words alone: how they are laid out is for the activity itself. */
 const plain = (text: string) => text.replace(/[*_#`]+/g, "").replace(/^\s*- /, "").replace(/\s*\n+\s*(- )?/g, " · ").trim();
-
-const EFFORT = ["min", "h", "km", "m"];
-
-/** One thing noted, in a line or two. The rest of the words opens under it. */
-function Noted({ entry: e }: { entry: Carded }) {
-  const icon = e.measures.some((m) => EFFORT.includes(m.unit)) ? "check" : e.measures.length ? "trends" : "known";
-  const line = (
-    <>
-      <i><Icon name={icon} /></i>
-      <span><span className="note">{[capital(e.type), e.time].filter(Boolean).join(" · ")}</span><b>{e.title}</b>{e.card.length > 0 && <span className="figures-line">{e.card.map(spoken).join(" · ")}</span>}</span>
-    </>
-  );
-  return e.text ? <details><summary>{line}<Icon name="next" /></summary><Text>{e.text}</Text></details> : <div>{line}</div>;
-}
 
 const dayName = (day: string, today: string) =>
   ({ [today]: t.today, [addDays(today, 1)]: t.tomorrow, [addDays(today, -1)]: t.yesterday })[day] ?? capital(weekday(day));
