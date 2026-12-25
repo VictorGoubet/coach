@@ -39,6 +39,7 @@ export interface Eaten {
   measure: Pick<MeasureRow, "id" | "name" | "subject" | "unit">;
   key: Nutrient | null;
   /** What they agreed on for a day. */
+  /** One figure of calories is a point to stay near, never a floor. */
   target: Range | null;
   /** The target, or what is usually advised for what they eat and weigh. */
   usual: Range | null;
@@ -106,7 +107,7 @@ export async function nutrition(store: Store): Promise<Nutrition> {
     figures.push({
       measure: { id: m.id, name: m.name, subject: m.subject, unit: m.unit },
       key: nutrientOf(m),
-      target: wanted ? { min: wanted.value, max: wanted.max } : null,
+      target: wanted ? { min: wanted.value, max: wanted.max ?? (nutrientOf(m) === "calories" ? wanted.value : null) } : null,
       usual: null,
       days: Object.fromEntries(buckets.flatMap((b) => (b.value === null ? [] : [[b.start, { value: b.value, low: b.low ?? b.value, high: b.high ?? b.value }]]))),
     });

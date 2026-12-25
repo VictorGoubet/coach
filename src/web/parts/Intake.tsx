@@ -1,6 +1,6 @@
 import { type PointerEvent, type ReactNode, useState } from "react";
 import type { Eaten, NutritionDay, Range } from "../../server/page/nutrition.ts";
-import { amount, measureName, rounded, shortDay } from "../lib/client.ts";
+import { amount, capital, measureName, rounded, shortDay } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
 
 /** An estimate to the nearest calorie would lie. */
@@ -25,13 +25,14 @@ const useDay = (count: number) => {
 
 const Key = ({ kind, children }: { kind: string; children: ReactNode }) => <span><i className={`key ${kind}`} /> {children}</span>;
 
-/** Day by day, what was eaten over what was burned. */
+/** Day by day, what was eaten next to what was burned, and to the target when there is one. */
 export function EnergyBalance({ days, eaten }: { days: NutritionDay[]; eaten: Eaten }) {
   const height = 150;
   const [active, over] = useDay(days.length);
   const of = (d: NutritionDay) => eaten.days[d.day];
   const both = days.filter((d) => d.complete && d.burned && of(d));
-  const top = Math.max(1, ...days.flatMap((d) => [of(d)?.value ?? 0, d.burned?.high ?? 0])) * 1.05;
+  const { target } = eaten;
+  const top = Math.max(1, target?.max ?? target?.min ?? 0, ...days.flatMap((d) => [of(d)?.value ?? 0, d.burned?.high ?? 0])) * 1.05;
   const band = WIDTH / days.length;
   const y = (n: number) => height * (1 - n / top);
   const unit = eaten.measure.unit;
@@ -48,17 +49,20 @@ export function EnergyBalance({ days, eaten }: { days: NutritionDay[]; eaten: Ea
         ) : t.nutrition.no_average}
       </p>
       <svg className="intake-chart" viewBox={`0 0 ${WIDTH} ${height}`} role="img" aria-label={t.nutrition.energy} {...over}>
+        {target && <rect x="0" width={WIDTH} y={y(target.max ?? target.min)} height={y(target.min) - y(target.max ?? target.min)} className="target" />}
         {days.map((d, i) => {
           const value = of(d)?.value;
           return value ? <rect key={d.day} x={i * band + band * 0.2} width={band * 0.6} y={y(value)} height={height - y(value)} rx="2.5" className={`${d.complete ? "told" : "supposed"}${active === null || active === i ? "" : " dim"}`} /> : null;
         })}
         {spent.map(({ i, low, high }) => low < high && <rect key={i} x={i * band} width={band} y={y(high)} height={y(low) - y(high)} className="usual" />)}
+        {target && [target.min, target.max ?? target.min].map((n, i) => <line key={i} x1="0" x2={WIDTH} y1={y(n)} y2={y(n)} className="bound" />)}
         <path className="spent" d={spent.map((s, n) => `${n && spent[n - 1]!.i === s.i - 1 ? "L" : "M"}${s.i * band},${y(middle(s))}H${(s.i + 1) * band}`).join("")} />
       </svg>
       <p className="axis-days"><span>{shortDay(days[0]!.day)}</span><span>{shortDay(days.at(-1)!.day)}</span></p>
       <p className="legend balance-key">
         <Key kind="told">{t.nutrition.eaten}</Key>
         {days.some((d) => !d.complete && of(d)) && <Key kind="supposed">{t.nutrition.part}</Key>}
+        {target && <Key kind="target">{capital(t.nutrition.aim(wanted(target, unit)))}</Key>}
         {spent.length > 0 && <Key kind="spent">{t.nutrition.burned}</Key>}
       </p>
       <p className="note">{t.nutrition.energy_note}</p>

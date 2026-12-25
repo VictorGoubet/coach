@@ -8,6 +8,7 @@
   --fill: light-dark(#e7e7ec, #2c2c2e);
   --accent: light-dark(#f4511e, #ff6a3d);
   --supposed: light-dark(#ffc9b5, #7d3a22);
+  --target: light-dark(#23955b, #4fc98a);
   --danger: light-dark(#c4201d, #ff7a70);
   --glass: light-dark(rgb(255 255 255 / 0.92), rgb(44 44 46 / 0.94));
   font: 17px/1.45 -apple-system, system-ui, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
@@ -327,6 +328,9 @@ dd small { display: block; font-size: 0.8125rem; }
 .intake-chart .supposed { fill: var(--supposed); }
 .intake-chart .dim { opacity: 0.4; }
 .intake-chart .usual { shape-rendering: crispEdges; fill: var(--ink); opacity: 0.09; }
+.intake-chart .target { fill: var(--target); opacity: 0.25; }
+.intake-chart .bound { stroke: var(--target); stroke-width: 1; stroke-dasharray: 4 3; }
+.balance-key .target { background: var(--target); }
 .intake-chart .spent { fill: none; stroke: var(--ink); stroke-width: 2; }
 .intake-chart .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .intake-chart .full { fill: var(--accent); }

@@ -58,6 +58,8 @@ test("the balance looks at complete days only, and their own target comes first"
   const seen = async () => (await nutrition(store)).days.slice(-4).map((d) => d.balance && [d.balance.good, d.balance.known, d.balance.off.map((x) => x.name)]);
   assert.deepEqual(await seen(), [[4, 4, []], [1, 4, ["protéines", "lipides", "fibres"]], null, null]);
   assert.deepEqual((await nutrition(store)).week!.off.map((x) => [x.name, x.value]), [["protéines", 90], ["fibres", 20]]);
+  await save(store, { targets: [{ name: "calories", value: 2200, per: "day" }] });
+  assert.deepEqual((await nutrition(store)).figures.find((f) => f.key === "calories")!.target, { min: 2200, max: 2200 }, "calories are never a floor");
   await save(store, { targets: [{ name: "protéines", value: 55, max: 70, per: "day" }] });
   assert.deepEqual((await seen())[1], [2, 4, ["lipides", "fibres"]]);
 });
