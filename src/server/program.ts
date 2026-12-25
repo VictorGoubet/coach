@@ -1,22 +1,19 @@
 import { isDeepStrictEqual } from "node:util";
 import { known } from "./cards.ts";
 import { describeExercise } from "./exercises.ts";
+import type { AgreedSession, Planned } from "./model.ts";
 import { type Option, optionsOf, same } from "./names.ts";
-import { type Adjustment, type Changed, type Exercise, type ProgramInput, type ProgramSpec, UserError, parseExercises } from "./schemas.ts";
-import { addDays, diffDays, longDay, weekStart } from "./time.ts";
-import type { Planned } from "./model.ts";
-import type { Store } from "./store.ts";
-import { normal } from "./vocabulary.ts";
-import type { AgreedSession } from "./model.ts";
-import { sessionNamed } from "./vocabulary.ts";
 import { savePlanned } from "./planned.ts";
+import { type Adjustment, type Changed, type Exercise, type ProgramInput, type ProgramSpec, UserError, parseExercises } from "./schemas.ts";
+import type { Store } from "./store.ts";
+import { addDays, dayNumber, longDay, weekStart } from "./time.ts";
+import { normal, sessionNamed, undecided, withoutNulls } from "./vocabulary.ts";
 
 export interface Program extends ProgramSpec {
   updated_at: string;
   /** Latest first. The first version has no reason to give. */
   changes: { at: string; why: string }[];
 }
-
 
 /** What is over, or no longer in the program, keeps the content it had. */
 async function keepPast(store: Store, before: AgreedSession[], after: AgreedSession[]): Promise<void> {
@@ -54,7 +51,7 @@ export async function asLately(store: Store, title: string, day: string): Promis
 /** Only the given parts change, and null removes one. Every change keeps its reason. */
 export async function saveProgram(store: Store, { why, purge_history, ...change }: ProgramInput): Promise<void> {
   const old = await store.db.get<{ spec: ProgramSpec }>("SELECT spec FROM program WHERE person_id = ? ORDER BY id DESC LIMIT 1", store.personId);
-  const spec = Object.fromEntries(Object.entries({ ...old?.spec, ...change }).filter(([, v]) => v !== null && v !== undefined)) as Partial<ProgramSpec>;
+  const spec = withoutNulls({ ...old?.spec, ...change }) as Partial<ProgramSpec>;
   if (!spec.title) throw new UserError("A program needs a title.");
   if (spec.from && spec.to && spec.to < spec.from) throw new UserError("The program ends before it starts.");
   const changed = !old || !isDeepStrictEqual(old.spec, JSON.parse(JSON.stringify(spec)));
@@ -62,6 +59,7 @@ export async function saveProgram(store: Store, { why, purge_history, ...change 
     if (old && !why) throw new UserError('Say why the program changes, in one sentence for the person: "why".');
     await keepPast(store, old?.spec.sessions ?? [], spec.sessions ?? []);
     await store.db.all("INSERT INTO program (person_id, spec, why, at) VALUES (?, ?, ?, ?)", store.personId, JSON.stringify(spec), old ? why! : "", store.now().toISOString());
+    store.changed();
   }
   if (purge_history) {
     await store.db.all("DELETE FROM program WHERE person_id = ? AND id < (SELECT max(id) FROM program WHERE person_id = ?)", store.personId, store.personId);
@@ -77,7 +75,12 @@ function placeOf(exercises: Exercise[], name: string): number {
   const exact = exercises.findIndex((e) => same(e.name, name));
   return exact < 0 ? exercises.findIndex((e) => optionsOf(e).some((o) => same(o.name, name))) : exact;
 }
-const clean = (e: object) => Object.fromEntries(Object.entries(e).filter(([, v]) => v !== null && v !== undefined));
+
+/** What does as well, with one of them replaced, changed or removed. */
+function orOf(or: NonNullable<Exercise["or"]>, was: string, is: Changed["is"]): object[] | null {
+  const kept = or.map((o) => (typeof o === "string" ? { name: o } : o)).flatMap((o) => (!same(o.name, was) ? [o] : !is ? [] : [withoutNulls(is.name && !same(is.name, was) ? is : { ...o, ...is })]));
+  return kept.length ? kept : null;
+}
 
 /** One exercise replaced, changed, removed or added. */
 function adjusted(exercises: Exercise[], { was, is, after }: Pick<Adjustment, "was" | "is" | "after">): Exercise[] | string {
@@ -87,14 +90,16 @@ function adjusted(exercises: Exercise[], { was, is, after }: Pick<Adjustment, "w
     if (!is?.name) return "To add an exercise, give its name in `is`. To change or remove one, say which one in `was`.";
     const place = after === undefined ? exercises.length - 1 : at(after);
     if (after !== undefined && place < 0) return `No exercise is called "${after}". ${there}`;
-    return parseExercises(exercises.toSpliced(place + 1, 0, clean(is) as Exercise));
+    return parseExercises(exercises.toSpliced(place + 1, 0, withoutNulls(is) as Exercise));
   }
   const place = at(was);
   if (place < 0) return `No exercise is called "${was}". ${there}`;
+  const found = exercises[place]!;
+  if (!same(found.name, was)) return parseExercises(exercises.with(place, withoutNulls({ ...found, or: orOf(found.or!, was, is ?? null) }) as Exercise));
   if (!is) return exercises.toSpliced(place, 1);
-  const old: Record<string, unknown> = { ...exercises[place]! };
-  if (is.name && !same(is.name, exercises[place]!.name)) for (const key of OWN) delete old[key];
-  return parseExercises(exercises.with(place, clean({ ...old, ...is }) as Exercise));
+  const old: Record<string, unknown> = { ...found };
+  if (is.name && !same(is.name, found.name)) for (const key of OWN) delete old[key];
+  return parseExercises(exercises.with(place, withoutNulls({ ...old, ...is }) as Exercise));
 }
 
 /** What was really done of a session: one thing of each choice, the first unless they said which, and what was not as planned. */
@@ -104,25 +109,23 @@ export function done(exercises: Exercise[], except: Changed[]): Option[] {
     const { was, is } = change;
     const place = was === undefined ? -1 : placeOf(list, was);
     const option = is && place >= 0 ? optionsOf(list[place]!).find((o) => same(o.name, is.name ?? was!)) : undefined;
-    const next = option ? parseExercises(list.with(place, clean({ ...option, ...is, name: option.name }) as Exercise)) : adjusted(list, change);
+    const next = option ? parseExercises(list.with(place, withoutNulls({ ...option, ...is, name: option.name }) as Exercise)) : adjusted(list, place < 0 ? change : { ...change, was: list[place]!.name });
     if (typeof next === "string") throw new UserError(`As planned, except: ${next}`);
     list = next;
   }
   return list.map((e) => optionsOf(e)[0]!);
 }
 
-const weekday = (day: string) => diffDays(weekStart(day), day) + 1;
-
 /** One session of the program changed without sending the others. Those to come keep its name, and move with its days. */
 async function reshape(store: Store, session: AgreedSession, sessions: AgreedSession[], set: NonNullable<Adjustment["set"]>, coming: Planned[], why: string | undefined): Promise<number[]> {
-  const next = Object.fromEntries(Object.entries({ ...session, ...set }).filter(([, v]) => v !== null && v !== undefined)) as AgreedSession;
+  const next = withoutNulls({ ...session, ...set }) as AgreedSession;
   const other = sessionNamed(sessions, next.title);
   if (other && other !== session) throw new UserError(`Adjust: another session is already called "${next.title}".`);
   const [gone, added] = [(session.days ?? []).filter((d) => !next.days?.includes(d)), (next.days ?? []).filter((d) => !session.days?.includes(d))];
   const today = await store.today();
   const changed: number[] = [];
   for (const p of coming) {
-    const day = p.start === p.end ? added[gone.indexOf(weekday(p.start))] : undefined;
+    const day = p.start === p.end ? added[gone.indexOf(dayNumber(p.start))] : undefined;
     const start = day === undefined ? p.start : addDays(weekStart(p.start), day - 1);
     const change = { ...(start !== p.start && start >= today ? { start, end: start } : {}), ...(next.title === session.title ? {} : { title: next.title }) };
     if (Object.keys(change).length) await savePlanned(store, { id: p.id, ...change });
@@ -149,7 +152,7 @@ export async function adjust(store: Store, changes: Adjustment[]): Promise<numbe
     if (change.planned_id !== undefined) {
       const [item] = await store.plannedById([change.planned_id]);
       if (!item) throw new UserError(`Planned item ${change.planned_id} does not exist.`, 404);
-      if (item.choices.length && item.chosen === null) throw new UserError(`Adjust: "${item.title}" has several ways to go. Choose one first, or change its \`choices\`.`);
+      if (undecided(item)) throw new UserError(`Adjust: "${item.title}" has several ways to go. Choose one first, or change its \`choices\`.`);
       await write(item.id, must(adjusted(item.exercises, change)));
       continue;
     }

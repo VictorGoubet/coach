@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "./client.ts";
 import { t } from "./language.ts";
+import { Alert } from "./State.tsx";
+import { Toggle } from "./Toggle.tsx";
 
 const able = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 /** An iPhone only notifies from the home screen. */
@@ -45,11 +47,8 @@ export function Reminders() {
   return (
     <>
       <h2 className="group">{t.reminders.title}</h2>
-      <section className="documents">
-        <label className="line">{t.reminders.turn_on}<input type="checkbox" checked={on} disabled={busy || !able()} onChange={(e) => change(e.target.checked)} /></label>
-      </section>
-      {error && <p className="alert">{error}</p>}
-      <p className="note">{able() ? t.reminders.note : toInstall() ? t.reminders.install : t.reminders.unsupported}</p>
+      <Alert>{error}</Alert>
+      <Toggle label={t.reminders.turn_on} note={able() ? t.reminders.note : toInstall() ? t.reminders.install : t.reminders.unsupported} checked={on} disabled={busy || !able()} onChange={change} />
     </>
   );
 }

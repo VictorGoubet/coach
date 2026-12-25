@@ -3,6 +3,7 @@ import type { Axis, Profile, Rank } from "../server/profile.ts";
 import { amount, spoken, useApi } from "./client.ts";
 import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
+import { Waiting } from "./State.tsx";
 
 /** From the lowest to the highest, light then dark. */
 export const COLORS: readonly (readonly [string, string])[] = [
@@ -56,8 +57,7 @@ export function Ranks() {
     <>
       <a className="back" href="#me"><Icon name="back" />{t.tabs.me}</a>
       <header><h1>{t.me.pyramid}</h1></header>
-      {error && <p className="alert">{error}</p>}
-      {!data && !error && <p className="empty">{t.loading}</p>}
+      <Waiting data={data} error={error} />
       {rank && (
         <>
           <section><Pyramid rank={rank} /></section>

@@ -1,7 +1,7 @@
 // The coach's tools, shared by bin/coach and by the platform. No dependency on purpose: a fresh container must be able to run them right away.
 import { randomUUID } from "node:crypto";
 
-export const SLOW_MS = 60_000;
+const SLOW_MS = 60_000;
 
 /** The platform answered and refused: worth showing, useless to retry. */
 export class Refused extends Error {}
@@ -17,6 +17,7 @@ const string = (description) => ({ type: "string", description });
 const list = (description, items) => ({ type: "array", description, items });
 const [ids, items] = [{ type: "integer" }, { type: "object" }];
 const kinds = { type: "string", enum: ["entry", "planned", "document", "message", "event"] };
+const LISTS = ["dishes", "documents", "events", "exercises", "measures", "pending", "photos", "program", "traits"];
 const text = (value) => [{ type: "text", text: value }];
 
 /**
@@ -90,10 +91,10 @@ export const toolsOf = ({ request, get, post, session, readFile }) => ({
   },
   list: {
     ...object("Gives the full list of documents, events of their life, measures followed (subject: number), pending messages, photos, traits, the program, the dishes, or the card of each exercise (usual load, last time, best, progress, name of its picture). `pending` leaves out the messages of the last ten minutes: the conversation they were said in handles them.", {
-      what: { type: "string", enum: ["dishes", "documents", "events", "exercises", "measures", "pending", "photos", "program", "traits"] },
+      what: { type: "string", enum: LISTS },
     }, ["what"]),
     run: async ({ what }) => {
-      if (!["dishes", "documents", "events", "exercises", "measures", "pending", "photos", "program", "traits"].includes(what)) throw new Refused("unknown list");
+      if (!LISTS.includes(what)) throw new Refused("unknown list");
       return text(await get(what === "measures" ? "measures?by=name" : what));
     },
   },

@@ -4,6 +4,7 @@ import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
 import { COLORS, useRanked } from "./Rank.tsx";
 import { portrait, shapeOf } from "./Silhouette.tsx";
+import { Waiting } from "./State.tsx";
 
 type Part = "silhouette" | "rank" | "figures" | "clear";
 interface Figure {
@@ -148,8 +149,7 @@ export function Share() {
     <>
       <a className="back" href="#me"><Icon name="back" />{t.tabs.me}</a>
       <header><h1>{t.me.share_title}</h1></header>
-      {error && <p className="alert">{error}</p>}
-      {!image && !error && <p className="empty">{t.loading}</p>}
+      <Waiting data={image} error={error} />
       {image && (
         <>
           <img className="story" src={image.url} alt={t.me.preview} />

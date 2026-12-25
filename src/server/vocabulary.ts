@@ -1,5 +1,5 @@
 import { type Language, type WatchKey, LANGUAGES, LANGUAGE_CODES } from "../languages/index.ts";
-import type { AgreedSession, MeasureRow } from "./model.ts";
+import type { AgreedSession, MeasureRow, Planned } from "./model.ts";
 
 export const normal = (value: string) =>
   value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -47,3 +47,9 @@ export const unwanted = (m: { name: string; subject?: string | null | undefined 
 
 /** The one of that name, whatever the case and the accents. */
 export const sessionNamed = (sessions: AgreedSession[] | undefined, title: string) => sessions?.find((s) => normal(s.title) === normal(title));
+
+/** It depends on how they are, and nobody said yet. */
+export const undecided = ({ choices, chosen }: Pick<Planned, "choices" | "chosen">) => choices.length > 0 && chosen === null;
+
+/** Null removes a field. */
+export const withoutNulls = (value: object) => Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null && v !== undefined));

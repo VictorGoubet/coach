@@ -1,8 +1,8 @@
+import type { LifeEvent } from "../server/model.ts";
 import { addDays, diffDays } from "../server/time.ts";
 import { amount, capital, shortDay, useApi } from "./client.ts";
 import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
-import type { LifeEvent } from "../server/model.ts";
 
 export const covers = (e: Pick<LifeEvent, "start" | "end">, from: string, to = from) => e.start <= to && (e.end ?? "9999") >= from;
 

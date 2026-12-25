@@ -8,6 +8,18 @@ function inline(text: string): ReactNode[] {
 
 const cells = (line: string) => line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
 
+/** A table that scrolls on its own when the screen is narrow. */
+export function Grid({ columns, rows }: { columns: string[]; rows: string[][] }) {
+  return (
+    <div className="scroll">
+      <table>
+        <thead><tr>{columns.map((c, n) => <th key={n}>{inline(c)}</th>)}</tr></thead>
+        <tbody>{rows.map((r, n) => <tr key={n}>{r.map((c, m) => <td key={m}>{inline(c)}</td>)}</tr>)}</tbody>
+      </table>
+    </div>
+  );
+}
+
 /** The small part of Markdown the coach uses. Everything is text: no HTML is ever interpreted. */
 export function Text({ children }: { children: string }) {
   const blocks: ReactNode[] = [];
@@ -29,15 +41,8 @@ export function Text({ children }: { children: string }) {
       blocks.push(<ol key={key}>{take(/^\s*\d+[.)] /).map((l, n) => <li key={n}>{inline(l.replace(/^\s*\d+[.)] /, ""))}</li>)}</ol>);
     } else if (/^\s*\|/.test(line)) {
       const key = i;
-      const [head, ...rows] = take(/^\s*\|/).filter((l) => !/^[\s|:-]+$/.test(l)).map(cells);
-      blocks.push(
-        <div className="scroll" key={key}>
-          <table>
-            <thead><tr>{head?.map((c, n) => <th key={n}>{inline(c)}</th>)}</tr></thead>
-            <tbody>{rows.map((r, n) => <tr key={n}>{r.map((c, m) => <td key={m}>{inline(c)}</td>)}</tr>)}</tbody>
-          </table>
-        </div>,
-      );
+      const [columns = [], ...rows] = take(/^\s*\|/).filter((l) => !/^[\s|:-]+$/.test(l)).map(cells);
+      blocks.push(<Grid key={key} columns={columns} rows={rows} />);
     } else blocks.push(<p key={i++}>{inline(line)}</p>);
   }
   return <div className="text">{blocks}</div>;

@@ -5,9 +5,10 @@ import { Icon } from "./Icon.tsx";
 import { Correctable } from "./Known.tsx";
 import { t } from "./language.ts";
 import { LatestPhotos } from "./Photos.tsx";
-import { AboutYou } from "./Settings.tsx";
 import { RankCard } from "./Rank.tsx";
+import { AboutYou } from "./Settings.tsx";
 import { Silhouette, shapeOf } from "./Silhouette.tsx";
+import { Waiting } from "./State.tsx";
 
 export function Me() {
   const { data, error, reload } = useApi<Profile>("profile");
@@ -18,8 +19,7 @@ export function Me() {
         <h1>{t.tabs.me}</h1>
         <a className="gear" href="#settings" aria-label={t.settings}><Icon name="settings" /></a>
       </header>
-      {error && <p className="alert">{error}</p>}
-      {!data && !error && <p className="empty">{t.loading}</p>}
+      <Waiting data={data} error={error} />
       {data && (
         <>
           <div className="you">
@@ -73,9 +73,9 @@ function BodyCard({ body, goal, person }: { body: Body; goal: Profile["body_goal
           </div>
         )}
         <dl>
-          <div><dt>{t.me.weight}</dt><dd>{amount(shown.weight)} <small>{"kg"}</small></dd></div>
+          <div><dt>{t.me.weight}</dt><dd>{amount(shown.weight)} <small>kg</small></dd></div>
           <div><dt><i className="key fat" />{t.me.fat}</dt><dd>{share}<small>{t.me.about(amount(fat))}</small></dd></div>
-          <div><dt><i className="key lean" />{t.me.lean}</dt><dd>{amount(shown.weight - fat)} <small>{"kg"}</small></dd></div>
+          <div><dt><i className="key lean" />{t.me.lean}</dt><dd>{amount(shown.weight - fat)} <small>kg</small></dd></div>
         </dl>
         <p className="note">{ahead ? t.me.goal_note : t.me.from[body.from]}</p>
         <p className="note">{t.me.healthy(...body.healthy)}</p>

@@ -1,9 +1,9 @@
 import { type Block, blocks } from "./cards.ts";
-import { UserError } from "./schemas.ts";
-import { addDays, diffDays, weekStart } from "./time.ts";
 import type { AgreedSession, Planned } from "./model.ts";
 import { program } from "./program.ts";
+import { UserError } from "./schemas.ts";
 import { type Store, pausing } from "./store.ts";
+import { addDays, dayNumber, weekStart } from "./time.ts";
 import { normal, sessionNamed } from "./vocabulary.ts";
 
 /** One session of the week as it really goes: from the program, unless something was planned, moved or cancelled. */
@@ -24,7 +24,6 @@ export interface Week {
   items: WeekItem[];
 }
 
-const dayNumber = (day: string) => diffDays(weekStart(day), day) + 1;
 
 /** The program laid over a week, with what was changed that week only, then what was added to it. */
 export async function week(store: Store, from?: string): Promise<Week> {

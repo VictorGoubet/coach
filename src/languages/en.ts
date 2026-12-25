@@ -37,7 +37,6 @@ export const en = {
     choose: "Choose a password for your page. Your password manager can keep it.",
     password: "12 characters or more",
     go: "Let's go",
-    welcome: "Welcome",
     hello: "Say hello to your coach",
     how: "Open a new conversation where you installed it, and write “hello”. It introduces itself, asks you a few questions, and you answer the way you talk.",
     phone: "Talk to it from my phone",
@@ -224,7 +223,6 @@ export const en = {
     noted: "Noted that day",
   },
   session: {
-    all: "All",
     done: "Done",
     not_done: "Not done",
     tick: (title: string): string => `Mark "${title}" as done`,
@@ -347,7 +345,6 @@ export const en = {
     plan: "Pick one, and ask your coach to work it into your program.",
     nothing: "Everything measured is already at its best. Keep going.",
     unproven: (n: number, names: string): string => `This high up, proof is needed: ${n} more measure${n > 1 ? "s" : ""} to know among ${names}.`,
-    place: (n: number, total: number): string => `Rank ${n} of ${total}`,
     share: "Share",
     share_title: "To share",
     share_note: "The image is made on your device and only leaves it if you share it. Your weight and body fat are never written on it.",
@@ -555,7 +552,6 @@ export const en = {
   },
 
   trends: {
-    plan: "Planned and done",
     plan_of: (n: number) => `of ${n} planned`,
     plan_lines: { done: "Done", planned: "Planned" },
     evolution: "Progress",

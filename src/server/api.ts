@@ -2,34 +2,34 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { Refused } from "../../bin/tools.js";
 import { exportArchive } from "./archive.ts";
 import { Auth, type Credentials } from "./auth.ts";
+import { allCards, picturesFor } from "./cards.ts";
 import { HOOK_LIMIT, essential, more, turn } from "./context.ts";
 import type { Database } from "./db.ts";
-import { SECURITY_HEADERS } from "./headers.ts";
-import { allCards, picturesFor } from "./cards.ts";
+import { direction } from "./direction.ts";
 import { shownDishes } from "./dishes.ts";
-import { publicKey } from "./push.ts";
-import { type Sending, listen, remind } from "./reminders.ts";
-import { Refused } from "../../bin/tools.js";
+import { evolution } from "./evolution.ts";
+import { forget } from "./forget.ts";
+import { SECURITY_HEADERS } from "./headers.ts";
 import { answer } from "./mcp.ts";
+import type { Author, MeasureRow } from "./model.ts";
 import { page } from "./page.ts";
 import { readPicture } from "./pictures.ts";
 import { goalsOf, profile } from "./profile.ts";
-import { sessionPage, week } from "./session.ts";
+import { program } from "./program.ts";
+import { publicKey } from "./push.ts";
+import { type Sending, listen, remind, unlisten } from "./reminders.ts";
+import { save } from "./save.ts";
 import { type MessageInput, UserError, messageSchema, parse } from "./schemas.ts";
+import { sessionPage, week } from "./session.ts";
+import { show } from "./show.ts";
 import { type SourceOptions, Sources } from "./sources/index.ts";
 import { stats } from "./stats.ts";
-import { addDays, isDay } from "./time.ts";
-import { direction } from "./direction.ts";
-import { evolution } from "./evolution.ts";
-import { trend } from "./trends.ts";
-import type { Author, MeasureRow } from "./model.ts";
-import { program } from "./program.ts";
 import { Store } from "./store.ts";
-import { save } from "./save.ts";
-import { forget } from "./forget.ts";
-import { show } from "./show.ts";
+import { addDays, isDay } from "./time.ts";
+import { trend } from "./trends.ts";
 
 const COOKIE = "coach";
 const COOKIE_OPTIONS = { path: "/", httpOnly: true, secure: true, sameSite: "Strict" } as const;
@@ -111,8 +111,7 @@ export function createApp(database: Database, credentials: Credentials, options:
 
   /** The coach's tools for any app that speaks the Model Context Protocol, with the coach's key. */
   app.all("/mcp", json, async (c) => {
-    const authorization = c.req.header("Authorization") ?? "";
-    const bearer = authorization.match(/^Bearer (.+)$/i)?.[1];
+    const bearer = bearerOf(c);
     if (!bearer || !(await withAuth(async (auth) => auth.checkToken(bearer)))) return c.json({ error: "The coach's key is missing or wrong." }, 401, { "WWW-Authenticate": "Bearer" });
     if (c.req.method !== "POST") return c.body(null, 405, { Allow: "POST" });
     const request = async (method: string, route: string, body?: string | Uint8Array) => {
@@ -132,7 +131,7 @@ export function createApp(database: Database, credentials: Credentials, options:
   });
 
   app.use("/api/*", async (c, next) => {
-    const bearer = c.req.header("Authorization")?.match(/^Bearer (.+)$/)?.[1];
+    const bearer = bearerOf(c);
     const cookie = getCookie(c, COOKIE);
     if (bearer && (await withAuth(async (auth) => auth.checkToken(bearer)))) c.set("author", "coach");
     else if (cookie && (await withAuth((auth) => auth.checkSession(cookie)))) {
@@ -273,7 +272,7 @@ export function createApp(database: Database, credentials: Credentials, options:
     return c.json({ ok: true });
   });
   app.delete("/api/notifications", json, async (c) => {
-    await c.get("store").db.all("DELETE FROM push_subscription WHERE endpoint = ?", String((await c.req.json<{ endpoint?: unknown }>()).endpoint));
+    await unlisten(c.get("store"), String((await c.req.json<{ endpoint?: unknown }>()).endpoint));
     return c.json({ ok: true });
   });
 
@@ -305,6 +304,8 @@ const byName = (measures: MeasureRow[]) =>
     const common = { name, unit, daily, ...(description ? { description } : {}), ...(domain ? { domain } : {}) };
     return found.length === 1 ? { id, ...common, ...(subject === null ? {} : { subject }), ...(aliases.length ? { aliases } : {}) } : { ...common, subjects: Object.fromEntries(found.map((m) => [m.subject ?? "", m.id])) };
   });
+
+const bearerOf = (c: Context) => c.req.header("Authorization")?.match(/^Bearer (.+)$/i)?.[1];
 
 function number(c: Context, name: string): number {
   const value = Number(c.req.param(name));

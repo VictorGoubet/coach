@@ -1,9 +1,9 @@
-import { type ChangeEvent, useRef, useState } from "react";
-import { api, capital, fullDay, shortDay, useApi } from "./client.ts";
+import { type ChangeEvent, useState } from "react";
+import type { Photo } from "../server/model.ts";
+import { api, capital, fullDay, localToday, shortDay, useApi } from "./client.ts";
 import { Confirm } from "./Confirm.tsx";
 import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
-import type { Photo } from "../server/model.ts";
 
 const MAX_SIDE = 2048;
 
@@ -17,8 +17,6 @@ async function prepare(file: File): Promise<Blob> {
   canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
   return new Promise((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error("conversion"))), "image/jpeg", 0.88));
 }
-
-const localToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 
 export function Photos() {
   const { data, error, reload } = useApi<Photo[]>("photos");
@@ -86,9 +84,8 @@ export function LatestPhotos({ quiet }: { quiet: boolean }) {
 }
 
 function Viewer({ photo, onClose }: { photo: Photo; onClose: (changed: boolean) => void }) {
-  const opened = useRef(false);
   const show = (dialog: HTMLDialogElement | null) => {
-    if (dialog && !opened.current) (dialog.showModal(), (opened.current = true));
+    if (dialog && !dialog.open) dialog.showModal();
   };
   return (
     <dialog className="viewer" ref={show} onCancel={() => onClose(false)}>

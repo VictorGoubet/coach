@@ -3,14 +3,14 @@ import { test } from "node:test";
 import { allCards } from "../src/server/cards.ts";
 import { essential, more } from "../src/server/context.ts";
 import { direction } from "../src/server/direction.ts";
+import { forget } from "../src/server/forget.ts";
+import { save } from "../src/server/save.ts";
+import { show } from "../src/server/show.ts";
 import { rhythmOf } from "../src/server/sources/fit.ts";
 import { stats } from "../src/server/stats.ts";
 import { addDays } from "../src/server/time.ts";
-import { fakeStore } from "./helpers.ts";
-import { save } from "../src/server/save.ts";
-import { forget } from "../src/server/forget.ts";
-import { show } from "../src/server/show.ts";
 import { saveActivities } from "../src/server/watch.ts";
+import { fakeStore } from "./helpers.ts";
 
 
 const TODAY = "2026-12-24";
@@ -37,6 +37,26 @@ test("the verdict answers for the first goal, never from a figure tied to someth
   assert.equal((await direction(store))!.verdict, "forward");
   await save(store, { person: { body: false } });
   assert.deepEqual((await direction(store))!.goals, [], "a goal of the body is hidden with it");
+});
+
+test("the loads of two months tell of strength, however often they train", async () => {
+  const { store } = await fakeStore();
+  await save(store, {
+    program: { title: "Force", sessions: [{ title: "Tirage", exercises: [{ name: "traction lestée", sets: 1, reps: 5, load: 10 }] }] }, goals: [{ title: "Force", strength: true }],
+    measures: [{ name: "charge", subject: "traction lestée", unit: "kg", daily: "max" }],
+    entries: Array.from({ length: 40 }, (_, i) => ({ type: "musculation", title: "Tirage", day: addDays(TODAY, i - 40), measures: [{ name: "charge", subject: "traction lestée", value: 10 + i / 4 }] })),
+  });
+  assert.equal((await direction(store))!.goals[0]!.way, 1);
+});
+
+test("a goal to stay the same is a range, and being in it is the right way", async () => {
+  const { store } = await fakeStore();
+  await save(store, {
+    measures: [{ name: "masse musculaire", unit: "kg", daily: "mean" }], targets: [{ name: "masse musculaire", value: 59, max: 61 }], goals: [{ title: "Garder mon muscle", measures: [{ name: "masse musculaire" }] }],
+    entries: rising("masse musculaire", [60, 60.2, 59.9, 60.1, 60]),
+  });
+  assert.deepEqual((await direction(store))!.goals.map((g) => g.way), [1]);
+  assert.match(await essential(store), /masse musculaire in the range they want to stay in/);
 });
 
 test("a goal follows its measure when two are merged, and loses it when it is erased", async () => {

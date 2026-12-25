@@ -1,6 +1,6 @@
 import { LANGUAGES, LANGUAGE_CODES, type WatchKey } from "../languages/index.ts";
-import type { Exercise, Reduction } from "./schemas.ts";
 import type { NamedValue } from "./model.ts";
+import type { Exercise, Reduction } from "./schemas.ts";
 import { normal } from "./vocabulary.ts";
 
 /** What there is to say of an exercise, and of the muscle it works. */
@@ -37,6 +37,9 @@ export function optionsOf({ or = [], pick: _pick, circuit: _circuit, ...first }:
   const { sets, reps, unit, rest } = first;
   return [first, ...or.map((o) => ({ ...(sets === undefined ? {} : { sets }), ...(reps === undefined ? {} : { reps }), ...(unit === undefined ? {} : { unit }), ...(rest === undefined ? {} : { rest }), ...(typeof o === "string" ? { name: o } : o) }))];
 }
+
+/** A figure or a range, as a range. */
+export const ends = (v: number | [number, number]): [number, number] => (typeof v === "number" ? [v, v] : v);
 
 /** What was done of one exercise. */
 export interface Did {

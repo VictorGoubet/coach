@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { save } from "../src/server/save.ts";
 import { stats } from "../src/server/stats.ts";
 import { addDays } from "../src/server/time.ts";
 import { fakeStore } from "./helpers.ts";
-import { save } from "../src/server/save.ts";
 
 const km = (value: number) => [{ name: "distance", value }];
 const run = (start: string) => ({ title: "Run", type: "run", start, silence: "done" as const, measures: km(10) });

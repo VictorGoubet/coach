@@ -46,7 +46,6 @@ export const fr: Texts = {
     choose: "Choisis un mot de passe pour ta page. Ton gestionnaire de mots de passe peut le garder.",
     password: "12 caractères au minimum",
     go: "C'est parti",
-    welcome: "Bienvenue",
     hello: "Dis bonjour à ton coach",
     how: "Ouvre une nouvelle conversation là où tu l'as installé, et écris « bonjour ». Il se présente, te pose quelques questions, et tu réponds comme tu parles.",
     phone: "Lui parler depuis mon téléphone",
@@ -233,7 +232,6 @@ export const fr: Texts = {
     noted: "Noté ce jour-là",
   },
   session: {
-    all: "Tout",
     done: "C'est fait",
     not_done: "Pas faite",
     tick: (title) => `Marquer « ${title} » comme faite`,
@@ -355,7 +353,6 @@ export const fr: Texts = {
     plan: "Choisis-en un, et demande à ton coach de le glisser dans ton programme.",
     nothing: "Tout ce qu'on mesure est déjà au mieux. Garde le rythme.",
     unproven: (n, names) => `À cette hauteur, il faut des preuves : encore ${n} mesure${s(n)} à connaître parmi ${names}.`,
-    place: (n, total) => `Rang ${n} sur ${total}`,
     share: "Partager",
     share_title: "À partager",
     share_note: "L'image est faite sur ton appareil et ne part que si tu la partages. Ton poids et ta masse grasse n'y sont jamais écrits.",
@@ -574,7 +571,6 @@ export const fr: Texts = {
   },
 
   trends: {
-    plan: "Prévu et fait",
     plan_of: (n) => `sur ${n} prévue${s(n)}`,
     plan_lines: { done: "Fait", planned: "Prévu" },
     evolution: "Évolution",

@@ -115,12 +115,12 @@ void main() {
 }`;
 
 /** Kilos of fat, spread over the skin of someone of this height, in units of height. */
-export const fatLayer = ({ weight, fat, height }: Pick<Shape, "weight" | "fat" | "height">) => 0.00104 * ((weight * fat) / 100 / (height / 100) ** 2);
+const fatLayer = ({ weight, fat, height }: Pick<Shape, "weight" | "fat" | "height">) => 0.00104 * ((weight * fat) / 100 / (height / 100) ** 2);
 const BELLY = 2.6;
 const trunk = (lean: number) => Math.sqrt(lean) ** 1.1;
 
 /** How much thicker or thinner the belly is than the figures alone would give: a waist in centimetres says it better than photos. */
-export function bellyOf(waist: number | null, { weight, fat, height, lean, build }: Omit<Shape, "belly" | "sex">): number {
+function bellyOf(waist: number | null, { weight, fat, height, lean, build }: Omit<Shape, "belly" | "sex">): number {
   if (waist === null) return (build.belly ?? 1) ** 2;
   const radius = waist / height / (2 * Math.PI) - 0.061 * trunk(lean);
   return Math.min(2, Math.max(0.4, radius / (BELLY * fatLayer({ weight, fat, height }))));

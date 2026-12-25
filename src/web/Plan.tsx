@@ -4,6 +4,7 @@ import type { Did, Option } from "../server/names.ts";
 import type { Exercise } from "../server/schemas.ts";
 import { api, amount, capital, spoken } from "./client.ts";
 import { t } from "./language.ts";
+import { Alert } from "./State.tsx";
 import { Text } from "./Text.tsx";
 
 /** "- Bench press: 4 × 8" reads best as a name and what to do, side by side. */
@@ -31,6 +32,9 @@ export function dose({ sets, reps, unit, load, effort, per_hand }: Pick<Option, 
   return [work, weight && (per_hand ? `${weight} ${t.session.per_hand}` : weight), effort].filter(Boolean).join(" · ");
 }
 
+/** What was done, a load of zero being none. */
+export const did = (d: Did) => dose({ sets: d.sets ?? undefined, reps: d.reps ?? undefined, load: d.load || undefined });
+
 /** One tap says that the watch meant this exercise. */
 export function PlannedAndDone({ compared, entry, onChange }: { compared: Compared[]; entry: number; onChange: () => void }) {
   const [error, setError] = useState("");
@@ -39,19 +43,18 @@ export function PlannedAndDone({ compared, entry, onChange }: { compared: Compar
   return (
     <section>
       <h3>{t.program.planned_and_done}</h3>
-      {error && <p className="alert">{error}</p>}
+      <Alert>{error}</Alert>
       <dl>
         {compared.map(({ planned, done, maybe }, i) => (
           <div key={i}>
             <dt>
               {done ? capital(done.name) : names(planned)}<small>{t.program.planned(dose(planned) || names(planned))}</small>
-              {maybe && <small>{t.session.watch_saw([maybe.name, seen(maybe)].filter(Boolean).join(", "), maybe.as)} <button className="inline" onClick={() => confirm(maybe.name, maybe.as)}>{t.session.yes}</button></small>}
+              {maybe && <small>{t.session.watch_saw([maybe.name, did(maybe)].filter(Boolean).join(", "), maybe.as)} <button className="inline" onClick={() => confirm(maybe.name, maybe.as)}>{t.session.yes}</button></small>}
             </dt>
-            <dd>{done ? seen(done) : <span className="note">{t.program.not_noted}</span>}</dd>
+            <dd>{done ? did(done) : <span className="note">{t.program.not_noted}</span>}</dd>
           </div>
         ))}
       </dl>
     </section>
   );
 }
-const seen = (d: Did) => dose({ sets: d.sets ?? undefined, reps: d.reps ?? undefined, load: d.load ?? undefined });

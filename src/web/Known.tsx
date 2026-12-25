@@ -1,12 +1,13 @@
 import { type ReactNode, useState } from "react";
+import type { Doc } from "../server/model.ts";
 import { api, capital, shortDay, useApi } from "./client.ts";
-import { Dishes } from "./Dishes.tsx";
 import { Confirm } from "./Confirm.tsx";
+import { Dishes } from "./Dishes.tsx";
 import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
+import { Alert } from "./State.tsx";
 import { Text } from "./Text.tsx";
 import { Traits } from "./Traits.tsx";
-import type { Doc } from "../server/model.ts";
 
 /** Everything the coach remembers, to read and to correct. */
 export function Known() {
@@ -24,7 +25,7 @@ export function Known() {
       <header><h1>{t.traits.title}</h1></header>
       <Traits />
       <Dishes />
-      {error && <p className="alert">{error}</p>}
+      <Alert>{error}</Alert>
       {shown.length > 0 && (
         <>
           <h2 className="group">{t.coach_knows}</h2>
@@ -78,10 +79,10 @@ export function Correctable({ doc, onChange, children, brief }: { doc: Doc; onCh
   return (
     <>
       <textarea aria-label={doc.title} value={draft} rows={Math.min(24, draft.split("\n").length + 4)} onChange={(e) => setDraft(e.target.value)} />
-      {error && <p className="alert">{error}</p>}
+      <Alert>{error}</Alert>
       <div className="actions">
         <button className="primary" onClick={save}>{t.save}</button>
-        <button className="quiet" onClick={() => setDraft(null)}>{t.cancel}</button>
+        <button onClick={() => setDraft(null)}>{t.cancel}</button>
       </div>
     </>
   );

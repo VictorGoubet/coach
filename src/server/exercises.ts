@@ -1,10 +1,10 @@
 import { LANGUAGES } from "../languages/index.ts";
 import { type Card, cards, cardOf, muscleKey } from "./cards.ts";
-import { type Did, type ExerciseFigure, FIGURES, type Option, didOf, kindOf, near, optionsOf, same } from "./names.ts";
-import { type Correction, type Exercise, UserError } from "./schemas.ts";
 import type { MeasureRow, NamedValue } from "./model.ts";
+import { type Did, type ExerciseFigure, FIGURES, type Option, didOf, ends, kindOf, near, optionsOf, same } from "./names.ts";
+import { type Correction, type Exercise, UserError } from "./schemas.ts";
 import { type Store, BELIEVED } from "./store.ts";
-import { watchKey } from "./vocabulary.ts";
+import { DETAILS, watchKey } from "./vocabulary.ts";
 import { watchMeasure } from "./watch.ts";
 
 const TOLD = ["sets", "reps", "load"] as const;
@@ -31,7 +31,8 @@ export async function correctExercises(store: Store, corrections: Correction[], 
       if (row.replaced_by) throw new UserError(`Entry ${entry} was already replaced by ${row.replaced_by}. Correct that one.`);
       const { gear, ...figures } = c;
       const onlyGear = gear !== undefined && Object.keys(figures).every((k) => k === "entry_id" || k === "was");
-      const names = await exercisesOf(store, entry, onlyGear);
+      const rows = await rowsOf(store, entry);
+      const names = onlyGear ? subjectsOf(rows.filter((r) => watchKey(r.measure) !== FIGURES.muscle.key)) : exercisesOf(rows);
       names.forEach((n) => known.add(n));
       const was = c.was === undefined ? undefined : names.find((n) => same(n, c.was!));
       if (c.was !== undefined && was === undefined) continue;
@@ -53,18 +54,15 @@ async function rowsOf(store: Store, entry: number): Promise<Row[]> {
 }
 const about = (rows: Row[], figure: ExerciseFigure, subject?: string) =>
   rows.filter((r) => watchKey(r.measure) === FIGURES[figure].key && (subject === undefined || r.measure.subject === subject));
-const exercisesOf = async (store: Store, entry: number, noted = false) => {
-  const rows = await rowsOf(store, entry);
-  if (noted) return [...new Set(rows.filter((r) => watchKey(r.measure) !== FIGURES.muscle.key).flatMap((r) => r.measure.subject ?? []))];
-  return [...new Set(TOLD.flatMap((f) => about(rows, f)).flatMap((r) => r.measure.subject ?? []))];
-};
+const subjectsOf = (rows: Row[]) => [...new Set(rows.flatMap((r) => r.measure.subject ?? []))];
+const exercisesOf = (rows: Row[]) => subjectsOf(TOLD.flatMap((f) => about(rows, f)));
 
 const adder = (store: Store, entry: number) => async (figure: ExerciseFigure, subject: string, value: number, part?: string) => {
   const measure = await watchMeasure(store, { ...FIGURES[figure], subject, value, ...(part === undefined ? {} : { part }) });
   await store.db.all("INSERT INTO measure_value (measure_id, entry_id, value, guessed) VALUES (?, ?, ?, false)", measure, entry, value);
 };
 
-const least = (v: number | [number, number] | undefined) => (typeof v === "object" ? v[0] : v);
+const least = (v: number | [number, number] | undefined) => (v === undefined ? 0 : ends(v)[0]);
 
 /** Writes what was done, told by the person, in place of all that a watch recognised. A range counts for its low end. Gives it back in words. */
 export async function noteExercises(store: Store, entry: number, exercises: Option[]): Promise<string[]> {
@@ -76,11 +74,11 @@ export async function noteExercises(store: Store, entry: number, exercises: Opti
     if (e.unit === "km" || e.unit === "min") continue;
     const name = cardOf(sheets, e.name)?.name ?? e.name;
     const one = found.get(kindOf(name)) ?? { name, sets: 0, reps: 0, load: 0 };
-    const sets = least(e.sets) ?? 0;
-    found.set(kindOf(name), { name, sets: one.sets + sets, reps: one.reps + (e.unit ? 0 : (least(e.reps) ?? 0) * (sets || 1)), load: Math.max(one.load, least(e.load) ?? 0) });
+    const sets = least(e.sets);
+    found.set(kindOf(name), { name, sets: one.sets + sets, reps: one.reps + (e.unit ? 0 : least(e.reps) * (sets || 1)), load: Math.max(one.load, least(e.load)) });
     if (e.gear) gear[name] = e.gear;
   }
-  const details = (await store.measures()).filter((m) => (Object.values(FIGURES) as { key: string }[]).some((f) => f.key === watchKey(m))).map((m) => m.id);
+  const details = (await store.measures()).filter((m) => DETAILS.includes(watchKey(m))).map((m) => m.id);
   await store.db.all(`DELETE FROM measure_value WHERE entry_id = ? AND measure_id IN (${[0, ...details].join(", ")})`, entry);
   const add = adder(store, entry);
   const muscles = new Map<string, number>();
@@ -123,7 +121,7 @@ async function correct(store: Store, entry: number, c: Correction, sheets: Card[
     if (!figures.sets && !figures.reps && !figures.load) throw new UserError(`Exercises: say how many sets of "${name}" there were.`);
     // The same exercise can already be there under its right name: both make one.
     const rest = await rowsOf(store, entry);
-    const twin = [...new Set(TOLD.flatMap((f) => about(rest, f)).flatMap((r) => r.measure.subject ?? []))].find((n) => same(n, name));
+    const twin = exercisesOf(rest).find((n) => same(n, name));
     const part = await muscleOf(store, name, c.muscle, sheets);
     for (const f of TOLD) {
       const other = twin === undefined ? undefined : about(rest, f, twin)[0];
@@ -168,7 +166,6 @@ export interface Compared {
 function fit(seen: Did & { muscle: string | null; at: number }, planned: ReturnType<typeof optionsOf>[number], sheets: Card[], at: number): number {
   const card = cardOf(sheets, planned.name);
   const muscle = muscleKey(card ?? { name: planned.name });
-  const ends = (v: number | [number, number]) => (typeof v === "number" ? [v, v] : v) as [number, number];
   const ratio = (value: number, [from, to]: [number, number]) => (value < from ? value / from : value > to ? to / value : 1);
   const load = planned.load ?? card?.load;
   const close = seen.load && load !== undefined ? ratio(seen.load, ends(load)) : null;

@@ -1,6 +1,6 @@
-import type { LayoutItem, LayoutSpec } from "./schemas.ts";
-import type { NamedValue } from "./model.ts";
 import { isDeepStrictEqual } from "node:util";
+import type { NamedValue } from "./model.ts";
+import type { LayoutItem, LayoutSpec } from "./schemas.ts";
 
 export interface Figure {
   name: string;

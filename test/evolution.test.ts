@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { evolution } from "../src/server/evolution.ts";
 import { page } from "../src/server/page.ts";
+import { save } from "../src/server/save.ts";
 import { stats } from "../src/server/stats.ts";
 import { fakeStore } from "./helpers.ts";
-import { save } from "../src/server/save.ts";
 
 test("each figure is found in one place: in common, health, or the activity that gives it", async () => {
   const { store } = await fakeStore();
@@ -27,5 +27,6 @@ test("each figure is found in one place: in common, health, or the activity that
   assert.deepEqual((await names({ type: "course" })).sort(), ["distance", "durée"]);
   assert.deepEqual((await evolution(store, { days: "28", type: "course" })).totals, { sessions: 2, per_week: 2 });
   assert.equal((await stats(store, { name: "durée", type: "bloc" })).value, 180);
+  assert.ok((await names({ type: "note" })).includes("humeur"));
   assert.deepEqual((await page(store)).views.map((v) => v.title), ["Mot"]);
 });

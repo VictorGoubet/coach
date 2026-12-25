@@ -1,11 +1,10 @@
 import { type Compared, compare } from "./exercises.ts";
 import { extracts } from "./extract.ts";
+import { draw } from "./layout.ts";
 import type { Entry, NamedValue } from "./model.ts";
 import { UserError } from "./schemas.ts";
-import type { Store } from "./store.ts";
+import { ENTRY_QUERY, PHOTO_QUERY, type Store } from "./store.ts";
 import { normal } from "./vocabulary.ts";
-import { draw } from "./layout.ts";
-import { ENTRY_QUERY, PHOTO_QUERY } from "./store.ts";
 
 /** `brief` keeps, of the original words, only what is about the item. */
 export async function show(store: Store, kind: string, id: number, brief = false): Promise<Record<string, unknown>> {

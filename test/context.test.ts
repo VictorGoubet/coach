@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HOOK_LIMIT, essential, more, turn } from "../src/server/context.ts";
+import { save } from "../src/server/save.ts";
 import { addDays } from "../src/server/time.ts";
 import { fakeStore } from "./helpers.ts";
-import { save } from "../src/server/save.ts";
 
 const run = (start: string) => ({ title: "Run 10 km", type: "run", start, silence: "done" as const, content: "Easy pace" });
 const constraints = { kind: "constraints", title: "Constraints", body: "Fixed volume: 4 × 2 km and 3 × 45 min.", load: "always" as const };

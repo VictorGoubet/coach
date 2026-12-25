@@ -144,7 +144,7 @@ export async function saveDays(store: Store, source: string, days: WatchDay[]): 
 export async function watchMeasure(store: Store, v: WatchValue, suffixed = false): Promise<number> {
   const { language } = await store.person();
   const names = [language, ...LANGUAGE_CODES.filter((l) => l !== language)].map((l) => watchName(v, l, suffixed));
-  const subjects = DETAILS.includes(v.key) ? wordsFor(store, v, names) : [];
+  const subjects = DETAILS.includes(v.key) ? wordsFor(v, names) : [];
   // An exercise may have been kept in the words of the source under a name in the person's language.
   for (const { name, subject } of [...names, ...names.flatMap(({ name }) => subjects.map((subject) => ({ name, subject })))]) {
     const known = await store.matchMeasure(name, subject);
@@ -161,7 +161,7 @@ export async function watchMeasure(store: Store, v: WatchValue, suffixed = false
   return created.id;
 }
 
-function wordsFor(store: Store, v: WatchValue, names: WatchName[]): string[] {
+function wordsFor(v: WatchValue, names: WatchName[]): string[] {
   return [...new Set([...names.map((n) => n.subject ?? ""), (v.subject ?? "").replaceAll("_", " ")])].filter(Boolean);
 }
 
@@ -169,7 +169,7 @@ function wordsFor(store: Store, v: WatchValue, names: WatchName[]): string[] {
 async function settleDetail(store: Store, known: MeasureRow, v: WatchValue, names: WatchName[]): Promise<void> {
   if (!DETAILS.includes(v.key)) return;
   // A source may write one exercise in two ways, which are one in the person's language.
-  const words = new Set(wordsFor(store, v, names).map(normal));
+  const words = new Set(wordsFor(v, names).map(normal));
   const twin = (await store.measures()).find((m) => m.id !== known.id && m.name === known.name && m.unit === known.unit && m.subject !== null && words.has(normal(m.subject)));
   if (twin) {
     await store.db.all("DELETE FROM measure_value v USING measure_value kept WHERE v.measure_id = ? AND kept.measure_id = ? AND kept.entry_id = v.entry_id AND kept.value = v.value", twin.id, known.id);
@@ -177,7 +177,7 @@ async function settleDetail(store: Store, known: MeasureRow, v: WatchValue, name
     known = (await store.measures()).find((m) => m.id === known.id)!;
   }
   const wanted = (names.find((n) => normal(n.name) === normal(known.name)) ?? names[0]!).subject ?? null;
-  const theirs = known.subject !== null && known.subject !== wanted && wordsFor(store, v, names).some((n) => normal(n) === normal(known.subject!));
+  const theirs = known.subject !== null && known.subject !== wanted && wordsFor(v, names).some((n) => normal(n) === normal(known.subject!));
   const part = known.part ?? v.part ?? null;
   if (!theirs && part === known.part) return;
   const aliases = theirs ? [...new Set([...known.aliases, known.subject!])].filter((a) => a !== wanted) : known.aliases;

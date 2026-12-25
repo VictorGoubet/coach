@@ -1,10 +1,9 @@
-import { LANGUAGES } from "../languages/index.ts";
+import { type Language, LANGUAGES } from "../languages/index.ts";
 import { type Did, FIGURES, type Option, didOf, kindOf, optionsOf, same } from "./names.ts";
 import { closePictures, pictureOf } from "./pictures.ts";
-import type { CardData, CardInput, Exercise } from "./schemas.ts";
-import { UserError } from "./schemas.ts";
-import { type Store, BELIEVED } from "./store.ts";
-import { normal, watchKey } from "./vocabulary.ts";
+import { type CardData, type CardInput, type Exercise, UserError } from "./schemas.ts";
+import { type Store, BELIEVED, COUNTS } from "./store.ts";
+import { normal, watchKey, withoutNulls } from "./vocabulary.ts";
 
 /** What is true of an exercise whatever the session. */
 export type Card = CardData & { name: string };
@@ -38,14 +37,17 @@ export async function picturesFor(store: Store, name: string, like?: string): Pr
 
 export async function saveCard(store: Store, { name, rename, remove, ...change }: CardInput): Promise<{ name: string; picture: string | null; close: string[] } | undefined> {
   const rows = await store.db.all<{ id: number; name: string; data: CardData }>("SELECT id, name, data FROM exercise WHERE person_id = ?", store.personId);
-  const own = cardOf(rows.map((r) => ({ ...r.data, name: r.name })), name);
+  const all = rows.map((r) => ({ ...r.data, name: r.name }));
+  const own = cardOf(all, name);
   const old = rows.find((r) => r.name === own?.name);
   if (remove) {
     if (!old) throw new UserError(`No card is called "${name}".`, 404);
     await store.db.all("DELETE FROM exercise WHERE id = ?", old.id);
     return undefined;
   }
-  const data = Object.fromEntries(Object.entries({ ...old?.data, ...change }).filter(([, v]) => v !== null && v !== undefined)) as CardData;
+  const taken = rename && cardOf(all, rename);
+  if (taken && taken !== own) throw new UserError(`Another card is already called "${taken.name}".`);
+  const data: CardData = withoutNulls({ ...old?.data, ...change });
   const known = rename && rename !== (old?.name ?? name) ? [old?.name ?? name] : [];
   if (known.length) data.also = [...new Set([...(data.also ?? []), ...known])].filter((n) => n !== rename);
   if (old) await store.db.all("UPDATE exercise SET name = ?, data = ? WHERE id = ?", rename ?? old.name, JSON.stringify(data), old.id);
@@ -66,7 +68,7 @@ async function times(store: Store): Promise<Time[]> {
   const rows = await store.db.all<{ entry: number; day: string; gear: Record<string, string> | null; measure_id: number; value: number; group: number | null; guessed: boolean }>(
     `SELECT e.id AS entry, e.day, e.data->'gear' AS gear, v.measure_id, v.value, v.series AS "group", coalesce(v.guessed, false) AS guessed
      FROM measure_value v JOIN entry e ON e.id = v.entry_id
-     WHERE e.person_id = ? AND e.replaced_by IS NULL AND e.auto IS DISTINCT FROM 'waiting' AND ${BELIEVED} AND v.measure_id IN (${wanted.map(() => "?").join(", ")}) ORDER BY e.day, e.id, v.id`,
+     WHERE e.person_id = ? AND ${COUNTS} AND ${BELIEVED} AND v.measure_id IN (${wanted.map(() => "?").join(", ")}) ORDER BY e.day, e.id, v.id`,
     store.personId, ...wanted.map((m) => m.id),
   );
   return [...Map.groupBy(rows, (r) => `${r.entry} ${subjects.get(r.measure_id)!.subject}`).values()].map((own) => {
@@ -92,6 +94,8 @@ export interface Block {
   steps: { pick: number | null; options: Step[] }[];
 }
 
+/** How many times say how it goes these days. */
+const RECENT = 12;
 /** From this many times on, a load no other time comes near is a mistake, not a record. */
 const ENOUGH = 3;
 const NEAR = 2 / 3;
@@ -101,8 +105,9 @@ const believable = (times: (Time & { load: number })[]) =>
 const middle = (values: number[]) => values.toSorted((a, b) => a - b)[Math.floor((values.length - 1) / 2)] ?? null;
 
 /** Reads the cards and the journal once, for as many exercises as wanted. */
-export async function known(store: Store) {
-  const [sheets, done, { language }] = [await cards(store), await times(store), await store.person()];
+export const known = async (store: Store) => stepsFrom(await cards(store), await times(store), (await store.person()).language);
+
+function stepsFrom(sheets: Card[], done: Time[], language: Language) {
   return function step(o: Option): Step {
     const card = cardOf(sheets, o.name) ?? { name: o.name };
     const gear = o.gear ?? card.gear;
@@ -118,7 +123,7 @@ export async function known(store: Store) {
       picture: picture(card)?.id ?? null, muscles, last: own.at(-1) ?? null,
       record: loaded.filter((t) => !t.guessed).reduce<Time | null>((best, t) => (best === null || t.load > best.load! ? t : best), null),
       usual: middle(loaded.slice(-5).map((t) => t.load)),
-      loads: loaded.slice(-12).map(({ day, load, reps }) => ({ day, load, reps })),
+      loads: loaded.map(({ day, load, reps }) => ({ day, load, reps })),
     };
   };
 }
@@ -129,7 +134,7 @@ export async function blocks(store: Store, exercises: Exercise[]): Promise<Block
   const step = await known(store);
   const found: Block[] = [];
   for (const e of exercises) {
-    const one = { pick: e.pick ?? null, options: optionsOf(e).map(step) };
+    const one = { pick: e.pick ?? null, options: optionsOf(e).map((o) => { const known = step(o); return { ...known, loads: known.loads.slice(-RECENT) }; }) };
     const last = found.at(-1);
     if (e.circuit && last?.circuit === e.circuit) last.steps.push(one);
     else found.push({ circuit: e.circuit ?? null, steps: [one] });
@@ -150,19 +155,20 @@ async function isExercise(store: Store, sheets: Card[], planned: Option[]) {
 
 /** The card of every exercise planned, done or described, for the coach. */
 export async function allCards(store: Store, planned: Exercise[]): Promise<object[]> {
-  const [step, sheets, options] = [await known(store), await cards(store), planned.flatMap(optionsOf)];
+  const [sheets, done, options] = [await cards(store), await times(store), planned.flatMap(optionsOf)];
+  const step = stepsFrom(sheets, done, (await store.person()).language);
   const real = await isExercise(store, sheets, options);
   const names: string[] = [];
-  for (const n of [...sheets.map((c) => c.name), ...options.map((o) => o.name), ...(await times(store)).map((t) => t.name)])
+  for (const n of [...sheets.map((c) => c.name), ...options.map((o) => o.name), ...done.map((t) => t.name)])
     if (!names.some((k) => same(k, n)) && (cardOf(sheets, n)?.name ?? n) === n && real(n)) names.push(n);
   return names.map((name) => {
     const { loads, ...rest } = step({ name });
-    const first = loads[0];
+    const recent = loads.slice(-RECENT);
     const card = cardOf(sheets, name);
     const agreed = options.find((o) => o.load !== undefined && [name, ...(card?.also ?? [])].some((n) => same(n, o.name)))?.load;
     return {
       ...rest, ...(rest.usual === null && agreed !== undefined ? { usual: agreed, usual_from: "the program, never noted in a session yet" } : {}),
-      ...(card?.also?.length ? { also: card.also } : {}), ...(first && loads.length > 1 ? { progress: `${first.load} kg on ${first.day}, ${loads.at(-1)!.load} kg on ${loads.at(-1)!.day}` } : {}),
+      ...(card?.also?.length ? { also: card.also } : {}), ...(recent.length > 1 ? { progress: [recent[0]!, recent.at(-1)!].map((l) => `${l.load} kg on ${l.day}`).join(", ") } : {}),
     };
   });
 }

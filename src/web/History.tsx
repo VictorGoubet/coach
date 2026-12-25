@@ -1,13 +1,14 @@
 import { type ReactNode, useDeferredValue, useState } from "react";
 import type { Compared } from "../server/exercises.ts";
 import type { Drawn } from "../server/layout.ts";
-import { api, capital, fullDay, monthName, shortWeekday, spoken, useApi } from "./client.ts";
+import type { Entry, Journal } from "../server/model.ts";
 import { Blocks } from "./Activity.tsx";
+import { api, capital, fullDay, monthName, shortWeekday, spoken, useApi } from "./client.ts";
 import { Confirm } from "./Confirm.tsx";
 import { Icon } from "./Icon.tsx";
-import { PlannedAndDone } from "./Plan.tsx";
 import { t } from "./language.ts";
-import type { Entry, Journal } from "../server/model.ts";
+import { PlannedAndDone } from "./Plan.tsx";
+import { Waiting } from "./State.tsx";
 
 /** Everything noted, one by one. */
 export function History({ top, type: wanted, setType }: { top: ReactNode; type: string; setType: (type: string) => void }) {
@@ -43,8 +44,7 @@ export function History({ top, type: wanted, setType }: { top: ReactNode; type: 
           <label>{t.to} <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></label>
         </div>
       )}
-      {error && <p className="alert">{error}</p>}
-      {!data && !error && <p className="empty">{t.loading}</p>}
+      <Waiting data={data} error={error} />
       {data?.entries.length === 0 && <p className="empty">{query || from || to || wanted ? t.nothing_found : t.journal_empty}</p>}
       {months.map(([month, entries], i) => (
         <div key={month}>
@@ -82,7 +82,7 @@ function Detail({ id, onClose }: { id: number; onClose: () => void }) {
   return (
     <>
       <button className="back" onClick={onClose}><Icon name="back" />{t.trends.journal}</button>
-      {!data && <p className="empty">{error ?? t.loading}</p>}
+      <Waiting data={data} error={error} />
       {data && (
         <>
           <header>

@@ -2,26 +2,40 @@ import { type FormEvent, useState } from "react";
 import { api } from "./client.ts";
 import { Icon } from "./Icon.tsx";
 import { language, t } from "./language.ts";
+import { Alert } from "./State.tsx";
 
-/** The first visit, from the link that works once. */
-export function ChoosePassword({ code, onDone }: { code: string; onDone: () => void }) {
+/** Where a password is typed, for the first time or not. */
+function PasswordForm({ title, note, label, button, isNew = false, send, onDone }: { title: string; note?: string; label: string; button: string; isNew?: boolean; send: (password: FormDataEntryValue | null) => Promise<unknown>; onDone: () => void }) {
   const [error, setError] = useState("");
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const password = new FormData(event.currentTarget).get("password");
-    api("start", { method: "POST", body: { code, password, person: { language, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } } })
-      .then(onDone, (e: Error) => setError(e.message));
+    send(new FormData(event.currentTarget).get("password")).then(onDone, (e: Error) => setError(e.message));
   };
   return (
     <form className="login" onSubmit={submit}>
       <img src="/icon.svg" alt="" width="72" height="72" />
-      <h1>{t.start.title}</h1>
-      <p className="note">{t.start.choose}</p>
+      <h1>{title}</h1>
+      {note && <p className="note">{note}</p>}
       <input type="text" name="username" autoComplete="username" value="coach" readOnly hidden />
-      <input type="password" name="password" minLength={12} placeholder={t.start.password} aria-label={t.start.password} autoComplete="new-password" required autoFocus />
-      {error && <p className="alert" role="alert">{error}</p>}
-      <button className="primary">{t.start.go}</button>
+      <input type="password" name="password" minLength={isNew ? 12 : undefined} placeholder={label} aria-label={label} autoComplete={isNew ? "new-password" : "current-password"} required autoFocus />
+      <Alert>{error}</Alert>
+      <button className="primary">{button}</button>
     </form>
+  );
+}
+
+export function Login({ onDone }: { onDone: () => void }) {
+  return <PasswordForm title="Coach" label={t.password} button={t.enter} onDone={onDone} send={(password) => api("login", { method: "POST", body: { password } })} />;
+}
+
+/** The first visit, from the link that works once. */
+export function ChoosePassword({ code, onDone }: { code: string; onDone: () => void }) {
+  const person = { language, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+  return (
+    <PasswordForm
+      title={t.start.title} note={t.start.choose} label={t.start.password} button={t.start.go} isNew onDone={onDone}
+      send={(password) => api("start", { method: "POST", body: { code, password, person } })}
+    />
   );
 }
 
@@ -29,7 +43,7 @@ export function ChoosePassword({ code, onDone }: { code: string; onDone: () => v
 export function Welcome() {
   return (
     <>
-      <header><p>Coach</p><h1>{t.start.welcome}</h1></header>
+      <header><p>Coach</p><h1>{t.start.title}</h1></header>
       <section className="hero"><article className="hello">
         <h2>{t.start.hello}</h2>
         <p>{t.start.how}</p>
@@ -66,7 +80,7 @@ export function Talk() {
               <summary className="line">{t.talk.key}<Icon name="next" /></summary>
               <form className="about" onSubmit={submit}>
                 <label>{t.password}<input type="password" name="password" autoComplete="current-password" required /></label>
-                {error && <p className="alert" role="alert">{error}</p>}
+                <Alert>{error}</Alert>
                 <div className="actions"><button className="primary">{t.talk.show}</button></div>
               </form>
             </details>

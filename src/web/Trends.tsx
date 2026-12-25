@@ -7,6 +7,7 @@ import { amount, capital, measureName, quantity, rounded, spoken, subjectName, u
 import { History } from "./History.tsx";
 import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
+import { Waiting } from "./State.tsx";
 import { Views } from "./Views.tsx";
 
 const PERIODS = [28, 90, 365, 3650];
@@ -43,7 +44,7 @@ function Evolution({ top, filter, setFilter }: { top: ReactNode; filter: string;
       {PERIODS.map((p) => <button key={p} aria-pressed={p === days} onClick={() => setDays(p)}>{t.trends.period[p]}</button>)}
     </div>
   );
-  if (open) return <Detail trend={open} type={filter === HEALTH ? "" : filter} days={days} periods={periods} back={t.tabs.trends} onClose={() => setOpen(null)} />;
+  if (open) return <Detail trend={open} type={filter === HEALTH ? "" : filter} days={days} periods={periods} onClose={() => setOpen(null)} />;
   const chips = [["", t.all], ...(data?.health ? [[HEALTH, t.trends.health]] : []), ...(data && data.types.length > 1 ? data.types.map((x) => [x.type, capital(x.type)]) : [])] as [string, string][];
   // One name for many subjects reads as one list: the muscles of a gym, the strokes of a swimmer.
   const families = [...Map.groupBy(data?.trends ?? [], (x) => x.name)].map(([, found]) => found).filter((found) => found.length >= FAMILY);
@@ -55,8 +56,7 @@ function Evolution({ top, filter, setFilter }: { top: ReactNode; filter: string;
       {top}
       {chips.length > 1 && <div className="chips">{chips.map(([id, name]) => <button key={id} aria-pressed={id === filter} onClick={() => (setFilter(id), setAll(false))}>{name}</button>)}</div>}
       {periods}
-      {error && <p className="alert">{error}</p>}
-      {!data && !error && <p className="empty">{t.loading}</p>}
+      <Waiting data={data} error={error} />
       {data && (
         <>
           {data.totals && data.totals.sessions > 0 && (
@@ -82,14 +82,14 @@ function Evolution({ top, filter, setFilter }: { top: ReactNode; filter: string;
 function Planned({ plan: { by, points } }: { plan: Plan }) {
   const supposed = points.reduce((sum, p) => sum + p.supposed, 0);
   const stats: StatsResult = {
-    measure: t.trends.plan, unit: "", from: points[0]!.start, to: points.at(-1)!.start, value: null, days: points.length, trend_per_week: null,
+    measure: t.program.planned_and_done, unit: "", from: points[0]!.start, to: points.at(-1)!.start, value: null, days: points.length, trend_per_week: null,
     days_supposed: 0, days_incomplete: 0, incomplete_counted: false, events: [], days_unknown: null, supposed,
     buckets: points.map((p) => ({ start: p.start, value: p.done, supposed: p.supposed, days: 1 })),
   };
   return (
     <section className="with-figures">
-      <h3>{t.trends.plan}</h3>
-      <Chart type="bars" by={by} stats={stats} aim={{ points: points.map((p) => ({ start: p.start, value: p.planned })), names: { done: t.trends.plan_lines.done, aim: t.trends.plan_lines.planned }, say: t.trends.plan_of }} />
+      <h3>{t.program.planned_and_done}</h3>
+      <Chart type="bars" by={by} stats={stats} aim={points.map((p) => ({ start: p.start, value: p.planned }))} />
     </section>
   );
 }
@@ -164,15 +164,14 @@ function Spark({ trend: { points, agg } }: { trend: Trend }) {
   );
 }
 
-function Detail({ trend, type, days, periods, back, onClose }: { trend: Trend; type: string; days: number; periods: ReactNode; back: string; onClose: () => void }) {
+function Detail({ trend, type, days, periods, onClose }: { trend: Trend; type: string; days: number; periods: ReactNode; onClose: () => void }) {
   const { data, error } = useApi<Trend & { stats: StatsResult }>(`trends/${trend.id}?${new URLSearchParams({ days: String(days), ...(type ? { type } : {}) })}`);
   return (
     <>
-      <button className="back" onClick={onClose}><Icon name="back" />{back}</button>
+      <button className="back" onClick={onClose}><Icon name="back" />{t.tabs.trends}</button>
       <header><h1>{capital(measureName(within(trend, type)))}</h1></header>
       {periods}
-      {error && <p className="alert">{error}</p>}
-      {!data && !error && <p className="empty">{t.loading}</p>}
+      <Waiting data={data} error={error} />
       {data && (
         <>
           {data.value !== null && <section className="figures"><Figure trend={data} />{data.guessed && <span className="note">{t.watch.guessed}</span>}</section>}

@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { exportArchive, restoreArchive } from "../src/server/archive.ts";
 import { essential } from "../src/server/context.ts";
-import type { Drawn } from "../src/server/layout.ts";
-import type { SaveInput } from "../src/server/schemas.ts";
-import { fakeStore } from "./helpers.ts";
-import { Store } from "../src/server/store.ts";
-import { save } from "../src/server/save.ts";
 import { forget } from "../src/server/forget.ts";
+import type { Drawn } from "../src/server/layout.ts";
+import { save } from "../src/server/save.ts";
+import type { SaveInput } from "../src/server/schemas.ts";
 import { show } from "../src/server/show.ts";
+import { Store } from "../src/server/store.ts";
 import { saveActivities } from "../src/server/watch.ts";
+import { fakeStore } from "./helpers.ts";
 
 const pace = { title: "pace", divide: "duration", by: "distance", unit: "min/km" };
 const measures: SaveInput["measures"] = [

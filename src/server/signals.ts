@@ -1,11 +1,10 @@
 import { type Step, known } from "./cards.ts";
-import { FIGURES, optionsOf } from "./names.ts";
+import { FIGURES, ends, optionsOf } from "./names.ts";
+import { type Store, BELIEVED, COUNTS } from "./store.ts";
 import { addDays, diffDays } from "./time.ts";
-import { type Store, BELIEVED } from "./store.ts";
 import { watchKey } from "./vocabulary.ts";
 
 const WEEKS = 4;
-const ends = (v: number | [number, number]): [number, number] => (typeof v === "number" ? [v, v] : v);
 const round = (v: number) => Math.round(v * 2) / 2;
 const listed = (sets: Map<string, number>) => [...sets].sort((a, b) => b[1] - a[1]).map(([muscle, n]) => `${muscle} ${round(n)}`).join(", ");
 
@@ -19,7 +18,7 @@ export async function signals(store: Store): Promise<string[]> {
   if (muscles.size) {
     const rows = await store.db.all<{ measure_id: number; day: string; total: number; guessed: boolean }>(
       `SELECT v.measure_id, min(e.day) AS day, sum(v.value) AS total, bool_or(coalesce(v.guessed, false)) AS guessed FROM measure_value v JOIN entry e ON e.id = v.entry_id
-       WHERE e.person_id = ? AND e.replaced_by IS NULL AND e.auto IS DISTINCT FROM 'waiting' AND ${BELIEVED} AND e.day > ? AND v.measure_id IN (${[...muscles].map(() => "?").join(", ")}) GROUP BY v.measure_id`,
+       WHERE e.person_id = ? AND ${COUNTS} AND ${BELIEVED} AND e.day > ? AND v.measure_id IN (${[...muscles].map(() => "?").join(", ")}) GROUP BY v.measure_id`,
       store.personId, addDays(today, -7 * WEEKS), ...muscles.keys(),
     );
     if (rows.length) {
@@ -59,7 +58,7 @@ export async function signals(store: Store): Promise<string[]> {
   if (distances.length) {
     const rows = await store.db.all<{ type: string; day: string; value: number; unit: string }>(
       `SELECT DISTINCT ON (e.type) e.type, e.day, v.value, m.unit FROM measure_value v JOIN entry e ON e.id = v.entry_id JOIN measure m ON m.id = v.measure_id
-       WHERE e.person_id = ? AND e.replaced_by IS NULL AND e.auto IS DISTINCT FROM 'waiting' AND e.day > ? AND v.measure_id IN (${distances.map(() => "?").join(", ")}) ORDER BY e.type, v.value DESC`,
+       WHERE e.person_id = ? AND ${COUNTS} AND e.day > ? AND v.measure_id IN (${distances.map(() => "?").join(", ")}) ORDER BY e.type, v.value DESC`,
       store.personId, addDays(today, -30), ...distances,
     );
     if (rows.length) found.push(`Longest in the last 30 days: ${rows.map((r) => `${r.type} ${round(r.value * 5) / 5} ${r.unit} (${r.day})`).join(", ")}.`);

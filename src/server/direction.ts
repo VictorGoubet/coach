@@ -1,12 +1,12 @@
 import type { WatchKey } from "../languages/index.ts";
 import { known } from "./cards.ts";
-import { optionsOf } from "./names.ts";
-import { OF_THE_BODY, currentValue, discretion } from "./profile.ts";
-import { stats } from "./stats.ts";
-import { addDays, diffDays } from "./time.ts";
 import type { MeasureRow, Person, Target } from "./model.ts";
+import { optionsOf } from "./names.ts";
+import { OF_THE_BODY, discretion } from "./profile.ts";
+import { currentValue, lineThrough, named, stats } from "./stats.ts";
 import type { Store } from "./store.ts";
-import { watchKey } from "./vocabulary.ts";
+import { addDays, diffDays } from "./time.ts";
+import { label, watchKey } from "./vocabulary.ts";
 
 /** Whether the work was done, and whether it did anything: one does not go without the other. */
 type Verdict =
@@ -30,7 +30,7 @@ export interface Work {
   supposed: number;
 }
 export type Result = { way: Way; guessed: boolean } & (
-  | { kind: "measure"; key: WatchKey | null; name: string; subject: string | null; unit: string; from: number; to: number; goal: number | null; reached: boolean }
+  | { kind: "measure"; key: WatchKey | null; name: string; subject: string | null; unit: string; from: number; to: number; goal: number | null; reached: boolean; /** To stay in, not to go past. */ range: boolean }
   | { kind: "strength"; up: string[]; flat: string[]; down: string[] }
 );
 export interface GoalResult {
@@ -79,19 +79,17 @@ export function move(points: Point[], least = 0): { from: number; to: number; wa
   if (points.length < FEWEST_POINTS || diffDays(points[0]!.day, points.at(-1)!.day) < FEWEST_DAYS) return null;
   const xs = points.map((p) => diffDays(points[0]!.day, p.day));
   const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
-  const [mx, my] = [mean(xs), mean(points.map((p) => p.value))];
-  const slope = xs.reduce((a, x, i) => a + (x - mx) * (points[i]!.value - my), 0) / xs.reduce((a, x) => a + (x - mx) ** 2, 0);
-  const at = (x: number) => my + slope * (x - mx);
+  const { at } = lineThrough(xs, points.map((p) => p.value));
   const scatter = Math.sqrt(points.reduce((a, p, i) => a + (p.value - at(xs[i]!)) ** 2, 0) / (points.length - 2));
   const [from, to] = [at(0), at(xs.at(-1)!)];
   // What is said is what was measured, over a week when it is measured often.
   const around = (x: number) => round(mean(points.filter((_, i) => Math.abs(xs[i]! - x) < 7).map((p) => p.value)));
-  const real = Math.abs(to - from) > Math.max(1.5 * scatter, Math.abs(my) * 0.01, least);
+  const real = Math.abs(to - from) > Math.max(1.5 * scatter, Math.abs(at(mean(xs))) * 0.01, least);
   return { from: around(0), to: around(xs.at(-1)!), way: real ? (to > from ? 1 : -1) : 0 };
 }
 
 async function pointsOf(store: Store, m: MeasureRow): Promise<{ points: Point[]; guessed: boolean }> {
-  const found = await stats(store, { name: m.name, ...(m.subject === null ? {} : { subject: m.subject }), agg: "mean", by: "day", from: addDays(await store.today(), 1 - RESULT_DAYS) }, true);
+  const found = await stats(store, { ...named(m), agg: "mean", by: "day", from: addDays(await store.today(), 1 - RESULT_DAYS) }, true);
   return { points: found.buckets.flatMap((b) => (b.value === null ? [] : [{ day: b.start, value: b.value }])), guessed: found.estimated === true };
 }
 
@@ -106,7 +104,7 @@ async function toward(store: Store, { measure: m, value, max, start_value: start
   if (!moved && !reached) return null;
   const wanted = now < low ? 1 : -1;
   return {
-    kind: "measure", key: watchKey(m), name: m.name, subject: m.subject, unit: m.unit, guessed, reached, goal: now < low ? low : now > high ? high : value,
+    kind: "measure", key: watchKey(m), name: m.name, subject: m.subject, unit: m.unit, guessed, reached, range: max !== null, goal: now < low ? low : now > high ? high : value,
     from: moved?.from ?? round(now), to: moved?.to ?? round(now), way: reached ? 1 : ((moved!.way * wanted) as Way) || 0,
   };
 }
@@ -141,7 +139,7 @@ async function strength(store: Store): Promise<{ result: Result | null; unsure: 
 async function trend(store: Store, m: MeasureRow, better: "up" | "down"): Promise<Result | null> {
   const { points, guessed } = await pointsOf(store, m);
   const moved = move(points, LEAST[watchKey(m)!]);
-  return moved && { kind: "measure", key: watchKey(m), name: m.name, subject: m.subject, unit: m.unit, guessed, goal: null, reached: false, ...moved, way: (better === "up" ? moved.way : -moved.way || 0) as Way };
+  return moved && { kind: "measure", key: watchKey(m), name: m.name, subject: m.subject, unit: m.unit, guessed, goal: null, reached: false, range: false, ...moved, way: (better === "up" ? moved.way : -moved.way || 0) as Way };
 }
 
 const meanWay = (results: Result[]) => results.reduce((sum, x) => sum + x.way, 0) / results.length;
@@ -169,7 +167,7 @@ async function resultsOf(store: Store): Promise<Pick<Direction, "results" | "goa
     for (const { m, better } of linked) found.push(await resultOf(m, better));
     if (g.strength) found.push(loads);
     const results = found.filter((x) => x !== null);
-    goals.push({ title: g.title, way: results.length ? sideOf(meanWay(results)) : null, results, followed: [...linked.map(({ m }) => (m.subject ? `${m.name} / ${m.subject}` : m.name)), ...(g.strength ? ["the loads of the program"] : [])] });
+    goals.push({ title: g.title, way: results.length ? sideOf(meanWay(results)) : null, results, followed: [...linked.map(({ m }) => label(m)), ...(g.strength ? ["the loads of the program"] : [])] });
   }
   const left: (Result | null)[] = [];
   for (const { measure } of targets) if (!seen.has(measure.id) && measures.some((m) => m.id === measure.id)) left.push(await resultOf(measure, null));
@@ -248,7 +246,7 @@ const TO_DO: Record<Verdict, string> = {
 const inWords = (x: Result) =>
   x.kind === "strength"
     ? `strength ${WAYS[x.way]} (${[["up", x.up], ["same", x.flat], ["down", x.down]].filter(([, n]) => n!.length).map(([w, n]) => `${w}: ${(n as string[]).slice(0, 6).join(", ")}`).join("; ")})`
-    : `${x.name}${x.subject ? ` / ${x.subject}` : ""} ${x.reached ? "at the goal, so agree on what comes next" : WAYS[x.way]} (${x.reached ? "" : `${x.from} to `}${x.to} ${x.unit}`.trimEnd() + `${x.guessed ? ", partly estimated" : ""})`;
+    : `${label(x)} ${x.reached ? (x.range ? "in the range they want to stay in" : "at the goal, so agree on what comes next") : WAYS[x.way]} (${x.reached ? "" : `${x.from} to `}${x.to} ${x.unit}`.trimEnd() + `${x.guessed ? ", partly estimated" : ""})`;
 
 /** The same thing in words, for the coach. */
 export function describeDirection({ verdict, work, results, goals, beside, unsure }: Direction): string[] {

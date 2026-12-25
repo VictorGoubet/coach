@@ -1,9 +1,9 @@
-import type { ResolvedView, ShownView } from "../server/page.ts";
 import { addDays, weekStart } from "../server/time.ts";
+import type { ResolvedView, ShownView } from "../server/views.ts";
 import { Basis, Chart } from "./Chart.tsx";
 import { amount, weekdayDay, weekdayLetter } from "./client.ts";
-import { Dot, Legend } from "./State.tsx";
 import { t } from "./language.ts";
+import { Dot, Legend } from "./State.tsx";
 import { Text } from "./Text.tsx";
 
 /** What the coach chose to show. */

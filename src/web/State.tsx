@@ -1,11 +1,18 @@
+import type { ReactNode } from "react";
+import type { Planned, PlannedState } from "../server/model.ts";
 import { capital } from "./client.ts";
 import { t } from "./language.ts";
-import type { Planned, PlannedState } from "../server/model.ts";
+
+export const Alert = ({ children }: { children: ReactNode }) => children ? <p className="alert" role="alert">{children}</p> : null;
+
+/** Until the data is there: why it is not, or that it is coming. */
+export const Waiting = ({ data, error }: { data: unknown; error: string | undefined }) =>
+  error ? <Alert>{error}</Alert> : data === undefined ? <p className="empty">{t.loading}</p> : null;
 
 /** Shape carries the state, colour only supports it. */
 export function Dot({ state }: { state: PlannedState }) {
   return (
-    <svg className={`dot ${state}`} viewBox="0 0 16 16" role="img" aria-label={t.states[state]}>
+    <svg className="dot" viewBox="0 0 16 16" role="img" aria-label={t.states[state]}>
       {state === "confirmed" && <circle cx="8" cy="8" r="6" className="fill" />}
       {state === "supposed" && (
         <>

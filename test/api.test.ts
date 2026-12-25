@@ -7,8 +7,8 @@ import { test } from "node:test";
 import { createApp } from "../src/server/api.ts";
 import { restoreArchive } from "../src/server/archive.ts";
 import type { Credentials } from "../src/server/auth.ts";
-import { JPEG, PASSWORD, TOKEN, fakeStore } from "./helpers.ts";
 import { forget } from "../src/server/forget.ts";
+import { JPEG, PASSWORD, TOKEN, fakeStore } from "./helpers.ts";
 
 async function setup(credentials = { token: TOKEN, password: PASSWORD } as Credentials) {
   const fake = await fakeStore();

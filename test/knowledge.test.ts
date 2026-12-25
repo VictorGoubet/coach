@@ -3,10 +3,10 @@ import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { more } from "../src/server/context.ts";
 import { FIGURES } from "../src/server/names.ts";
-import { signals } from "../src/server/signals.ts";
-import { fakeStore } from "./helpers.ts";
 import { save } from "../src/server/save.ts";
+import { signals } from "../src/server/signals.ts";
 import { saveActivities } from "../src/server/watch.ts";
+import { fakeStore } from "./helpers.ts";
 
 const HOME = new URL("../knowledge/", import.meta.url);
 const read = (name: string) => readFileSync(new URL(name, HOME), "utf8");

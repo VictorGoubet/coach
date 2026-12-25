@@ -2,8 +2,8 @@ import { z } from "zod";
 import { LANGUAGES } from "../languages/index.ts";
 import { type Subscription, push } from "./push.ts";
 import { parse } from "./schemas.ts";
-import { addDays, localTime } from "./time.ts";
 import type { Store } from "./store.ts";
+import { addDays, localTime } from "./time.ts";
 
 /** The end of the day, when there is something to tell. Wide enough for a host that only wakes up every few hours. */
 const [FROM_HOUR, TO_HOUR] = [17, 22];
@@ -33,12 +33,14 @@ async function sendToAll(store: Store, body: string, { secret, fetch }: Sending)
   for (const { site, endpoint, keys } of await store.db.all<Subscription & { site: string }>("SELECT endpoint, keys, site FROM push_subscription"))
     try {
       if (await push({ endpoint, keys }, { title: "Coach", body }, { secret, site, now: store.now(), fetch })) reached++;
-      else await store.db.all("DELETE FROM push_subscription WHERE endpoint = ?", endpoint);
+      else await unlisten(store, endpoint);
     } catch (error) {
       console.error(JSON.stringify({ level: "error", message: "notification not sent", error: String(error) }));
     }
   return reached;
 }
+
+export const unlisten = (store: Store, endpoint: string) => store.db.all("DELETE FROM push_subscription WHERE endpoint = ?", endpoint);
 
 /** Turned on in one browser, which gets a first notification to show that it works. */
 export async function listen(store: Store, input: unknown, site: string, sending: Sending): Promise<void> {

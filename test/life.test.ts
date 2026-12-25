@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { type Result, type Work, direction, judge, move } from "../src/server/direction.ts";
 import { essential, turn } from "../src/server/context.ts";
+import { type Result, type Work, direction, judge, move } from "../src/server/direction.ts";
+import { forget } from "../src/server/forget.ts";
 import { profile } from "../src/server/profile.ts";
+import { save } from "../src/server/save.ts";
 import { stats } from "../src/server/stats.ts";
 import { addDays } from "../src/server/time.ts";
 import { fakeStore } from "./helpers.ts";
-import { save } from "../src/server/save.ts";
-import { forget } from "../src/server/forget.ts";
 
 let t: Awaited<ReturnType<typeof fakeStore>>;
 beforeEach(async () => (t = await fakeStore()));

@@ -1,14 +1,15 @@
 import { type FormEvent, useState } from "react";
+import type { Trait } from "../server/model.ts";
 import { api, capital, shortDay, useApi } from "./client.ts";
 import { Confirm } from "./Confirm.tsx";
 import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
-import type { Trait } from "../server/model.ts";
+import { Alert } from "./State.tsx";
 
 /** Whatever the conversation taught the coach about the person, under the names it chose. */
 export function Traits() {
   const { data, error, reload } = useApi<Trait[]>("traits");
-  if (!data?.length) return error ? <p className="alert">{error}</p> : null;
+  if (!data?.length) return <Alert>{error}</Alert>;
   const topics = [...Map.groupBy(data, (x) => x.topic)].sort(([a], [b]) => Number(b === "") - Number(a === ""));
   return (
     <>
@@ -40,7 +41,7 @@ function Row({ trait, onChange }: { trait: Trait; onChange: () => void }) {
           <form id={`trait-${trait.id}`} onSubmit={submit}>
             <textarea name="value" aria-label={trait.name} defaultValue={trait.value} rows={Math.min(8, Math.ceil(trait.value.length / 34))} maxLength={2000} required />
           </form>
-          {error && <p className="alert">{error}</p>}
+          <Alert>{error}</Alert>
           <p className="note below">{t.updated(shortDay(trait.at.slice(0, 10)), trait.author === "person")}</p>
           <div className="actions">
             <button className="primary" form={`trait-${trait.id}`}>{t.save}</button>
