@@ -15,7 +15,7 @@
 Coach turns the AI agent you already use into your sports and nutrition coach. You talk to it in your usual chat: Claude Code, Codex or another. It brings three things:
 
 - **A coach**: instructions that teach your agent the job and, most of all, a knowledge base drawn from [about 500 scientific papers](knowledge/README.md).
-- **A notebook for the coach**: a server and its database, where it writes down everything about you, as a human coach would. Nothing is lost across conversations and years.
+- **Tools for the coach**: a database it uses as a notebook, so nothing is lost across conversations and years, and your real data from your devices (Garmin for now). Your sessions, sleep and heart rate sync by themselves.
 - **A dashboard for you**: today's session step by step, your plan and what changed in it, your progress, your full history, a check-up of your body, and everything the coach knows about you, which you can correct. It works on your phone too.
 
 <p align="center">
@@ -42,7 +42,7 @@ Then choose a password on the page that opens, start a **new** conversation in t
 
 ## How it works
 
-The coach is plain Markdown, starting with [COACH.md](COACH.md). It reads and writes its notebook through MCP. The server also brings in the data of your watch.
+The coach is plain Markdown, starting with [COACH.md](COACH.md). It uses its tools through MCP.
 
 <p align="center">
   <img src="docs/images/how-it-works.svg" alt="You talk to the coach. It checks its advice against the knowledge base and keeps everything in its memory, fed by your watch. Your page shows it." width="860" />
