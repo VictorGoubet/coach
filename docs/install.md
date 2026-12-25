@@ -1,6 +1,6 @@
 # Install
 
-One command puts your coach online on Vercel, with its free database. No bank card. You need [Node](https://nodejs.org) 22.18 or later.
+One command puts your coach online on Vercel, with its free database. You need [Node](https://nodejs.org) 22.18 or later.
 
 ```bash
 git clone https://github.com/VictorGoubet/coach && cd coach && bin/coach setup
