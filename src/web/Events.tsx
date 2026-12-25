@@ -1,5 +1,5 @@
 import type { LifeEvent } from "../server/store.ts";
-import { diffDays } from "../server/time.ts";
+import { addDays, diffDays } from "../server/time.ts";
 import { capital, shortDay, useApi } from "./client.ts";
 import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
@@ -9,14 +9,32 @@ export const covers = (e: Pick<LifeEvent, "start" | "end">, from: string, to = f
 const when = (e: LifeEvent, today: string): string =>
   e.start > today ? t.events.within(diffDays(today, e.start)) : e.end === null || e.end === e.start ? "" : t.program.span(undefined, shortDay(e.end));
 
-/** What life brings on the day shown, and what it changes. */
+const lasts = (e: LifeEvent) => e.end !== e.start;
+
+/** What life brings on the day shown alone. What lasts is drawn on the week. */
 export function Going({ events, day }: { events: LifeEvent[]; day: string }) {
-  const found = events.filter((e) => covers(e, day));
+  const found = events.filter((e) => !lasts(e) && covers(e, day));
   return found.length > 0 && (
     <ul className="going">
-      {found.map((e) => <li key={e.id}><Icon name="life" /><b>{e.title}</b>{when(e, day)}</li>)}
+      {found.map((e) => <li key={e.id}><Icon name="life" /><b>{e.title}</b></li>)}
     </ul>
   );
+}
+
+/** What lasts, drawn on the days of the week it covers: a trip, an injury until it is over. */
+export function Span({ events, from }: { events: LifeEvent[]; from: string }) {
+  const to = addDays(from, 6);
+  return events.filter((e) => lasts(e) && covers(e, from, to)).map((e) => {
+    const [first, last] = [Math.max(1, diffDays(from, e.start) + 1), e.end && e.end < to ? diffDays(from, e.end) + 1 : 7];
+    const inside = last - first > 1;
+    const name = `${e.title}, ${t.program.span(shortDay(e.start), e.end && shortDay(e.end))}`;
+    return (
+      <p key={e.id} className="span" aria-label={name} title={name}>
+        <span className={[e.start < from && "before", (e.end ?? "9999") > to && "after"].filter(Boolean).join(" ")} style={{ gridColumn: `${first} / ${last + 1}` }}>{inside && e.title}</span>
+        {!inside && <small style={{ gridColumn: first > 3 ? `1 / ${first}` : `${last + 1} / 8`, textAlign: first > 3 ? "right" : "left" }}>{e.title}</small>}
+      </p>
+    );
+  });
 }
 
 /** The next one, on the day the person looks at the page. */

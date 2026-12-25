@@ -188,10 +188,9 @@ export const en = {
     agreed: "Program",
     base: "What you do every week, unless life decides otherwise.",
     changed: (n: number): string => (n === 0 ? "as in your program" : n === 1 ? "1 change" : `${n} changes`),
-    cancelled: "Cancelled this week",
     instead: (day: string): string => `Instead of ${day}`,
-    moved_to: (day: string): string => `Moved to ${day} this week`,
-    adapted: "Adapted this week",
+    moved_to: (day: string): string => `Moved to ${day}`,
+    adapted: "Adapted",
   },
   day: {
     rest: "Rest day",
@@ -335,10 +334,6 @@ export const en = {
   },
 
   watch: {
-    this_morning: "Your watch this morning",
-    that_day: "Your watch that day",
-    yesterday: "Your watch yesterday",
-    usually: (value: string) => `Usually ${value}`,
     unreliable: "Unreliable without the night",
     hours: (hours: number, minutes: string) => `${hours} h ${minutes}`,
     just_now: "just now",

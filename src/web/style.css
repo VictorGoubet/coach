@@ -185,7 +185,7 @@ main > .lead { margin: 0 4px 16px; color: var(--soft); }
 /* The week */
 .week { display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 14px; }
 .week button { display: grid; justify-items: center; gap: 4px; padding: 4px 0; min-height: 76px; border-radius: 14px; }
-.week span { color: var(--soft); font-size: 0.75rem; font-weight: 600; }
+.week button span { color: var(--soft); font-size: 0.75rem; font-weight: 600; }
 .week b { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; font-size: 1.0625rem; font-variant-numeric: tabular-nums; transition: background 0.2s; }
 .week [aria-current] b { background: var(--fill); }
 .week [aria-pressed="true"] b { background: var(--ink); color: var(--page); }
@@ -247,12 +247,6 @@ dd small { display: block; font-size: 0.8125rem; }
 .ring-week .told { stroke: var(--accent); }
 .ring-week .supposed { stroke: var(--supposed); }
 
-.watch { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 12px; margin-top: 10px; }
-.watch p { display: grid; align-content: start; }
-.watch span { color: var(--soft); font-size: 0.8125rem; line-height: 1.35; }
-.watch b { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.025em; line-height: 1.25; }
-.watch small { font-size: 0.875rem; font-weight: 600; color: var(--soft); letter-spacing: 0; }
-@media (min-width: 640px) { .watch { grid-template-columns: repeat(4, 1fr); } }
 
 /* Choices in a row */
 .segments { display: flex; background: var(--fill); border-radius: 12px; padding: 3px; margin-bottom: 14px; }
@@ -473,6 +467,12 @@ nav a[aria-current] { color: var(--ink); background: light-dark(rgb(0 0 0 / 0.07
 @media (min-width: 800px) {
   .board { columns: 2; column-gap: 12px; }
   .board > *, .board .views > * { break-inside: avoid; }
-  .board .watch { grid-template-columns: 1fr 1fr; }
 }
 main > .actions { margin: 0 4px 16px; }
+.week .span { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; margin-top: 6px; font-size: 0.8125rem; font-weight: 600; line-height: 24px; }
+.span > * { grid-row: 1; min-width: 0; padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.span span { min-height: 24px; margin: 0 3px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 14%, transparent); }
+.span .before { margin-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.span .after { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.span small { font-size: inherit; color: var(--soft); }
+.rows a > .icon { width: 18px; height: 18px; margin-left: auto; color: var(--soft); opacity: 0.6; }
