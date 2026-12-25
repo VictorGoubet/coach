@@ -193,7 +193,7 @@ const RPC = {
     protocolVersion,
     instructions: coaching() ? INSTRUCTIONS : undefined,
     capabilities: { tools: { listChanged: true } },
-    serverInfo: { name: "coach", version: "1.26.0" },
+    serverInfo: { name: "coach", version: "1.27.0" },
   }),
   ping: () => ({}),
   "tools/list": () => ({

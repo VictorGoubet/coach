@@ -1,46 +1,50 @@
 import { useState } from "react";
-import type { Eaten, Nutrition as Found } from "../../server/page/nutrition.ts";
+import type { Balance, Eaten, Nutrition as Found } from "../../server/page/nutrition.ts";
 import { addDays } from "../../server/time.ts";
-import { amount, capital, dayMonth, measureName, rounded, useApi, weekdayDay, weekdayLetter } from "../lib/client.ts";
+import { capital, dayMonth, measureName, useApi, weekdayDay, weekdayLetter } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
-import { Chart } from "../parts/Chart.tsx";
-import { Dishes } from "../parts/Dishes.tsx";
+import { Curves, EnergyBalance, about, wanted } from "../parts/Intake.tsx";
 import { Noted } from "../parts/Noted.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Dot, Waiting } from "../ui/State.tsx";
 import { Correctable } from "./Known.tsx";
 
-/** An estimate to the nearest calorie would lie. */
-const whole = (n: number) => amount(Math.abs(n) >= 200 ? Math.round(n / 10) * 10 : rounded(n));
-const range = (low: number, high: number, unit: string) => `${low < high ? t.range(whole(low), whole(high)) : whole(low)} ${unit}`.trimEnd();
+const WEEK = 7;
 
 /** What they told of what they eat. The coach does the counting: nothing is typed here. */
 export function Nutrition() {
   const { data, error, reload } = useApi<Found>("nutrition");
   const [chosen, setChosen] = useState<string | null>(null);
+  const [back, setBack] = useState(0);
   if (!data) return <Waiting data={data} error={error} />;
-  const { days, figures, dishes, energy, plan, today } = data;
-  const shown = days.find((d) => d.day === (chosen ?? today))!;
-  const told = figures.some((f) => f.stats.buckets.length) || days.some((d) => d.meals.length);
-  const of = (f: Eaten) => f.stats.buckets.find((b) => b.start === shown.day);
-  const counted = figures.some(of);
-  if (!told && !figures.length && !dishes.length && !plan)
+  const { days, figures, plan, today, week } = data;
+  const told = figures.some((f) => Object.keys(f.days).length) || days.some((d) => d.meals.length);
+  if (!told && !figures.length && !plan)
     return (
       <>
         <header><h1>{t.tabs.nutrition}</h1></header>
         <section className="nothing"><Icon name="nutrition" /><h2>{t.nutrition.none}</h2><p className="note">{t.nutrition.empty}</p></section>
-        {energy && <Burned energy={energy} />}
       </>
     );
+  const shown = days.find((d) => d.day === (chosen ?? today))!;
+  const strip = days.slice(days.length - WEEK * (back + 1), days.length - WEEK * back);
+  const move = (by: number) => (setBack(back + by), setChosen(addDays(shown.day, -WEEK * by)));
+  const counted = figures.filter((f) => f.days[shown.day]);
+  const [calories, others] = [figures.find((f) => f.key === "calories"), figures.filter((f) => f.key !== "calories")];
+  const made = others.filter((f) => f.key && Object.keys(f.days).length > 1);
   return (
     <>
-      <header>
-        <p>{capital([shown.day === today ? t.today : shown.day === addDays(today, -1) && t.yesterday, dayMonth(shown.day)].filter(Boolean).join(", "))}</p>
-        <h1>{t.tabs.nutrition}</h1>
+      <header className="turn">
+        <div>
+          <p>{capital([shown.day === today ? t.today : shown.day === addDays(today, -1) && t.yesterday, dayMonth(shown.day)].filter(Boolean).join(", "))}</p>
+          <h1>{t.tabs.nutrition}</h1>
+        </div>
+        <button aria-label={t.nutrition.earlier} disabled={WEEK * (back + 2) > days.length} onClick={() => move(1)}><Icon name="back" /></button>
+        <button aria-label={t.nutrition.later} disabled={!back} onClick={() => move(-1)}><Icon name="next" /></button>
       </header>
 
       <div className="week">
-        {days.map((d) => (
+        {strip.map((d) => (
           <button key={d.day} onClick={() => setChosen(d.day)} aria-pressed={d.day === shown.day} aria-current={d.day === today ? "date" : undefined} aria-label={`${weekdayDay(d.day)}, ${d.meals.map((e) => e.title).join(", ") || t.nutrition.none}`}>
             <span>{weekdayLetter(d.day)}</span>
             <b>{Number(d.day.slice(8))}</b>
@@ -49,9 +53,10 @@ export function Nutrition() {
         ))}
       </div>
 
-      {counted ? (
+      {counted.length > 0 ? (
         <section className="eaten">
-          {figures.map((f) => <Counted key={f.measure.id} eaten={f} figure={of(f)} />)}
+          {calories?.days[shown.day] && <Counted eaten={calories} day={shown.day} />}
+          {others.length > 0 && <dl>{others.filter((f) => f.days[shown.day]).map((f) => <div key={f.measure.id}><dt>{measureName({ ...f.measure, key: null })}</dt><dd>{about(f.days[shown.day]!.value)} <small>{f.measure.unit}</small></dd></div>)}</dl>}
           <p className="note">{shown.complete ? t.nutrition.complete : shown.day === today ? t.nutrition.going : t.nutrition.partial}</p>
         </section>
       ) : !shown.meals.length && !shown.planned.length && <section><p><b>{t.nutrition.none}</b></p><p className="note">{t.nutrition.unknown}</p></section>}
@@ -64,63 +69,47 @@ export function Nutrition() {
         </section>
       )}
 
+      {counted.length > 0 && figures.some((f) => f.usual) && <Balanced balance={shown.balance ?? week} of={shown.balance ? "day" : "week"} />}
+      {calories && Object.keys(calories.days).length > 1 && <><h2 className="group">{t.nutrition.energy}</h2><EnergyBalance days={days} eaten={calories} /></>}
+      {made.length > 0 && <><h2 className="group">{t.nutrition.curves}</h2><Curves days={days} figures={made} /></>}
       {plan && <><h2 className="group">{t.nutrition.plan}</h2><section><Correctable doc={plan} onChange={reload} brief="undated" /></section></>}
-      <Lately figures={figures.filter((f) => f.stats.buckets.length > 1)} />
-      <Dishes dishes={dishes} />
-      {energy && <Burned energy={energy} />}
     </>
   );
 }
 
-/** A figure of the day, as a range, next to what they agreed on. */
-function Counted({ eaten: { measure, target }, figure }: { eaten: Eaten; figure: Eaten["stats"]["buckets"][number] | undefined }) {
-  const value = figure?.value ?? null;
-  const [low, high] = [figure?.low ?? value ?? 0, figure?.high ?? value ?? 0];
-  const [from, to] = target ? [target.value, target.max ?? target.value] : [0, 0];
+/** How many of what a meal is made of are where they usually should be, and which are not. */
+function Balanced({ balance, of }: { balance: Balance | null; of: "day" | "week" }) {
+  return (
+    <section className="balance">
+      <h3>{t.nutrition.balance[of]}</h3>
+      {balance ? (
+        <>
+          <p className="score"><b>{t.nutrition.balanced[Math.min(2, balance.off.length)]}</b><span>{t.count_of(balance.good, balance.known)}</span></p>
+          <div className="marks" aria-hidden="true">{Array.from({ length: balance.known }, (_, i) => <i key={i} className={i < balance.good ? "good" : undefined} />)}</div>
+          {balance.off.length ? <ul>{balance.off.map((x) => <li key={x.name}><b>{capital(x.name)}</b><span className="note">{t.nutrition.off(`${about(x.value)} ${x.unit}`, wanted(x.usual, x.unit))}</span></li>)}</ul> : <p className="note">{t.nutrition.all_good}</p>}
+        </>
+      ) : <p className="note">{t.nutrition.no_balance}</p>}
+    </section>
+  );
+}
+
+/** The energy of the day, as a range, next to what they agreed on. */
+function Counted({ eaten: { measure, target, days }, day }: { eaten: Eaten; day: string }) {
+  const { value, low, high } = days[day]!;
+  const [from, to] = target ? [target.min, target.max ?? target.min] : [0, 0];
   const full = Math.max(high, to) * 1.08 || 1;
   const at = (n: number) => `${(100 * n) / full}%`;
   return (
     <div>
-      <p><span>{measureName({ ...measure, key: null })}</span><b>{value === null ? "–" : whole(value)} <small>{measure.unit}</small></b></p>
-      {target && value !== null && (
+      <p><span>{measureName({ ...measure, key: null })}</span><b>{about(value)} <small>{measure.unit}</small></b></p>
+      {target && (
         <div className="intake" aria-hidden="true">
           <i className="done" style={{ width: at(low) }} />
           <i className="maybe" style={{ left: at(low), width: at(high - low) }} />
           <i className="target" style={{ left: at(from), width: `max(4px, ${at(to - from)})` }} />
         </div>
       )}
-      <p className="note">{[low < high && t.between(whole(low), whole(high)), target && t.nutrition.aim(range(from, to, measure.unit))].filter(Boolean).join(" · ")}</p>
+      <p className="note">{[low < high && t.between(about(low), about(high)), target && t.nutrition.aim(target.max === null ? `${about(target.min)} ${measure.unit}` : wanted(target, measure.unit))].filter(Boolean).join(" · ")}</p>
     </div>
-  );
-}
-
-/** Four weeks, one figure at a time. */
-function Lately({ figures }: { figures: Eaten[] }) {
-  const [chosen, setChosen] = useState<number | null>(null);
-  const shown = figures.find((f) => f.measure.id === chosen) ?? figures[0];
-  if (!shown) return null;
-  const { average, measure, stats } = shown;
-  return (
-    <>
-      <h2 className="group">{t.nutrition.lately}</h2>
-      {figures.length > 1 && <div className="chips">{figures.map(({ measure: m }) => <button key={m.id} aria-pressed={m.id === measure.id} onClick={() => setChosen(m.id)}>{measureName({ ...m, key: null })}</button>)}</div>}
-      <section className="with-figures">
-        <Chart key={measure.id} type="bars" by="day" stats={stats} />
-        <p className="note">{average ? t.nutrition.average(range(average.low, average.high, measure.unit), average.days) : t.nutrition.no_average}</p>
-      </section>
-    </>
-  );
-}
-
-function Burned({ energy: { days, sport } }: { energy: NonNullable<Found["energy"]> }) {
-  return (
-    <>
-      <h2 className="group">{t.nutrition.burned}</h2>
-      <section className="rows">
-        {(["seated", "standing"] as const).map((life) => <div key={life}><p><b>{range(...days[life], "kcal")}</b><span className="note">{t.nutrition.life[life]}</span></p></div>)}
-        {sport !== null && <div><p><b>+ {whole(sport)} kcal</b><span className="note">{t.nutrition.sport}</span></p></div>}
-      </section>
-      <p className="note">{t.nutrition.burned_note}</p>
-    </>
   );
 }
