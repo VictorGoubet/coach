@@ -5,37 +5,32 @@
 <h1 align="center">Coach</h1>
 
 <p align="center">
-  A sports and nutrition coach that runs in Claude Code, or any agent that speaks MCP
+  <strong>Your personal AI sports coach, built on science</strong>
 </p>
 
 <p align="center">
   <a href="https://github.com/VictorGoubet/coach/actions/workflows/ci.yml"><img src="https://github.com/VictorGoubet/coach/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
 </p>
 
-Tell it about your training, your meals and your week. It saves them, plans your sessions, and shows everything on a private web page.
+Coach is an app connected to the AI agent you already use, such as Claude Code or Codex. It follows your training and your nutrition, and adapts to your daily life. You talk to it as you would to a human coach, and see your plan and your progress on a private web page.
 
 <p align="center">
-  <img src="docs/images/today.png" alt="Today: the session planned, the goal and the week" width="200" />
-  <img src="docs/images/program.png" alt="Program: this week as it really goes, the next one, and what you agreed on" width="200" />
-  <img src="docs/images/trends.png" alt="Stats: how every figure moves, by activity, and the journal" width="200" />
-  <img src="docs/images/me.png" alt="Me: the silhouette, the rank and the coach's check-up" width="200" />
+  <img src="docs/images/today.png" alt="Today's session, and how the goal is going" width="250" />
+  <img src="docs/images/program.png" alt="The week, with one session moved because of a late day at work" width="250" />
+  <img src="docs/images/progress.png" alt="Progress on the bench press over three months" width="250" />
 </p>
-
-<p align="center"><sub>Made-up data</sub></p>
 
 ## Why not just a chat?
 
-- **It remembers.** Everything goes into your own database. A new conversation picks up where the last one stopped.
-- **It counts right.** Totals, averages and trends are computed from your data, not guessed by the model.
-- **It plans ahead.** If you are ill, away or in pain, it changes the coming sessions and the page shows why.
-- **It checks the research.** Its advice starts from [about 500 papers](knowledge/README.md), mostly meta-analyses.
-- **It reads your Garmin.** Activities, sleep and heart rate come in by themselves.
-
-It works for any sport, in English or French. It is free to host, and you can export or delete your data at any time.
+- **It remembers for years.** It keeps learning about you and your habits, and nothing gets lost between conversations.
+- **It adapts to your life.** When something comes up, say it in your own words and the plan changes.
+- **It relies on science.** Its advice comes from [about 500 papers](knowledge/README.md), mostly meta-analyses. When it does not know, it looks for new ones.
+- **It does not guess your numbers.** Totals and trends are computed from your database.
+- **It connects to your devices.** Garmin for now, and others can be added.
 
 ## Quick start
 
-You need [Node](https://nodejs.org) 22.18 or later and an agent such as Claude Code.
+You need [Node](https://nodejs.org) 22.18 or later and an agent such as Claude Code. Hosting is free, on your own account.
 
 Paste this to your agent:
 
