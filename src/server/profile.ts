@@ -69,6 +69,9 @@ const GRADES = [0, 20, 35, 50, 65, 78, 88, 95];
 const FEWEST_AXES = 3;
 const HEALTH: (WatchKey | null)[] = ["weight", "body_fat", "muscle_mass", "waist", "vo2_max", "resting_heart_rate", "hrv", "sleep", "sleep_score", "body_battery", "stress", "steps", "pushes", "energy"];
 
+/** What says something of the body itself: never shown to a minor, or to someone who turned it off. */
+const OF_THE_BODY: (WatchKey | null)[] = ["weight", "body_fat", "muscle_mass", "waist", "neck", "hips"];
+
 const round = (n: number) => Math.round(n * 10) / 10;
 
 export function ageOn(born: string, today: string): number {
@@ -167,7 +170,9 @@ export async function profile(store: Store): Promise<Profile> {
   const health = (await trends(store, "28")).filter((h) => HEALTH.includes(h.key)).sort((a, b) => HEALTH.indexOf(a.key) - HEALTH.indexOf(b.key));
   // A growing body has other norms, and is nobody's business to grade.
   const minor = age !== null && age < 18;
-  const shown = person.body && age !== null && !minor;
+  const quiet = minor || !person.body;
+  const allowed = <T extends { key: WatchKey | null }>(found: T[]) => (quiet ? found.filter((x) => !OF_THE_BODY.includes(x.key)) : found);
+  const shown = !quiet && age !== null;
   const body = shown ? await bodyOf(store, person, age, measures) : null;
   const all = await goals(store);
   const aim = (key: WatchKey) => all.find((g) => g.key === key && g.per === null)?.value;
@@ -183,8 +188,8 @@ export async function profile(store: Store): Promise<Profile> {
       ? { weight: weight ?? body.weight, fat: fat ?? round(Math.min(60, Math.max(3, 100 - (body.weight * (100 - body.fat)) / weight!))) }
       : null,
     rank: shown ? await rankOf(store, sex, age, body, measures, health) : null,
-    goals: shown ? all : all.filter((g) => g.key !== "weight" && g.key !== "body_fat"),
-    health: person.body ? health : health.filter((h) => !["weight", "body_fat", "muscle_mass", "waist"].includes(h.key!)),
+    goals: allowed(all),
+    health: allowed(health),
     history: await store.totals(),
     assessment: (await store.documents({ activeOnly: true })).filter((d) => d.kind.toLowerCase() === "assessment").at(-1) ?? null,
   };

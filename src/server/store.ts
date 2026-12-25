@@ -958,7 +958,8 @@ export class Store {
     const start = await currentValue(this, measure, per ?? null);
     await this.db.all(
       `INSERT INTO target (measure_id, value, per, by_day, start_value, start_day) VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT (measure_id) DO UPDATE SET value = excluded.value, per = excluded.per, by_day = excluded.by_day`,
+       ON CONFLICT (measure_id) DO UPDATE SET value = excluded.value, per = excluded.per, by_day = excluded.by_day,
+         start_day = CASE WHEN target.start_value IS NULL THEN excluded.start_day ELSE target.start_day END, start_value = coalesce(target.start_value, excluded.start_value)`,
       measure.id, value, per ?? null, by ?? null, start, await this.today(),
     );
   }
@@ -1148,6 +1149,7 @@ export class Store {
       const messages = new Set(f.messages);
       const days: string[] = [];
       const types = new Set<string>();
+      const hadPhotos = (await this.photos()).length > 0;
       const drop = async (kind: LinkKind, id: number, what: string) => {
         await this.mustExist(kind, id, what);
         for (const m of await this.linkedMessages(kind, id)) messages.add(m.id);
@@ -1155,6 +1157,12 @@ export class Store {
         await this.unindex(kind, id);
         // The watch still has that day, and would bring it back.
         if (kind === "entry") await db.all("INSERT INTO source_seen SELECT uid FROM entry WHERE id = ? AND uid IS NOT NULL ON CONFLICT DO NOTHING", id);
+        // Where a target started was worked out from what is being erased.
+        if (kind !== "document")
+          await db.all(
+            `UPDATE target SET start_value = NULL WHERE EXISTS (SELECT 1 FROM measure_value v JOIN ${kind} o ON o.id = v.${kind}_id
+             WHERE o.id = ? AND v.measure_id = target.measure_id AND o.${kind === "entry" ? "day" : "start_day"} <= target.start_day)`, id,
+          );
         await db.all(`DELETE FROM ${kind} WHERE id = ?`, id);
       };
       for (const id of f.documents) await drop("document", id, "Document");
@@ -1205,6 +1213,8 @@ export class Store {
         this.known = {};
       }
       await this.forgetInLayouts(types);
+      // The build was read in the photos.
+      if (f.photos.length || f.entries.length) await db.all("UPDATE person SET shape = NULL WHERE id = ? AND ? AND NOT EXISTS (SELECT 1 FROM photo WHERE person_id = person.id)", this.personId, hadPhotos);
       const documents = await this.documents();
       for (const d of documents) if (d.from && days.some((day) => day >= d.from! && day <= (d.to ?? day))) flagged.add(d.id);
       for (const id of flagged) await db.all("UPDATE document SET to_rewrite = true WHERE id = ?", id);
