@@ -1,0 +1,4 @@
+[mcp_servers.coach]
+command = "node"
+args = ["bin/coach", "mcp"]
+env_vars = ["COACH_URL", "COACH_TOKEN"]

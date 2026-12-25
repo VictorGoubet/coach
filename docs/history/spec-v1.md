@@ -35,7 +35,7 @@ home screen). Everything is in a Postgres database, photos included. Without `DA
 built into the server and fits in a folder: the same code runs on Vercel and on a computer at home.
 
 **The session**, opened to talk to the coach.
-- `CLAUDE.md`: the coach's way of being.
+- `COACH.md`: the coach's way of being.
 - `.claude/settings.json`: the hooks.
 - `bin/coach`: a single file, used by the hooks **and** by Claude.
 
@@ -73,7 +73,7 @@ hosting provider, the database history expires in a few hours; the encrypted cop
 the discussions in Claude is deleted in Claude: the coach reminds the person of this.
 
 ## 6. Time and silence
-Full rules in [time.md](time.md).
+Full rules in [time.md](../time.md).
 - The state of a planned item is computed when reading: if nothing is said and the period is over, `silence`
   decides. A session is `done`, nutrition is `unknown`. An `optional` session is unknown too, and counts once confirmed.
 - A session that falls inside an event with the effect `pause` is `paused`: neither done nor missed, even when the event is told afterwards.
@@ -111,11 +111,11 @@ through or nothing does. Inputs and outputs in validated JSON, errors that Claud
 days filled in.
 
 ### The watch
-Details in [garmin.md](garmin.md), and in [architecture.md](architecture.md) for other sources. Past activities and
+Details in [garmin.md](../garmin.md), and in [architecture.md](../architecture.md) for other sources. Past activities and
 daily numbers go straight into the memory. Recent activities also arrive as messages to file, so the `Stop` check
 applies to them too.
 
-## 8. The coach (`CLAUDE.md`)
+## 8. The coach (`COACH.md`)
 The instructions given to Claude are in English, and the coach speaks the person's language.
 - Setup: listen first, ask again only for what is missing, have the person read the portrait.
 - Speak the language of the person's sport, and follow what matters in that one.
@@ -193,7 +193,7 @@ View components: curve, bars, key figure, calendar, list, text.
 
 ## 11. Build order
 1. Platform: data, time rules, API and `coach` command.
-2. Session: hooks and `CLAUDE.md`. Tested here with real sessions and a fake profile.
+2. Session: hooks and `COACH.md`. Tested here with real sessions and a fake profile.
 3. Tracking page.
 4. Hosting, backups, scheduled task for the weekly review. Trial on the phone.
 

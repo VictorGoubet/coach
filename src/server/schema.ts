@@ -251,6 +251,17 @@ CREATE TABLE IF NOT EXISTS web_session (
   expires_at ${DAY} NOT NULL
 );
 
+-- The password chosen on the page. Without one, COACH_PASSWORD is used. Stays out of the copies, like the next one.
+CREATE TABLE IF NOT EXISTS page_password (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  hash TEXT NOT NULL
+);
+-- Lets the person in once, to choose their password.
+CREATE TABLE IF NOT EXISTS start_code (
+  hash TEXT PRIMARY KEY,
+  expires_at ${DAY} NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS login_failure (
   id ${ID},
   at ${DAY} NOT NULL,

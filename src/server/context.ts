@@ -4,6 +4,7 @@ import { describeExercise } from "./exercises.ts";
 import { type Profile, profile } from "./profile.ts";
 import { ahead, describeProgram, program, unplanned } from "./program.ts";
 import { signals } from "./signals.ts";
+import { start } from "./start.ts";
 import { sourceStatus } from "./sources/index.ts";
 import { type Person, DETAILS, type Doc, type Entry, type LifeEvent, type MeasureRow, type Message, type NamedValue, type Planned, type PlannedState, type Store, watchKey } from "./store.ts";
 import { addDays, diffDays, longDay, localDay, localTime, weekStart } from "./time.ts";
@@ -86,8 +87,9 @@ async function alerts(store: Store, documents: Doc[]): Promise<string[]> {
   const found: string[] = [];
   const silence = await silenceAlert(store);
   if (silence) found.push(silence);
-  if (!documents.some((d) => d.load === "always"))
-    found.push("FIRST START: no portrait and no constraints recorded. Do the first start described in CLAUDE.md.");
+  const { fresh, missing: toAsk } = await start(store);
+  if (fresh) found.push('FIRST START, THEIR VERY FIRST CONVERSATION. Whatever they wrote, even a simple hello: welcome them the way "First start" says in COACH.md.');
+  else if (!documents.some((d) => d.load === "always")) found.push(`FIRST START, NOT FINISHED. Go on where you left off, and never ask again what you know. Still missing: ${toAsk.join(", ")}.`);
   else {
     // One far-off race is not a programme: what matters is whether next week holds anything.
     const planned = async (from: number, to: number) =>
@@ -165,7 +167,7 @@ async function toLearn(store: Store): Promise<string[]> {
   const types = await store.typesToLearn();
   if (!types.length) return [];
   return [
-    "Give each a layout in your next save, all at once (see CLAUDE.md). Null if the plain one is right.",
+    "Give each a layout in your next save, all at once (see COACH.md). Null if the plain one is right.",
     ...types.slice(0, 40).map((x) => `- ${oneLine(x.type, 60)} (${x.count}): ${oneLine(x.measures.join(", "), Math.max(60, Math.floor(1800 / types.length)))}`),
   ];
 }

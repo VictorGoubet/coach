@@ -151,8 +151,8 @@ test("the tools speak MCP, show photos and return readable errors", async () => 
 
 test("a session open while the tools are updated gets the new ones", async () => {
   const { home, env } = await setup();
-  const file = join(home, "bin/coach");
-  const child = spawn(file, ["mcp"], { env });
+  const file = join(home, "bin/tools.js");
+  const child = spawn(join(home, "bin/coach"), ["mcp"], { env });
   let out = "";
   child.stdout.on("data", (chunk) => (out += chunk));
   const until = async (ready: () => boolean) => { while (!ready()) await new Promise((r) => setTimeout(r, 20)); };
@@ -235,7 +235,7 @@ test("a photo the host finds too big is refused in words, not reported as an out
 test("a session without the platform's address works on the code: no journal, no tools, and it says so", async () => {
   const { store, coach, hook, home } = await setup();
   const CODE = { COACH_URL: "" };
-  assert.match((await hook("session-start", {}, CODE)).out, /DEVELOPMENT SESSION.*nothing is recorded/);
+  assert.match((await hook("session-start", {}, CODE)).out, /DEVELOPMENT SESSION[\s\S]*nothing is recorded/);
   for (const name of ["session-more", "prompt", "stop", "pre-compact"])
     assert.deepEqual(await hook(name, { prompt: "fix this button" }, CODE), { code: 0, out: "", err: "" });
   assert.equal(existsSync(join(home, ".coach")), false);
@@ -246,7 +246,7 @@ test("a session without the platform's address works on the code: no journal, no
 test("every tool but the one that erases runs without asking", async () => {
   const { allow, ask } = JSON.parse(readFileSync(join(SOURCE, ".claude/settings.json"), "utf8")).permissions as Record<"allow" | "ask", string[]>;
   const { coach } = await setup();
-  const { out } = await coach(["mcp"], `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })}\n`);
+  const { out } = await coach(["mcp"], `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })}\n`, { COACH_HOOKS: "1" });
   const tools = (JSON.parse(out) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name);
   const commands = (rules: string[]) => rules.flatMap((r) => r.match(/^Bash\(bin\/coach (\w+):\*\)$/)?.[1] ?? []).sort();
   assert.deepEqual(commands(allow), tools.filter((t) => t !== "forget").sort());

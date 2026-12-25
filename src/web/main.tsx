@@ -12,6 +12,7 @@ import { Ranks } from "./Rank.tsx";
 import { Session } from "./Session.tsx";
 import { Settings } from "./Settings.tsx";
 import { Share } from "./Share.tsx";
+import { ChoosePassword } from "./Start.tsx";
 import "./style.css";
 import { Today } from "./Today.tsx";
 import { Stats } from "./Trends.tsx";
@@ -26,7 +27,11 @@ const currentScreen = () => {
   return { tab: SCREENS.find((s) => s === name) ?? "today", id } as const;
 };
 
+/** "#start-…" comes from `bin/coach open`, and works once. */
+const startCode = () => location.hash.match(/^#start-(\w+)$/)?.[1];
+
 function App() {
+  const [code, setCode] = useState(startCode);
   const [signedOut, setSignedOut] = useState(false);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
@@ -38,6 +43,7 @@ function App() {
       removeEventListener("language", redraw);
     };
   }, []);
+  if (code) return <ChoosePassword code={code} onDone={() => (history.replaceState(null, "", "#today"), setSignedOut(false), setCode(undefined))} />;
   return signedOut ? <Login onDone={() => setSignedOut(false)} /> : <Pages onSignOut={() => setSignedOut(true)} />;
 }
 
