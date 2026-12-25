@@ -32,7 +32,7 @@
 - Start with a single user, but attach each piece of data to a person from the beginning.
 
 ## Chosen for 1.1
-- **Vercel and Neon**: free, no bank card. Netlify would work too, without adding anything more.
+- **Vercel and Neon**: free. Netlify would work too, without adding anything more.
 - **Postgres everywhere**, built into the server when there is none: a single version of the code to maintain.
 - **Garmin's official access** to your own data, read-only. No Garmin password stored, no workaround login.
   See [garmin.md](../garmin.md).
