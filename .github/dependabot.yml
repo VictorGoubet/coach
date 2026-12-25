@@ -7,6 +7,9 @@ updates:
     groups:
       dependencies:
         patterns: ["*"]
+    ignore:
+      - dependency-name: "@types/node" # Follows the oldest Node supported.
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
