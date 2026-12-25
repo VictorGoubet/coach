@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { fr } from "../src/languages/fr.ts";
 import { more } from "../src/server/context.ts";
 import { page } from "../src/server/page.ts";
-import { FIGURES } from "../src/server/exercises.ts";
+import { FIGURES } from "../src/server/names.ts";
 import { stats } from "../src/server/stats.ts";
 import type { Activity, WatchValue } from "../src/server/store.ts";
 import { fakeStore } from "./helpers.ts";
@@ -108,8 +108,8 @@ test("planned exercises meet what was done, alternatives included", async () => 
     { name: "squat", sets: 4, reps: 8, load: 120, guessed: true }, { name: "rowing assis à la poulie", sets: 3, reps: 10, load: 50, guessed: true }, null,
   ]);
   assert.match(await more(store), /hip thrust or squat: 4 sets of 8-12 reps, 110 kg[\s\S]*5 sets of 10 s, réglette 20 mm[\s\S]*HIIT \(optional\)/);
-  await store.save({ planned: [{ id: planned, exercises: [] }] });
-  assert.deepEqual((await store.planned("2026-12-20", "2026-12-20"))[0]!.exercises, []);
+  await store.save({ planned: [{ id: planned, exercises: null, content: null }] });
+  assert.equal((await store.planned("2026-12-20", "2026-12-20"))[0]!.exercises.length, 3, "without its own, those of the program");
   await assert.rejects(store.save({ planned: [{ id: planned, exercises: [{ name: "x", sets: [4, 2] }] }] }), /Invalid request/);
 });
 

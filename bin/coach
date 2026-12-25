@@ -200,6 +200,8 @@ const TOOLS = {
       planned: list("What is planned, or changes to it", items),
       documents: list("What is true today", items),
       exercises: list("Exercises a watch got wrong, or missed, in an entry", items),
+      adjust: list("One exercise changed, removed or added, in the program or for one day", items),
+      exercise_cards: list("What is true of an exercise whatever the session", items),
       coverage: list("Complete or partial days of a domain", items),
       views: list("Tracking page", items),
       remove_views: list("Views to remove", ids),
@@ -244,11 +246,11 @@ const TOOLS = {
     run: async ({ kind, id }) => text(await get(`show/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`)),
   },
   list: {
-    ...object("Gives the full list of documents, measures followed (subject: number), pending messages, photos, traits, or the program. `pending` leaves out the messages of the last ten minutes: the conversation they were said in handles them.", {
-      what: { type: "string", enum: ["documents", "measures", "pending", "photos", "program", "traits"] },
+    ...object("Gives the full list of documents, measures followed (subject: number), pending messages, photos, traits, the program, or the card of each exercise (usual load, last time, best, progress). `pending` leaves out the messages of the last ten minutes: the conversation they were said in handles them.", {
+      what: { type: "string", enum: ["documents", "exercises", "measures", "pending", "photos", "program", "traits"] },
     }, ["what"]),
     run: async ({ what }) => {
-      if (!["documents", "measures", "pending", "photos", "program", "traits"].includes(what)) throw new Refused("unknown list");
+      if (!["documents", "exercises", "measures", "pending", "photos", "program", "traits"].includes(what)) throw new Refused("unknown list");
       return text(await get(what === "measures" ? "measures?by=name" : what));
     },
   },
@@ -300,7 +302,7 @@ const RPC = {
   initialize: ({ protocolVersion }) => ({
     protocolVersion,
     capabilities: { tools: { listChanged: true } },
-    serverInfo: { name: "coach", version: "1.10.1" },
+    serverInfo: { name: "coach", version: "1.11.0" },
   }),
   ping: () => ({}),
   "tools/list": () => ({

@@ -22,7 +22,15 @@ export function Me() {
       {!data && !error && <p className="empty">{t.loading}</p>}
       {data && (
         <>
-          {data.body && <BodyCard body={data.body} goal={data.body_goal} person={data.person} />}
+          <div className="you">
+            {data.body && <BodyCard body={data.body} goal={data.body_goal} person={data.person} />}
+            {data.assessment && (
+              <section className="word">
+                <h3>{t.me.word}</h3>
+                <Correctable doc={data.assessment} onChange={reload} brief />
+              </section>
+            )}
+          </div>
           <LatestPhotos quiet={data.minor || !data.person.body} />
           {data.person.body && !data.minor && asked.length > 0 && (
             <section>
@@ -33,12 +41,6 @@ export function Me() {
           )}
           {data.person.body && !data.minor && !asked.length && data.missing.includes("weight") && <p className="note">{t.about_you.weight_missing}</p>}
           {data.rank && <RankCard rank={data.rank} />}
-          {data.assessment && (
-            <section>
-              <h3>{t.me.assessment}</h3>
-              <Correctable doc={data.assessment} onChange={reload} />
-            </section>
-          )}
           <a className="latest" href="#known">
             <Icon name="known" />
             <span><b>{t.traits.title}</b><span className="note">{t.coach_knows_note}</span></span>

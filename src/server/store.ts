@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { z } from "zod";
 import { LANGUAGES, LANGUAGE_CODES, type Language, type WatchKey } from "../languages/index.ts";
 import type { Db, Value } from "./db.ts";
-import { type Compared, compare, correctExercises, describeExercise } from "./exercises.ts";
+import { type Compared, compare, correctExercises, describeExercise, toConfirm } from "./exercises.ts";
 import { cleanImage } from "./image.ts";
 import { type Figure, card, draw } from "./layout.ts";
 import {
@@ -28,7 +28,8 @@ import {
   searchSchema,
 } from "./schemas.ts";
 import { currentValue } from "./profile.ts";
-import { saveProgram, unplanned } from "./program.ts";
+import { adjust, agreedSessions, saveProgram, sessionNamed, unplanned } from "./program.ts";
+import { saveCard } from "./cards.ts";
 import { diffDays, addDays, localDay } from "./time.ts";
 
 export type Author = "coach" | "person";
@@ -99,6 +100,11 @@ export interface Planned {
   exercises: Exercise[];
   silence: "done" | "optional" | "unknown";
   state: PlannedState;
+  /** An entry tells how it went, so ticking it would say nothing more. */
+  told: boolean;
+  /** From the session of the same name in the program. */
+  aim: string | null;
+  duration: string | null;
   measures: NamedValue[];
 }
 export interface Entry {
@@ -245,7 +251,7 @@ const DOCUMENT_QUERY = `
     ON v.id = (SELECT max(id) FROM document_version WHERE document_id = d.id)`;
 const PHOTO_QUERY = "SELECT id, mime, day, caption, entry_id FROM photo";
 
-type PlannedRow = Omit<Planned, "state"> & { said: PlannedState | null; told_on: string | null };
+type PlannedRow = Omit<Planned, "state" | "told" | "aim" | "duration"> & { said: PlannedState | null; told_on: string | null };
 
 export const normal = (value: string) =>
   value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -434,10 +440,32 @@ export class Store {
 
   private async toPlanned(rows: PlannedRow[]): Promise<Planned[]> {
     const today = await this.today();
-    return rows.map(({ said, told_on, ...row }) => ({
+    const sessions = rows.length ? await agreedSessions(this) : [];
+    return rows.map(({ said, told_on, ...row }) => {
+      const agreed = sessionNamed(sessions, row.title);
+      return {
       ...row,
+      ...(row.content || row.exercises.length ? {} : { content: agreed?.content ?? "", exercises: agreed?.exercises ?? [] }),
+      aim: agreed?.aim ?? null,
+      duration: agreed?.duration ?? null,
+      told: told_on !== null,
       state: said ?? (told_on ? "confirmed" : row.end >= today ? "planned" : row.silence === "done" ? "supposed" : "unknown"),
-    }));
+      };
+    });
+  }
+
+  async plannedById(ids: number[]): Promise<Planned[]> {
+    return ids.length ? this.toPlanned(await this.db.all<PlannedRow>(`${PLANNED_QUERY} WHERE p.person_id = ? AND p.id IN (${ids.map(() => "?").join(", ")})`, this.personId, ...ids)) : [];
+  }
+
+  async entriesById(ids: number[]): Promise<Entry[]> {
+    return ids.length ? this.db.all<Entry>(`${ENTRY_QUERY} WHERE e.person_id = ? AND e.id IN (${ids.map(() => "?").join(", ")})`, this.personId, ...ids) : [];
+  }
+
+  /** What was to be done that day, or everything the program holds when nothing says which session it was. */
+  async exercisesFor(plannedId: number | null): Promise<Exercise[]> {
+    if (plannedId !== null) return (await this.plannedById([plannedId]))[0]?.exercises ?? [];
+    return (await agreedSessions(this)).flatMap((s) => s.exercises ?? []);
   }
 
   async planned(from: string, to: string): Promise<Planned[]> {
@@ -646,7 +674,7 @@ export class Store {
     }
     if (kind === "planned") {
       await this.mustExist("planned", id, "Planned item");
-      const [planned] = await this.toPlanned(await this.db.all<PlannedRow>(`${PLANNED_QUERY} WHERE p.id = ?`, id));
+      const [planned] = await this.plannedById([id]);
       const entries = await this.db.all("SELECT id, title, day FROM entry WHERE planned_id = ? AND replaced_by IS NULL ORDER BY id", id);
       return { ...planned, entries, said: await this.linkedMessages("planned", id) };
     }
@@ -662,8 +690,8 @@ export class Store {
   }
 
   private async comparedWith(plannedId: number, measures: NamedValue[]): Promise<Compared[]> {
-    const planned = await this.db.get<{ exercises: Exercise[] }>("SELECT exercises FROM planned WHERE id = ?", plannedId);
-    return planned?.exercises.length ? compare(this, planned.exercises, measures) : [];
+    const exercises = await this.exercisesFor(plannedId);
+    return exercises.length ? (await compare(this, exercises, measures)).compared : [];
   }
 
   private async linkedMessages(kind: LinkKind, id: number): Promise<{ id: number; at: string; source: Message["source"]; text: string }[]> {
@@ -721,7 +749,7 @@ export class Store {
     const s = parseSave(input);
     return this.write(async () => {
       const { db } = this;
-      const creates = [...s.entries, ...s.planned, ...s.documents, ...s.views].some((item) => !("id" in item || "ids" in item));
+      const creates = [...s.entries, ...s.planned, ...s.documents, ...s.views, ...s.adjust].some((item) => !("id" in item || "ids" in item));
       const hash = createHash("sha256").update(JSON.stringify([author, s])).digest("hex");
       await db.all("DELETE FROM save_log WHERE at < ?", new Date(this.now().getTime() - REPEAT_MS).toISOString());
       const before = creates && (await db.get<{ result: Record<string, unknown> }>("SELECT result FROM save_log WHERE hash = ?", hash));
@@ -738,6 +766,7 @@ export class Store {
       this.known = {};
       for (const m of s.measures) await this.saveMeasure(m);
       for (const m of s.merge_measures) await this.mergeMeasure(m.from, m.into);
+      const pictures = (await inOrder(s.exercise_cards, (c) => saveCard(this, c))).filter((x) => x !== undefined);
       const entries = await inOrder(s.entries, (e) => this.saveEntry(e));
       const planned = await inOrder(s.planned.flatMap(spread), (p) => this.savePlanned(p));
       await this.refuseContradictions([...planned, ...s.entries.flatMap((e) => e.planned_id ?? [])]);
@@ -758,6 +787,8 @@ export class Store {
       for (const x of s.targets) await this.saveTarget(x);
       for (const l of s.layouts) await this.saveLayout(l);
       if (s.program) await saveProgram(this, s.program);
+      const adjusted = await adjust(this, s.adjust);
+      const guesses = author === "coach" ? (await inOrder(entries, (id) => toConfirm(this, id))).flat() : [];
       for (const x of s.traits) await this.saveTrait(x, author);
       for (const id of s.remove_views) {
         await this.mustExist("view", id, "View");
@@ -796,6 +827,9 @@ export class Store {
         pending_messages: (await this.leftover()).map((m) => m.id),
         ...(missed.length ? { still_missed: missed } : {}),
         ...(unlearnt.length ? { types_without_layout: unlearnt } : {}),
+        ...(s.adjust.length ? { planned_changed: adjusted } : {}),
+        ...(pictures.length ? { pictures_not_found: pictures } : {}),
+        ...(guesses.length ? { ask_what_the_watch_saw: guesses } : {}),
         ...(s.program ? { to_do: await unplanned(this) } : {}),
       };
     });
@@ -870,7 +904,9 @@ export class Store {
       const values = await this.db.all<Detail>("SELECT measure_id, value, guessed FROM measure_value WHERE entry_id = ? ORDER BY id", old);
       await this.addDetails(id, values.filter((v) => details.has(v.measure_id)));
     }
-    await this.db.all(`UPDATE entry SET data = data || '{"checked": true}'::jsonb WHERE id = ? AND EXISTS (SELECT 1 FROM entry WHERE id = ? AND data->>'checked' IS NOT NULL)`, id, old);
+    const { data } = (await this.db.get<{ data: Entry["data"] }>("SELECT data FROM entry WHERE id = ?", old))!;
+    const kept = Object.fromEntries(["checked", "gear"].filter((k) => k in data).map((k) => [k, data[k]]));
+    await this.db.all("UPDATE entry SET data = ?::jsonb || data WHERE id = ?", JSON.stringify(kept), id);
     await this.db.all("UPDATE photo SET entry_id = ? WHERE entry_id = ?", id, old);
     await this.db.all(
       `INSERT INTO message_link SELECT message_id, 'entry', ?::int FROM message_link WHERE kind = 'entry' AND ref = ?
@@ -920,7 +956,7 @@ export class Store {
       }
   }
 
-  private async savePlanned(input: PlannedInput): Promise<number> {
+  async savePlanned(input: PlannedInput): Promise<number> {
     let { id } = input;
     let old: OldPlanned | undefined;
     if (id !== undefined) {
@@ -934,8 +970,8 @@ export class Store {
     const title = (input.title ?? old?.title)!;
     if (end < start) throw new UserError(`"${title}" ends before it starts.`);
     const type = (input.type ?? old?.type)!;
-    const content = input.content ?? old?.content ?? "";
-    const exercises = input.exercises ?? old?.exercises ?? [];
+    const content = (input.content === undefined ? old?.content : input.content) ?? "";
+    const exercises = (input.exercises === undefined ? old?.exercises : input.exercises) ?? [];
     const row: Value[] = [
       title, type, start, end,
       input.time === undefined ? (old?.time ?? null) : input.time,

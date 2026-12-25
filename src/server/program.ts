@@ -1,14 +1,32 @@
 import { isDeepStrictEqual } from "node:util";
 import { describeExercise } from "./exercises.ts";
-import type { ProgramInput, ProgramSpec } from "./schemas.ts";
-import { UserError } from "./schemas.ts";
-import type { Store } from "./store.ts";
+import { optionsOf, same } from "./names.ts";
+import { type Adjustment, type Exercise, type ProgramInput, type ProgramSpec, UserError, parseExercises } from "./schemas.ts";
+import { type Store, normal } from "./store.ts";
 import { addDays, longDay } from "./time.ts";
 
 export interface Program extends ProgramSpec {
   updated_at: string;
   /** Latest first. The first version has no reason to give. */
   changes: { at: string; why: string }[];
+}
+
+export type AgreedSession = NonNullable<ProgramSpec["sessions"]>[number];
+export const sessionNamed = (sessions: AgreedSession[] | undefined, title: string) => sessions?.find((s) => normal(s.title) === normal(title));
+
+/** The sessions agreed, without the rest: each planned item of the same name shows theirs until it has its own content. */
+export async function agreedSessions(store: Store): Promise<AgreedSession[]> {
+  return (await store.db.get<{ sessions: AgreedSession[] | null }>("SELECT spec->'sessions' AS sessions FROM program WHERE person_id = ? ORDER BY id DESC LIMIT 1", store.personId))?.sessions ?? [];
+}
+
+/** What is over, or no longer in the program, keeps the content it had. */
+async function keepPast(store: Store, before: AgreedSession[], after: AgreedSession[]): Promise<void> {
+  const today = await store.today();
+  for (const p of await store.db.all<{ id: number; title: string; end_day: string }>("SELECT id, title, end_day FROM planned WHERE person_id = ? AND content = '' AND exercises = '[]'::jsonb", store.personId)) {
+    const had = sessionNamed(before, p.title);
+    if (had && (had.content || had.exercises?.length) && (p.end_day < today || !sessionNamed(after, p.title)))
+      await store.db.all("UPDATE planned SET content = ?, exercises = ? WHERE id = ?", had.content ?? "", JSON.stringify(had.exercises ?? []), p.id);
+  }
 }
 
 /** What was agreed, as it stands today. */
@@ -27,12 +45,79 @@ export async function saveProgram(store: Store, { why, purge_history, ...change 
   const changed = !old || !isDeepStrictEqual(old.spec, JSON.parse(JSON.stringify(spec)));
   if (changed) {
     if (old && !why) throw new UserError('Say why the program changes, in one sentence for the person: "why".');
+    await keepPast(store, old?.spec.sessions ?? [], spec.sessions ?? []);
     await store.db.all("INSERT INTO program (person_id, spec, why, at) VALUES (?, ?, ?, ?)", store.personId, JSON.stringify(spec), old ? why! : "", store.now().toISOString());
   }
   if (purge_history) {
     await store.db.all("DELETE FROM program WHERE person_id = ? AND id < (SELECT max(id) FROM program WHERE person_id = ?)", store.personId, store.personId);
     if (!changed) await store.db.all("UPDATE program SET why = '' WHERE person_id = ?", store.personId);
   }
+}
+
+/** What a change of exercise leaves behind: it said something of the other one. */
+const OWN = ["load", "per_hand", "gear", "effort", "note", "more", "or", "pick"] as const;
+
+/** One exercise replaced, changed, removed or added. */
+function adjusted(exercises: Exercise[], { was, is, after }: Adjustment): Exercise[] | string {
+  const at = (name: string) => {
+    const exact = exercises.findIndex((e) => same(e.name, name));
+    return exact < 0 ? exercises.findIndex((e) => optionsOf(e).some((o) => same(o.name, name))) : exact;
+  };
+  const there = `There are: ${exercises.map((e) => e.name).join(", ") || "none"}.`;
+  const clean = (e: object) => Object.fromEntries(Object.entries(e).filter(([, v]) => v !== null && v !== undefined));
+  if (was === undefined) {
+    if (!is?.name) return "To add an exercise, give its name in `is`. To change or remove one, say which one in `was`.";
+    const place = after === undefined ? exercises.length - 1 : at(after);
+    if (after !== undefined && place < 0) return `No exercise is called "${after}". ${there}`;
+    return parseExercises(exercises.toSpliced(place + 1, 0, clean(is) as Exercise));
+  }
+  const place = at(was);
+  if (place < 0) return `No exercise is called "${was}". ${there}`;
+  if (is === null) return exercises.toSpliced(place, 1);
+  const old: Record<string, unknown> = { ...exercises[place]! };
+  if (is.name && !same(is.name, exercises[place]!.name)) for (const key of OWN) delete old[key];
+  return parseExercises(exercises.with(place, clean({ ...old, ...is }) as Exercise));
+}
+
+/** Changes one exercise of the program, with the sessions to come, or of a single day. Gives the planned items changed. */
+export async function adjust(store: Store, changes: Adjustment[]): Promise<number[]> {
+  const changed: number[] = [];
+  const write = async (id: number, exercises: Exercise[]) => {
+    // The first change of a day stops following the program, so it takes the words along.
+    const [item] = await store.plannedById([id]);
+    await store.savePlanned({ id, exercises, content: item!.content });
+    changed.push(id);
+  };
+  const must = (result: Exercise[] | string) => {
+    if (typeof result === "string") throw new UserError(`Adjust: ${result}`);
+    return result;
+  };
+  for (const change of changes) {
+    if (change.planned_id !== undefined) {
+      const [item] = await store.plannedById([change.planned_id]);
+      if (!item) throw new UserError(`Planned item ${change.planned_id} does not exist.`, 404);
+      await write(item.id, must(adjusted(item.exercises, change)));
+      continue;
+    }
+    const sessions = await agreedSessions(store);
+    const session = sessionNamed(sessions, change.session!);
+    if (!session) throw new UserError(`Adjust: no session of the program is called "${change.session}". There are: ${sessions.map((s) => s.title).join(", ") || "none"}.`);
+    const exercises = must(adjusted(session.exercises ?? [], change));
+    const today = await store.today();
+    const coming = (await store.planned(today, "9999-12-31")).filter((p) => p.state === "planned" && normal(p.title) === normal(session.title));
+    const own = new Set((await store.db.all<{ id: number }>("SELECT id FROM planned WHERE person_id = ? AND (content <> '' OR exercises <> '[]'::jsonb)", store.personId)).map((r) => r.id));
+    if (!change.upcoming) for (const p of coming) if (!own.has(p.id)) await write(p.id, p.exercises);
+    await saveProgram(store, { sessions: sessions.map((s) => (s === session ? { ...s, exercises } : s)), why: change.why });
+    if (!change.upcoming) continue;
+    for (const p of coming) {
+      if (!own.has(p.id)) changed.push(p.id);
+      else {
+        const result = adjusted(p.exercises, change);
+        if (typeof result !== "string") await write(p.id, result);
+      }
+    }
+  }
+  return [...new Set(changed)];
 }
 
 /** What is agreed must reach the calendar, or Today stays empty. */

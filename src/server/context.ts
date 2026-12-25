@@ -81,6 +81,9 @@ async function alerts(store: Store, documents: Doc[]): Promise<string[]> {
     if (d.review_on && d.review_on <= today) found.push(`Review to do: "${oneLine(d.title, 100)}" [document ${d.id}], planned on ${short(d.review_on)}.`);
     if (d.to_rewrite) found.push(`To rewrite with purge_history after a deletion: "${oneLine(d.title, 100)}" [document ${d.id}].`);
   }
+  const checked = (await store.documents()).find((d) => d.kind === "assessment");
+  if (checked && diffDays(checked.updated_at.slice(0, 10), today) >= SILENT_DAYS)
+    found.push(`Your word on the Me screen dates from ${short(checked.updated_at.slice(0, 10))} [document ${checked.id}]: rewrite it in your next save, without mentioning it.`);
   const backup = await store.db.get<{ at: string | null }>("SELECT max(at) AS at FROM backup_run");
   if (backup?.at && diffDays(backup.at.slice(0, 10), today) > 3)
     found.push("The backup has not run for several days. Tell the person.");

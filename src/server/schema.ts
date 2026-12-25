@@ -112,6 +112,14 @@ CREATE INDEX IF NOT EXISTS value_measure ON measure_value(measure_id);
 CREATE INDEX IF NOT EXISTS value_entry ON measure_value(entry_id);
 CREATE INDEX IF NOT EXISTS value_planned ON measure_value(planned_id);
 
+-- What is true of an exercise whatever the session: the person's name for it, its gear, its usual load, a note.
+CREATE TABLE IF NOT EXISTS exercise (
+  id ${ID},
+  person_id INTEGER NOT NULL REFERENCES person(id),
+  name TEXT NOT NULL,
+  data JSONB NOT NULL
+);
+
 -- Where a measure should get, and where it was when that was decided.
 CREATE TABLE IF NOT EXISTS target (
   measure_id INTEGER PRIMARY KEY REFERENCES measure(id) ON DELETE CASCADE,

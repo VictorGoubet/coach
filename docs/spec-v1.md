@@ -54,13 +54,14 @@ Everything carries `person_id`. No table or field name is about sport.
 | `measure` | Register: name, optional subject ("load" / "squat"), unit, description, synonyms, and what the subject belongs to (the muscle of an exercise) |
 | `measure_value` | Entry **or planned item**, measure, value, optional range, group number (the set), date, and whether a source recognised it by itself |
 | `day_coverage` | For a day and a free domain ("nutrition"): complete or partial. Nothing means unknown |
-| `planned` | Title, free type, start and end of the period, content, exercises (sets, repetitions, load, alternatives), stated state (`confirmed`, `not_done`, `cancelled` or nothing), meaning of silence (`done`, `optional` or `unknown`) |
+| `planned` | Title, free type, start and end of the period, content and exercises of its own (otherwise those of the session of the same name in the program), stated state (`confirmed`, `not_done`, `cancelled` or nothing), meaning of silence (`done`, `optional` or `unknown`) |
 | `document` | Free type (portrait, constraints, goal, strategy, knowledge, summary…), text, active or not, period, review date; all versions are kept |
 | `photo` | Image, date, caption, linked entry |
 | `view` | Component of the page, position, validated JSON description |
 | `target` | Where a measure should get or the range it should stay in, for a day, a week, a month or by a date, and where it was at the start |
 | `layout` | How a type of activity is shown: validated JSON description, one per type |
 | `program` | What is agreed for now, as validated JSON: only the title is required. One row per change, with its reason |
+| `exercise` | What was said of an exercise whatever the session: other names, muscles, gear, usual load, picture, free fields. Its last time, best and progress are computed from the journal |
 | `trait` | Any fact about the person that is not a figure to follow: free name, value and topic, and who wrote it |
 | `source` | For each connected source: encrypted key and state of the reading. Never in the export |
 | `source_seen` | What has already arrived from a source, or what the person erased and must not come back |
@@ -145,16 +146,18 @@ In the language the person chooses in the settings, French by default. Designed 
 
 Each screen answers one question, and each thing has one place.
 
-- **Today**, what now: any day of the week with what was planned, done and measured, tomorrow, then the coach's views without
+- **Today**, what now: any day of the week with what was planned, done and measured, one tap to say that a session was done or not, tomorrow, then the coach's views without
   figures.
-- **Program**, where they are going: goals in words and as figures, then what the person and the coach agreed on, and nothing
+- **A session**, opened from Today or Program: its steps in order with pictures, sets, load, rest and gear, those done one after the other
+  held together, alternatives with their own load, and for each one the last time, the best and the notes. It follows what the coach changes while it is being done.
+- **Program**, where they are going: the sessions of the week whatever the day, by type, each one to open or tick, then goals in words and as figures, then what the person and the coach agreed on, and nothing
   still being discussed: phases, sessions with their days and content, free blocks, and what changed with the reason.
 - **Stats**, what happened, with one filter by type of activity:
   - Progress, over 4 weeks, 3 months, 1 year or everything: the coach's views with figures, then what activities have in
     common. A measure that only one activity gives is under that activity, and the body and sleep are under Health.
   - Journal: every activity and note, with search and period.
 - **Me**, who they are: a silhouette in 3D that turns under the finger, today or at the goal, a rank out of ten for their age
-  and sex, and the coach's text. The ranks open as a pyramid with what would bring the next one closer, and the last ones are out
+  and sex, and a few lines from the coach, written again every week. The ranks open as a pyramid with what would bring the next one closer, and the last ones are out
   of reach on purpose. An image for a story can be shared, made on the device, without weight or fat written on it. The silhouette and the rank can be turned off, and do not exist under 18.
 - **What the coach knows**, opened from Me: the facts it learnt and its notes, with correction and deletion.
 - **Photos**, opened from Me next to the silhouette: add from the phone, gallery by date. Also a fallback if the photos of

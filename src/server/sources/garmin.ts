@@ -1,4 +1,4 @@
-import { type ExerciseFigure, FIGURES } from "../exercises.ts";
+import { type ExerciseFigure, FIGURES } from "../names.ts";
 import { UserError } from "../schemas.ts";
 import type { Activity, WatchDay, WatchSource, WatchValue } from "../store.ts";
 import { addDays, isDay, longDay } from "../time.ts";

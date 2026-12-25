@@ -30,23 +30,72 @@ const reduction = z.enum(["sum", "mean", "min", "max", "last"]);
 const bucket = z.enum(["total", "day", "week", "month"]);
 
 const span = z.union([z.number().positive(), z.tuple([z.number().positive(), z.number().positive()]).refine(([a, b]) => a <= b, "the range goes from the smaller to the larger")], "expected a number, or [from, to]");
-/** What to do of one thing, in any sport: sets of squats, hangs on a board, lengths of a drill. */
-const exercise = z.strictObject({
-  name: label,
-  /** Any of these does as well. */
-  or: z.array(label).min(1).max(6).optional(),
+/** Anything nobody planned for: a tempo, a feeling, a setting of the machine. */
+const extras = z.record(label, z.union([z.string().trim().min(1).max(200), z.number()])).refine((r) => Object.keys(r).length <= 12, "12 at most");
+const dose = {
   sets: span.optional(),
   reps: span.optional(),
-  /** What `reps` counts when it is not repetitions: "s", "m". */
+  /** What `reps` counts when it is not repetitions: "s", "m", "min", "km". */
   unit: z.string().min(1).max(20).optional(),
   /** In kilograms. */
   load: span.optional(),
+  /** Whether the load is the one in each hand. */
+  per_hand: z.boolean().optional(),
+  /** Machine, bar, dumbbells, pulley, and which one: the same load on two machines says nothing. */
+  gear: label.optional(),
   /** How hard, in free words: a grade, a pace, what is left in the tank. */
   effort: label.optional(),
+  /** In seconds, after each set. */
+  rest: span.optional(),
   note: z.string().max(500).optional(),
+  more: extras.optional(),
+};
+/** What to do of one thing, in any sport: sets of squats, hangs on a board, a warm-up, 6 times 400 m. */
+const exercise = z.strictObject({
+  name: label,
+  ...dose,
+  /** Any of these does as well. */
+  or: z.array(z.union([label, z.strictObject({ name: label, ...dose })], "expected a name, or { name, load, ... }")).min(1).max(12).optional(),
+  /** How many to do of the whole choice, when it is more than one. */
+  pick: z.number().int().min(2).max(12).optional(),
+  /** Those that share this name follow one another without rest. The rest of the last one is theirs. */
+  circuit: label.optional(),
 });
 const exercises = z.array(exercise).max(40);
 export type Exercise = z.output<typeof exercise>;
+export const parseExercises = (value: unknown): Exercise[] => parse(exercises, value);
+
+/** Null removes a field. */
+const nullable = <T extends z.ZodRawShape>(shape: T) => Object.fromEntries(Object.entries(shape).map(([k, v]) => [k, (v as z.ZodType).nullable()])) as unknown as { [K in keyof T]: z.ZodNullable<T[K]> };
+/** One exercise of a session, without sending the others. */
+const adjustment = z.strictObject({
+  session: label.optional(),
+  planned_id: id.optional(),
+  was: label.optional(),
+  is: z.strictObject({ ...nullable(exercise.shape), name: label.optional() }).nullable(),
+  after: label.optional(),
+  why: z.string().trim().min(1).max(500).optional(),
+  /** Whether the sessions to come follow a change of the program. */
+  upcoming: z.boolean().default(true),
+}).refine((a) => (a.session === undefined) !== (a.planned_id === undefined), "give session, for the program, or planned_id, for one day");
+export type Adjustment = z.output<typeof adjustment>;
+
+const cardFields = {
+  /** Other names the person gives it. */
+  also: z.array(label).max(20),
+  /** The one it works most comes first. */
+  muscles: z.array(label).min(1).max(8),
+  gear: label,
+  load: span,
+  per_hand: z.boolean(),
+  /** What it is usually called in English, to find its pictures. */
+  picture: label,
+  note: z.string().max(1000),
+  more: extras,
+};
+const card = z.strictObject({ name: label, rename: label.optional(), remove: z.boolean().optional(), ...z.object(nullable(cardFields)).partial().shape });
+export type CardInput = z.output<typeof card>;
+export type CardData = Partial<z.output<z.ZodObject<typeof cardFields>>>;
 
 const correction = z.strictObject({
   entry_id: id.optional(),
@@ -57,6 +106,7 @@ const correction = z.strictObject({
   sets: z.number().positive().optional(),
   reps: z.number().positive().optional(),
   load: z.number().positive().optional(),
+  gear: label.optional(),
 });
 export type Correction = z.output<typeof correction>;
 
@@ -66,8 +116,8 @@ const plannedFields = {
   start: day,
   end: day.optional(),
   time: time.nullable().optional(),
-  content: text.optional(),
-  exercises: exercises.optional(),
+  content: text.nullable().optional(),
+  exercises: exercises.nullable().optional(),
   silence: z.enum(["done", "optional", "unknown"]),
   said: z.enum(["confirmed", "not_done", "cancelled"]).nullable().optional(),
   measures: z.array(measureValue).optional(),
@@ -279,6 +329,8 @@ export const saveSchema = z.strictObject({
     )
     .default([]),
   exercises: z.array(correction).default([]),
+  adjust: z.array(adjustment).default([]),
+  exercise_cards: z.array(card).default([]),
   coverage: z
     .array(z.strictObject({ day, domain: label, state: z.enum(["complete", "partial", "unknown"]) }))
     .default([]),

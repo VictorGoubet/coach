@@ -4,7 +4,9 @@ import type { SourceStatus } from "../server/sources/index.ts";
 import type { Carded, Planned } from "../server/store.ts";
 import { addDays } from "../server/time.ts";
 import { api, capital, dayMonth, spoken, useApi, weekday, weekdayDay, weekdayLetter } from "./client.ts";
+import { Icon } from "./Icon.tsx";
 import { Plan } from "./Plan.tsx";
+import { SayActions, Tick, useSaid } from "./Session.tsx";
 import { Dot, Ring } from "./State.tsx";
 import { t } from "./language.ts";
 import { Views } from "./Views.tsx";
@@ -13,12 +15,17 @@ import { WatchCard } from "./Watch.tsx";
 /** Nobody waits for an optional session: until it is done, it is only possible. */
 const said = ({ silence, state }: Planned) => (silence === "optional" && (state === "planned" || state === "unknown") ? t.program.optional : capital(t.states[state]));
 
-function Session({ planned }: { planned: Planned }) {
+type Say = ReturnType<typeof useSaid>["say"];
+
+function Session({ planned, today, say }: { planned: Planned; today: string; say: Say }) {
+  const size = planned.exercises.length;
   return (
     <article>
-      <p className="state"><Dot state={planned.state} /> {[said(planned), planned.time].filter(Boolean).join(" · ")}</p>
+      <p className="state"><Dot state={planned.state} /> {[said(planned), planned.time, planned.duration].filter(Boolean).join(" · ")}</p>
       <h2>{planned.title}</h2>
-      <Plan content={planned.content} exercises={planned.exercises} />
+      {size > 4 ? planned.aim && <p className="note">{planned.aim}</p> : <Plan content={planned.content} exercises={planned.exercises} />}
+      <SayActions planned={planned} today={today} say={say} />
+      {(size > 0 || planned.content) && <a className="open" href={`#planned-${planned.id}`}>{t.session.see}{size > 1 && <small>{t.session.size(size)}</small>}<Icon name="next" /></a>}
     </article>
   );
 }
@@ -38,6 +45,7 @@ const dayName = (day: string, today: string) =>
 
 export function Today() {
   const { data, error, reload } = useApi<PageData>("page");
+  const { say, error: refused } = useSaid(reload);
   const [chosen, setChosen] = useState<string | null>(null);
   const freshness = (sources: SourceStatus[]) => sources.map((s) => s.last_ok).join();
   const filling = data?.sources.some((s) => s.history_from) ?? false;
@@ -66,7 +74,7 @@ export function Today() {
         <p>{capital(dayMonth(shown.day))}</p>
         <h1>{dayName(shown.day, data.today)}</h1>
       </header>
-      {error && <p className="alert">{error}</p>}
+      {(error ?? refused) && <p className="alert">{error ?? refused}</p>}
 
       <div className="week">
         {data.week.map(({ day, planned, entries }) => (
@@ -82,7 +90,7 @@ export function Today() {
       </div>
 
       <section className="hero" key={shown.day}>
-        {shown.planned.map((p) => <Session key={p.id} planned={p} />)}
+        {shown.planned.map((p) => <Session key={p.id} planned={p} today={data.today} say={say} />)}
         {extra.map((e) => <Done key={e.id} entry={e} />)}
         {!shown.planned.length && !extra.length && <article><h2>{shown.day < data.today ? t.nothing_noted : t.nothing_planned}</h2></article>}
       </section>
@@ -95,7 +103,10 @@ export function Today() {
           </div>
         )}
         {data.this_week.map((p) => (
-          <div key={p.id}><Dot state={p.state} /><p><b>{p.title}</b><span className="note">{said(p)}{p.state === "planned" && `, ${t.any_time_until(weekday(p.end))}`}</span></p></div>
+          <div key={p.id}>
+            <a href={`#planned-${p.id}`}><Dot state={p.state} /><p><b>{p.title}</b><span className="note">{said(p)}{p.state === "planned" && `, ${t.any_time_until(weekday(p.end))}`}</span></p></a>
+            <Tick planned={p} today={data.today} say={say} />
+          </div>
         ))}
         {shown.day === data.today && (
           <div><p><span className="note">{t.tomorrow}</span><b>{data.planned_tomorrow.map((p) => p.title).join(", ") || t.nothing_planned}</b></p></div>

@@ -1,11 +1,12 @@
 import { useState } from "react";
 import type { Program as Agreed } from "../server/program.ts";
 import { addDays } from "../server/time.ts";
-import { capital, shortDay, useApi, weekday, weekdayDay, weekdayLetter } from "./client.ts";
+import type { Week, WeekItem } from "../server/session.ts";
+import { capital, shortDay, shortWeekday, useApi, weekday } from "./client.ts";
 import { Goals } from "./Goals.tsx";
 import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
-import { Plan } from "./Plan.tsx";
+import { Tick, useSaid } from "./Session.tsx";
 import { Text } from "./Text.tsx";
 
 type Session = NonNullable<Agreed["sessions"]>[number];
@@ -15,19 +16,16 @@ const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_00
 /** Any Monday, to name the days of a week without a date. */
 const MONDAY = "2024-01-01";
 const dayAt = (n: number) => addDays(MONDAY, n - 1);
-const WEEK = [1, 2, 3, 4, 5, 6, 7];
 
-function when({ when, days = [], or_days: others = [] }: Session): string {
-  if (when) return when;
-  if (others.length) return capital(days.concat(others).map((d) => weekday(dayAt(d))).join(t.program.or));
-  if (days.length === 7) return t.program.every_day;
-  return capital(days.map((d) => (days.length > 2 ? weekdayDay(dayAt(d)).split(/[\s.,]/)[0]! : weekday(dayAt(d)))).join(", "));
+/** The usual days, then the words that days do not say. */
+export function daysOf({ when, days = [], or_days: others = [] }: Pick<Session, "when" | "days" | "or_days">): string {
+  const named = days.length === 7 ? t.program.every_day : others.length ? days.concat(others).map((d) => weekday(dayAt(d))).join(t.program.or) : days.map((d) => weekday(dayAt(d))).join(", ");
+  return [capital(named), when].filter(Boolean).join(" · ");
 }
 
 /** What was agreed with the coach, and nothing that is only being discussed. */
 export function Program() {
   const { data, error } = useApi<Agreed | null>("program");
-  const groups = Map.groupBy(data?.sessions ?? [], (s) => s.group ?? "");
   return (
     <>
       <header>
@@ -35,6 +33,7 @@ export function Program() {
       </header>
       {error && <p className="alert">{error}</p>}
       {data === undefined && !error && <p className="empty">{t.loading}</p>}
+      <Sessions />
       {data !== undefined && <Goals />}
       {data === null && <section><h3>{t.program.empty_title}</h3><p>{t.program.empty}</p></section>}
       {data && (
@@ -46,7 +45,6 @@ export function Program() {
             {data.summary && <Text>{data.summary}</Text>}
             {data.phases && <Phases phases={data.phases} />}
           </section>
-          {[...groups].map(([name, sessions]) => <Sessions key={name} name={name || t.program.sessions} sessions={sessions} />)}
           {data.blocks?.map((b, i) => (
             <section key={i}>
               <h3>{b.title}</h3>
@@ -89,30 +87,59 @@ function Phases({ phases }: { phases: Phase[] }) {
   );
 }
 
-function Sessions({ name, sessions }: { name: string; sessions: Session[] }) {
-  const busy = new Set(sessions.flatMap((s) => s.days ?? []));
-  const possible = new Set(sessions.flatMap((s) => s.or_days ?? []));
-  const first = (s: Session) => Math.min(...(s.days ?? s.or_days ?? [8]));
+/** What there is to do this week, whatever the day. */
+function Sessions() {
+  const { data, reload } = useApi<Week>("week");
+  const { say, error } = useSaid(reload);
+  const [chosen, setChosen] = useState("");
+  if (!data?.items.length) return null;
+  const types = [...Map.groupBy(data.items.filter((x) => x.type), (x) => x.type.toLowerCase())];
+  const items = data.items.filter((x) => !chosen || x.type.toLowerCase() === chosen).toSorted((a, b) => place(a) - place(b));
+  const groups = [...Map.groupBy(items, (x) => x.agreed?.group ?? "")];
   return (
     <>
-      <h2 className="group">{name}</h2>
-      <section className="documents sessions">
-        {busy.size + possible.size > 0 && (
-          <p className="busy" aria-hidden="true">{WEEK.map((d) => <span key={d} className={busy.has(d) ? "on" : possible.has(d) ? "maybe" : undefined}>{weekdayLetter(dayAt(d))}</span>)}</p>
-        )}
-        {sessions.toSorted((a, b) => first(a) - first(b)).map((s, i) => {
-          const line = [s.optional && t.program.optional, when(s), s.times && t.program.times(s.times), s.duration].filter(Boolean).join(" · ");
-          const head = <span>{line && <span className="note">{line}</span>}<b>{s.title}</b></span>;
-          return s.aim || s.content || s.exercises?.length ? (
-            <details key={i}>
-              <summary>{head}<Icon name="next" /></summary>
-              <Plan content={s.content} exercises={s.exercises} />
-              {s.aim && <p className="aim"><b>{t.program.why}</b> {s.aim}</p>}
-            </details>
-          ) : <div key={i} className="line">{head}</div>;
-        })}
-      </section>
+      <h2 className="group">{t.session.week}</h2>
+      {types.length > 1 && (
+        <div className="chips">
+          {[["", data.items] as const, ...types].map(([type, found]) => <button key={type} aria-pressed={chosen === type} onClick={() => setChosen(type)}>{type ? capital(found[0]!.type) : t.session.all} <small>{found.length}</small></button>)}
+        </div>
+      )}
+      {error && <p className="alert">{error}</p>}
+      {groups.map(([name, found]) => (
+        <section key={name} className="sessions">
+          {name && <h3>{name}</h3>}
+          {found.map((x) => <Row key={`${x.number} ${x.planned?.id}`} item={x} today={data.today} say={say} />)}
+        </section>
+      ))}
+      <p className="note">{t.session.week_note}</p>
     </>
+  );
+}
+
+const nth = (day: string) => (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7 + 1;
+const fixed = ({ planned }: WeekItem) => (planned && planned.start === planned.end ? nth(planned.start) : null);
+const daysIn = (x: WeekItem) => { const one = fixed(x); return one ? [one] : [...(x.agreed?.days ?? []), ...(x.agreed?.or_days ?? [])]; };
+const place = (x: WeekItem) => daysIn(x)[0] ?? 8;
+
+function Row({ item, today, say }: { item: WeekItem; today: string; say: ReturnType<typeof useSaid>["say"] }) {
+  const { title, type, agreed, planned, size } = item;
+  const days = daysIn(item);
+  const done = planned?.state === "confirmed" || planned?.state === "supposed";
+  const line = [agreed?.when, agreed?.duration, size > 3 && t.session.size(size), agreed?.times && agreed.times > 1 && t.program.times(agreed.times)].filter(Boolean).join(" · ");
+  const state = (agreed?.optional || planned?.silence === "optional") && !done ? t.program.optional : planned && planned.state !== "planned" && planned.state !== "unknown" ? capital(t.states[planned.state]) : "";
+  return (
+    <div className={done ? "done" : undefined}>
+      <a href={planned ? `#planned-${planned.id}` : `#session-${item.number}`}>
+        <i className="day" aria-hidden="true">{(days.length && days.length < 4 ? days : [0]).map((d) => <span key={d}>{d ? shortWeekday(dayAt(d)).replace(".", "") : days.length ? `${days.length}×` : "–"}</span>)}</i>
+        <span>
+          <b>{title}</b>
+          <span className="note">{[type && !line.toLowerCase().includes(type.toLowerCase()) && !title.toLowerCase().includes(type.toLowerCase()) && capital(type), line].filter(Boolean).join(" · ") || t.session.any_day}</span>
+          {state && <small className="badge">{state}</small>}
+        </span>
+        {!(planned && planned.start <= today && !planned.told) && <Icon name="next" />}
+      </a>
+      {planned && <Tick planned={planned} today={today} say={say} />}
+    </div>
   );
 }
 

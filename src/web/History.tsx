@@ -77,7 +77,7 @@ export function History({ top, type: wanted, setType }: { top: ReactNode; type: 
 type Shown = Entry & Drawn & { compared?: Compared[]; said: { id: number; source: string; text: string }[]; photos: { id: number; caption: string }[] };
 
 function Detail({ id, onClose }: { id: number; onClose: () => void }) {
-  const { data, error } = useApi<Shown>(`show/entry/${id}`);
+  const { data, error, reload } = useApi<Shown>(`show/entry/${id}`);
   const words = data?.said.filter((m) => m.source !== "watch") ?? [];
   return (
     <>
@@ -92,7 +92,7 @@ function Detail({ id, onClose }: { id: number; onClose: () => void }) {
           {data.auto === "waiting" && <p className="note">{t.sources.waiting_for_coach}</p>}
           {data.estimated && <p className="note">{t.estimate}</p>}
           {data.measures.some((m) => m.guessed) && <p className="note">{t.watch.guessed}</p>}
-          {data.compared && data.compared.length > 0 && <PlannedAndDone compared={data.compared} />}
+          {data.compared && data.compared.length > 0 && <PlannedAndDone compared={data.compared} entry={id} onChange={reload} />}
           <Blocks blocks={data.blocks} text={data.text} />
           {data.others.length > 0 && (
             <details className="others">
