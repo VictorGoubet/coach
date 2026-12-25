@@ -222,7 +222,7 @@ const TOOLS = {
     run: async ({ kind, id }) => text(await get(`show/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`)),
   },
   list: {
-    ...object("Gives the full list of documents, measures followed, pending messages or photos.", {
+    ...object("Gives the full list of documents, measures followed, pending messages or photos. `pending` leaves out the messages of the last ten minutes: the conversation they were said in handles them.", {
       what: { type: "string", enum: ["documents", "measures", "pending", "photos"] },
     }, ["what"]),
     run: async ({ what }) => {

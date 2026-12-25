@@ -112,7 +112,17 @@ function renderDocuments(documents: Doc[], budget: number): string {
 }
 
 const recorded = (m: Message, max: number) => `- [message ${m.id}] ${cut(m.text, max)}${m.text.length > max ? ` (more: show message ${m.id})` : ""}`;
-const HANDLE_RECORDED = "File each activity in an entry, linked to the planned session if there is one. If the person already told it, complete the existing entry with replaces.";
+const HANDLE_RECORDED = "File each activity in an entry, linked to the planned session if there is one, with its number in the top-level `messages` of the save, next to `entries`. If the person already told it, complete the existing entry with replaces.";
+
+const UNRELIABLE = " (unreliable: no night recorded)";
+
+async function watchWeek(store: Store, today: string): Promise<string[]> {
+  const from = addDays(today, -7);
+  const doubtful = new Set((await store.watchFigures(from, today)).flatMap((w) => w.values.filter((v) => v.unreliable).map((v) => `${w.day} ${v.name}`)));
+  return (await store.watchDays(from, today)).map(
+    (e) => `- [entry ${e.id}] ${short(e.day)}: ${e.measures.map((m) => amount(m) + (doubtful.has(`${e.day} ${m.name}`) ? UNRELIABLE : "")).join(", ")}`,
+  );
+}
 
 /** Last night and this morning, next to what is usual for this person. */
 async function watchLines(store: Store): Promise<string[]> {
@@ -120,7 +130,7 @@ async function watchLines(store: Store): Promise<string[]> {
   if (!w) return [];
   const round = (n: number) => Math.round(n * 10) / 10;
   const figure = (v: (typeof w.values)[number]) =>
-    `${v.subject ? `${v.name} / ${v.subject}` : v.name} ${`${round(v.value)} ${v.unit}`.trimEnd()}${v.unreliable ? " (unreliable: no night recorded)" : v.usual === null ? "" : ` (usually ${round(v.usual)})`}`;
+    `${v.subject ? `${v.name} / ${v.subject}` : v.name} ${`${round(v.value)} ${v.unit}`.trimEnd()}${v.unreliable ? UNRELIABLE : v.usual === null ? "" : ` (usually ${round(v.usual)})`}`;
   return [`${short(w.day)}: ${w.values.map(figure).join(", ")}.${w.text ? ` ${w.text}` : ""}`];
 }
 
@@ -168,7 +178,7 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
   const lists = join([
     section("Last 7 days, program", (await store.planned(addDays(today, -7), addDays(today, -1))).slice(0, 20).map(plannedLine)),
     section("Last 7 days, journal", (await store.entries(addDays(today, -7), today, undefined, 25)).map(entryLine)),
-    section("Watch, last 7 days", (await store.watchDays(addDays(today, -7), today)).map((e) => `- [entry ${e.id}] ${short(e.day)}: ${e.measures.map(amount).join(", ")}`)),
+    section("Watch, last 7 days", await watchWeek(store, today)),
     section("Next 2 weeks", (await store.planned(addDays(today, 1), addDays(today, 14))).filter((p) => p.state === "planned").slice(0, 30).map(plannedLine)),
     section("Other documents", documents.filter((d) => d.load === "search").slice(-15).map((d) => `- [document ${d.id}, ${oneLine(d.kind, 40)}] ${oneLine(d.title, 80)}`)),
     section("Views of the page", views.slice(0, 15).map((v) => `- [view ${v.id}] ${v.spec.type}: ${oneLine(v.spec.title, 80)}`)),
