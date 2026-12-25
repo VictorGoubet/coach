@@ -50,9 +50,10 @@ function Document({ doc, onChange }: { doc: Doc; onChange: () => void }) {
 }
 
 /** A text of the coach, which the person can correct where they read it. */
-export function Correctable({ doc, onChange, children, brief }: { doc: Doc; onChange: () => void; children?: ReactNode; /** Shows its first paragraph, the rest on demand. */ brief?: boolean }) {
+export function Correctable({ doc, onChange, children, brief }: { doc: Doc; onChange: () => void; children?: ReactNode; /** Shows its first paragraph, the rest on demand. */ brief?: true | "undated" }) {
   const [whole, setWhole] = useState(!brief);
   const first = doc.body.trim().split(/\n\s*\n/)[0]!;
+  const dated = whole || brief !== "undated";
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState("");
   const save = () =>
@@ -66,8 +67,8 @@ export function Correctable({ doc, onChange, children, brief }: { doc: Doc; onCh
         <Text>{whole ? doc.body : first}</Text>
         <p className="note below">
           {!whole && first.length < doc.body.trim().length && <><button className="inline" onClick={() => setWhole(true)}>{t.read_on}</button>{" · "}</>}
-          {[t.updated(shortDay(doc.updated_at.slice(0, 10)), doc.author === "person"), doc.review_on && t.review_on(shortDay(doc.review_on))].filter(Boolean).join(". ")}
-          {!children && <>{" · "}<button className="inline" onClick={() => setDraft(doc.body)}>{t.correct}</button></>}
+          {dated && [t.updated(shortDay(doc.updated_at.slice(0, 10)), doc.author === "person"), doc.review_on && t.review_on(shortDay(doc.review_on))].filter(Boolean).join(". ")}
+          {!children && <>{dated && " · "}<button className="inline" onClick={() => setDraft(doc.body)}>{t.correct}</button></>}
         </p>
         {children && <div className="actions"><button onClick={() => setDraft(doc.body)}>{t.correct}</button>{children}</div>}
       </>

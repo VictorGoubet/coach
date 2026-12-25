@@ -126,11 +126,11 @@ export const en = {
     planned_and_done: "Planned and done",
     planned: (what: string) => `Planned: ${what}`,
     not_noted: "not noted",
-    to_change: "To change something, talk to your coach. Only what you agreed on together is shown here.",
+    to_change: "To change something, talk to your coach.",
+    details: "In detail",
   },
   session: {
     week: "Your week",
-    week_note: "The days are a guide: what counts is what gets done.",
     all: "All",
     done: "Done",
     not_done: "Not done",

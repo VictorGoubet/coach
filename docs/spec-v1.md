@@ -151,8 +151,11 @@ Each screen answers one question, and each thing has one place.
   figures.
 - **A session**, opened from Today or Program: its steps in order with pictures, sets, load, rest and gear, those done one after the other
   held together, alternatives with their own load, and for each one the last time, the best and the notes. It follows what the coach changes while it is being done.
-- **Program**, where they are going: the sessions of the week whatever the day, by type, each one to open or tick, then goals in words and as figures, then what the person and the coach agreed on, and nothing
-  still being discussed: phases, sessions with their days and content, free blocks, and what changed with the reason.
+- **Program**, where they are going, in three parts:
+  - The week: its sessions whatever the day, each one to open or tick, with a choice by type when there are many.
+  - The goals, in one card: in words, then as figures.
+  - The details, folded: what the person and the coach agreed on, with its phases and free blocks, and what changed with the reason. Nothing
+    still being discussed shows.
 - **Stats**, what happened, with one filter by type of activity:
   - Progress, over 4 weeks, 3 months, 1 year or everything: the coach's views with figures, then what activities have in
     common. A measure that only one activity gives is under that activity, and the body and sleep are under Health.

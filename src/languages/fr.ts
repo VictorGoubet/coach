@@ -135,11 +135,11 @@ export const fr: Texts = {
     planned_and_done: "Prévu et fait",
     planned: (what) => `Prévu : ${what}`,
     not_noted: "pas noté",
-    to_change: "Pour changer quelque chose, parle à ton coach. Seul ce que vous avez validé ensemble est affiché ici.",
+    to_change: "Pour changer quelque chose, parle à ton coach.",
+    details: "En détail",
   },
   session: {
     week: "Ta semaine",
-    week_note: "Les jours sont un repère : ce qui compte, c'est de faire les séances.",
     all: "Tout",
     done: "C'est fait",
     not_done: "Pas faite",
