@@ -23,6 +23,8 @@ export interface Trend {
 }
 
 const PERIODS = [28, 90, 365, 3650] as const;
+/** Said by the day, even when the watch missed some. */
+const EVERY_DAY: (WatchKey | null)[] = ["sleep", "steps", "pushes", "energy"];
 const bucketOf = (days: number): Trend["by"] => (days <= 28 ? "day" : days <= 365 ? "week" : "month");
 
 function period(input: string | undefined): number {
@@ -36,6 +38,7 @@ function period(input: string | undefined): number {
  * its average day. A best stays a best.
  */
 function howToSum(m: MeasureRow, days: number, span: number): Reduction {
+  if (EVERY_DAY.includes(watchKey(m))) return "mean";
   if (m.daily === "sum") return days >= span * 0.85 ? "mean" : "sum";
   return m.daily === "max" && days < span * 0.6 ? "max" : m.daily === "min" ? "min" : "mean";
 }

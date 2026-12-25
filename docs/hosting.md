@@ -74,7 +74,7 @@ data is in the `coach-data` volume.
 
 ## 4. The page on the phone
 Open the address, enter the password, then "Add to Home Screen". With a Garmin watch, connect it in
-**Me** ("Moi"): see [garmin.md](garmin.md).
+the settings ("Réglages"), opened from **Me** ("Moi"): see [garmin.md](garmin.md).
 
 ## 5. The coach session
 The Claude account must have access to the repository: https://claude.ai/connect-github.
@@ -110,9 +110,9 @@ the photos on Sundays. To turn it on, in the `coach` repository on GitHub: "Sett
 - `BACKUP_PASSWORD`, 12 characters or more. **Keep it in the password manager too**: without it, the copies are
   unreadable, for everyone.
 
-Start a first copy: "Actions" tab, "Backup", "Run workflow". The date then appears in **Me**, and the coach
+Start a first copy: "Actions" tab, "Backup", "Run workflow". The date then appears in the settings, and the coach
 warns you if the copies stop for more than 3 days. Free GitHub keeps 500 MB: with many photos, download a copy
-from time to time instead, from **Me**, "Download everything" ("Tout télécharger").
+from time to time instead, from the settings, "Download everything" ("Tout télécharger").
 
 What is deleted disappears from the page right away, from Neon's history within 6 hours, and from the copies
 within 30 days.

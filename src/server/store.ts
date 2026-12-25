@@ -5,6 +5,7 @@ import { LANGUAGES, LANGUAGE_CODES, type Language, type WatchKey } from "../lang
 import type { Db, Value } from "./db.ts";
 import { type Figure, card, draw } from "./layout.ts";
 import {
+  type BodyShape,
   type ForgetInput,
   type LayoutItem,
   type LayoutSpec,
@@ -23,6 +24,7 @@ import {
   saveSchema,
   searchSchema,
 } from "./schemas.ts";
+import { currentValue } from "./profile.ts";
 import { addDays, localDay } from "./time.ts";
 
 export type Author = "coach" | "person";
@@ -33,6 +35,19 @@ export interface Person {
   timezone: string;
   /** The one the page is in and the coach speaks. */
   language: Language;
+  born: string | null;
+  sex: "female" | "male" | null;
+  height: number | null;
+  shape: BodyShape | null;
+  body: boolean;
+}
+export interface Target {
+  measure: MeasureRow;
+  value: number;
+  per: "week" | "month" | null;
+  by: string | null;
+  start_value: number | null;
+  start_day: string;
 }
 export interface MeasureRow {
   id: number;
@@ -251,7 +266,7 @@ export class Store {
     return this.clock();
   }
   async person(): Promise<Person> {
-    return (this.known.person ??= (await this.db.get<Person>("SELECT name, timezone, language FROM person WHERE id = ?", this.personId))!);
+    return (this.known.person ??= (await this.db.get<Person>("SELECT name, timezone, language, born, sex, height, shape, body FROM person WHERE id = ?", this.personId))!);
   }
   async today(): Promise<string> {
     return localDay(this.now(), (await this.person()).timezone);
@@ -370,6 +385,7 @@ export class Store {
     if (!a || !b || a === b) throw new UserError("Cannot merge: two existing and different measures are needed.");
     if (a.unit !== b.unit) throw new UserError(`Cannot merge: different units (${a.unit}, ${b.unit}).`);
     await this.db.all("UPDATE measure_value SET measure_id = ? WHERE measure_id = ?", into, from);
+    await this.db.all("UPDATE target SET measure_id = ? WHERE measure_id = ? AND NOT EXISTS (SELECT 1 FROM target WHERE measure_id = ?)", into, from, into);
     await this.db.all("DELETE FROM measure WHERE id = ?", from);
     const names = [...b.aliases, ...a.aliases, b.subject === null ? a.name : (a.subject ?? a.name)];
     await this.db.all("UPDATE measure SET aliases = ? WHERE id = ?", JSON.stringify([...new Set(names)]), into);
@@ -501,6 +517,48 @@ export class Store {
     return this.db.all("SELECT id, position, spec FROM view WHERE person_id = ? ORDER BY position, id", this.personId);
   }
 
+  async latestValue(measureId: number): Promise<{ value: number; low: number | null; high: number | null; estimated: boolean } | undefined> {
+    return this.db.get(
+      `SELECT v.value, v.low, v.high, e.estimated FROM measure_value v JOIN entry e ON e.id = v.entry_id
+       WHERE v.measure_id = ? AND e.replaced_by IS NULL ORDER BY e.day DESC, e.id DESC LIMIT 1`, measureId,
+    );
+  }
+
+  /** What was done: an activity a source saw, a session told, or one planned and not denied. */
+  private readonly ACTIVITIES = `
+    SELECT e.day, e.type FROM entry e WHERE e.person_id = ? AND e.replaced_by IS NULL AND e.auto IS DISTINCT FROM 'day' AND e.auto IS DISTINCT FROM 'waiting'
+      AND EXISTS (SELECT 1 FROM measure_value v JOIN measure m ON m.id = v.measure_id WHERE v.entry_id = e.id AND m.unit IN ('min', 'h', 'km', 'm'))`;
+
+  async activeDays(from: string, to: string): Promise<string[]> {
+    const told = await this.db.all<{ day: string }>(`SELECT DISTINCT day FROM (${this.ACTIVITIES}) AS done WHERE day BETWEEN ? AND ?`, this.personId, from, to);
+    const planned = (await this.planned(from, to)).filter((p) => p.silence === "done" && (p.state === "supposed" || p.state === "confirmed"));
+    return [...new Set([...told.map((r) => r.day), ...planned.map((p) => p.end)])].filter((d) => d <= to);
+  }
+
+  async totals(): Promise<{ sessions: number; hours: number; since: string; types: { type: string; count: number }[] } | null> {
+    const types = await this.db.all<{ type: string; count: number; since: string }>(
+      `SELECT type, count(*)::int AS count, min(day) AS since FROM (${this.ACTIVITIES}) AS done GROUP BY type ORDER BY count DESC, type`, this.personId,
+    );
+    if (!types.length) return null;
+    const duration = (await this.measures()).filter((m) => watchKey(m) === "duration" && m.unit === "min").map((m) => m.id);
+    const { minutes } = (await this.db.get<{ minutes: number }>(
+      `SELECT coalesce(sum(v.value), 0)::float AS minutes FROM measure_value v JOIN entry e ON e.id = v.entry_id
+       WHERE v.measure_id IN (${[0, ...duration].join(", ")}) AND e.replaced_by IS NULL AND e.auto IS DISTINCT FROM 'waiting'`,
+    ))!;
+    return {
+      sessions: types.reduce((a, x) => a + x.count, 0), hours: Math.round(minutes / 60), since: types.map((x) => x.since).sort()[0]!,
+      types: types.slice(0, 4).map(({ type, count }) => ({ type, count })),
+    };
+  }
+
+  async targets(): Promise<Target[]> {
+    const measures = new Map((await this.measures()).map((m) => [m.id, m]));
+    const rows = await this.db.all<Omit<Target, "measure"> & { measure_id: number }>(
+      'SELECT measure_id, value, per, by_day AS "by", start_value, start_day FROM target ORDER BY start_day, measure_id',
+    );
+    return rows.flatMap(({ measure_id, ...row }) => (measures.has(measure_id) ? [{ ...row, measure: measures.get(measure_id)! }] : []));
+  }
+
   /** By type of activity. Null when the plain one is right. */
   async layouts(): Promise<Map<string, LayoutSpec | null>> {
     const rows = await this.db.all<{ type: string; spec: LayoutSpec | null }>("SELECT type, spec FROM layout WHERE person_id = ? ORDER BY type", this.personId);
@@ -620,6 +678,10 @@ export class Store {
       if (s.person?.name) await db.all("UPDATE person SET name = ? WHERE id = ?", s.person.name, this.personId);
       if (s.person?.timezone) await db.all("UPDATE person SET timezone = ? WHERE id = ?", s.person.timezone, this.personId);
       if (s.person?.language) await this.setLanguage(s.person.language);
+      for (const key of ["born", "sex", "height", "shape", "body"] as const) {
+        const value = s.person?.[key];
+        if (value !== undefined) await db.all(`UPDATE person SET ${key} = ? WHERE id = ?`, value !== null && typeof value === "object" ? JSON.stringify(value) : value, this.personId);
+      }
       this.known = {};
       for (const m of s.measures) await this.saveMeasure(m);
       for (const m of s.merge_measures) await this.mergeMeasure(m.from, m.into);
@@ -639,6 +701,7 @@ export class Store {
       }
       await this.settleActivities(s.messages, s.nothing, entries);
       const views = await inOrder(s.views, (v) => this.saveView(v));
+      for (const x of s.targets) await this.saveTarget(x);
       for (const l of s.layouts) await this.saveLayout(l);
       for (const id of s.remove_views) {
         await this.mustExist("view", id, "View");
@@ -887,6 +950,17 @@ export class Store {
     }
     const { last } = (await this.db.get<{ last: number }>("SELECT coalesce(max(position), 0) AS last FROM view WHERE person_id = ?", this.personId))!;
     return this.insert("INSERT INTO view (person_id, position, spec) VALUES (?, ?, ?)", this.personId, v.position ?? last + 1, JSON.stringify(v.spec));
+  }
+
+  private async saveTarget({ name, subject, value, per, by }: Save["targets"][number]): Promise<void> {
+    const measure = await this.findMeasure(name, subject);
+    if (value === null) return void (await this.db.all("DELETE FROM target WHERE measure_id = ?", measure.id));
+    const start = await currentValue(this, measure, per ?? null);
+    await this.db.all(
+      `INSERT INTO target (measure_id, value, per, by_day, start_value, start_day) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (measure_id) DO UPDATE SET value = excluded.value, per = excluded.per, by_day = excluded.by_day`,
+      measure.id, value, per ?? null, by ?? null, start, await this.today(),
+    );
   }
 
   /** Written with the names of the measures as they are, so that reading needs no guess. */

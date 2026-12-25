@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { exportArchive, restoreArchive } from "../src/server/archive.ts";
+import { more } from "../src/server/context.ts";
+import { fatFromBmi, fatFromTape, fatScore, healthyFat, vo2Percentile } from "../src/server/norms.ts";
+import { profile } from "../src/server/profile.ts";
+import type { SaveInput } from "../src/server/schemas.ts";
+import { fakeStore } from "./helpers.ts";
+
+const measures: SaveInput["measures"] = [
+  { name: "poids", unit: "kg", daily: "mean" },
+  { name: "masse grasse", unit: "%", daily: "mean" },
+  { name: "VO2 max", unit: "ml/kg/min", daily: "mean" },
+  { name: "tour de taille", unit: "cm", daily: "mean" },
+  { name: "tour de cou", unit: "cm", daily: "mean" },
+  { name: "durée", unit: "min", daily: "sum" },
+];
+const person = { born: "1996-12-25", sex: "male", height: 180 } as const;
+const said = (day: string, ...values: [string, number][]) => ({ type: "bilan", title: "Bilan", day, measures: values.map(([name, value]) => ({ name, value })) });
+const run = (day: string) => ({ type: "course", title: "Footing", day, measures: [{ name: "durée", value: 60 }] });
+
+test("the norms give what their sources print", () => {
+  assert.deepEqual([vo2Percentile(45.4, 25, "male"), vo2Percentile(33, 65, "female"), vo2Percentile(90, 25, "male")], [60, 80, 99]);
+  assert.equal(Math.round(fatFromBmi(25, 30, "male") * 10) / 10, 20.7);
+  assert.ok(Math.abs(fatFromTape({ waist: 85, neck: 38 }, 178, "male")! - 16.6) < 1);
+  assert.equal(fatFromTape({ waist: 70, neck: 32 }, 165, "female"), null, "hips are needed too");
+  assert.ok(fatScore(3, healthyFat(30, "male")) < fatScore(12, healthyFat(30, "male")), "too lean is not better");
+});
+
+test("nothing is guessed about someone who said nothing", async () => {
+  const { store } = await fakeStore();
+  const p = await profile(store);
+  assert.deepEqual([p.missing, p.body, p.rank, p.goals, p.assessment, p.history], [["born", "sex", "height", "weight"], null, null, [], null, null]);
+});
+
+test("the body rests on the best that is known, and says on what", async () => {
+  const { store } = await fakeStore();
+  await store.save({ person, measures, entries: [said("2026-12-20", ["poids", 80])] });
+  const first = await profile(store);
+  assert.deepEqual([first.age, first.missing, first.body?.from, first.body?.fat], [29, [], "formula", 20.1]);
+  await store.save({ entries: [said("2026-12-21", ["tour de taille", 84], ["tour de cou", 38])] });
+  assert.equal((await profile(store)).body?.from, "tape");
+  await store.save({ entries: [{ type: "photo", title: "Photos", estimated: true, measures: [{ name: "masse grasse", value: 17, low: 14, high: 20 }] }] });
+  const { body } = await profile(store);
+  assert.deepEqual([body?.from, body?.low, body?.high, body?.waist], ["coach", 14, 20, 84]);
+});
+
+test("a rank needs enough to compare, and only counts what is known", async () => {
+  const { store } = await fakeStore();
+  await store.save({ person, measures, entries: [said("2026-12-20", ["poids", 80])] });
+  assert.equal((await profile(store)).rank, null);
+  await store.save({ entries: [said("2026-12-21", ["VO2 max", 54]), run("2026-12-15"), run("2026-12-17"), run("2026-12-18")] });
+  const { rank } = await profile(store);
+  assert.deepEqual(rank?.axes.map((a) => [a.key, a.value]), [["endurance", 54], ["activity", 45], ["regularity", 1], ["composition", 20.1]]);
+  assert.ok(rank.grade >= 0 && rank.grade < 8 && rank.missing! > 0);
+});
+
+test("a target remembers where it started, and moves with the measure", async () => {
+  const { store, on } = await fakeStore();
+  await store.save({ person, measures, entries: [said("2026-12-20", ["poids", 80])] });
+  await store.save({ targets: [{ name: "poids", value: 76, by: "2027-03-01" }, { name: "durée", value: 180, per: "week" }] });
+  on("2027-01-20");
+  await store.save({ entries: [said("2027-01-20", ["poids", 78]), run("2027-01-19"), run("2027-01-20")] });
+  await store.save({ targets: [{ name: "poids", value: 75 }] });
+  const p = await profile(store);
+  assert.deepEqual(p.goals.map((g) => [g.start, g.now, g.value, g.progress]), [[80, 78, 75, 0.4], [null, 30, 180, null]]);
+  assert.equal(p.body_goal?.weight, 75);
+  assert.match(await more(store), /Target: poids 80 at the start, 78 now, 75 kg wanted/);
+  await store.save({ targets: [{ name: "poids", value: null }] });
+  assert.equal((await profile(store)).goals.length, 1);
+});
+
+test("no figure of the body for a minor, or for someone who turned it off", async () => {
+  const { store } = await fakeStore();
+  const known = { measures, entries: [said("2026-12-20", ["poids", 60], ["masse grasse", 15], ["VO2 max", 50])], targets: [{ name: "poids", value: 58 }] };
+  await store.save({ person: { ...person, born: "2010-01-01" }, ...known });
+  const hidden = async () => {
+    const p = await profile(store);
+    assert.deepEqual([p.body, p.body_goal, p.rank, p.goals], [null, null, null, []]);
+    assert.ok(!p.health.some((h) => h.key === "weight" || h.key === "body_fat"));
+  };
+  await hidden();
+  await store.save({ person: { ...person, body: false } });
+  await hidden();
+  assert.match(await more(store), /turned off/);
+});
+
+test("the check-up is archived, and an erased measure takes its target away", async () => {
+  const { store, database, ids } = await fakeStore();
+  const saved = await store.save({ person: { ...person, shape: { shoulders: 1.1 } }, measures, entries: [said("2026-12-20", ["poids", 80])], targets: [{ name: "poids", value: 76.25 }], documents: [{ kind: "assessment", title: "Bilan", body: "Ça avance.", load: "session" }] });
+  assert.ok(ids(saved, "documents").length);
+  const copy = Buffer.from(await new Response(exportArchive(database, true)).arrayBuffer());
+  const again = await fakeStore();
+  await restoreArchive(again.database, copy);
+  const p = await profile(again.store);
+  assert.deepEqual([p.person.shape, p.goals[0]?.value, p.assessment?.body], [{ shoulders: 1.1 }, 76.25, "Ça avance."]);
+  const weight = (await again.store.measures()).find((m) => m.name === "poids")!;
+  await again.store.forget({ measures: [weight.id] });
+  assert.equal((await profile(again.store)).goals.length, 0);
+  assert.doesNotMatch(await again.everything(), /76\.25/);
+});

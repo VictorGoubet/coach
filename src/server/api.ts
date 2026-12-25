@@ -8,6 +8,7 @@ import { HOOK_LIMIT, essential, more, turn } from "./context.ts";
 import type { Database } from "./db.ts";
 import { SECURITY_HEADERS } from "./headers.ts";
 import { page } from "./page.ts";
+import { profile } from "./profile.ts";
 import { type MessageInput, UserError, messageSchema, parse } from "./schemas.ts";
 import { type SourceOptions, Sources } from "./sources/index.ts";
 import { stats } from "./stats.ts";
@@ -101,7 +102,7 @@ export function createApp(database: Database, credentials: Credentials, options:
   });
   app.post("/api/sources/:source", json, async (c) => {
     // A key pasted in a conversation would stay in it: only the page takes one.
-    if (c.get("author") !== "person") throw new UserError("The person connects it themselves, on their page, Me screen.", 401);
+    if (c.get("author") !== "person") throw new UserError("The person connects it themselves, on their page, in the settings.", 401);
     return c.json(await sources.get(c.req.param("source")).connect((await c.req.json<{ key?: unknown }>()).key));
   });
   app.delete("/api/sources/:source", async (c) => c.json(await sources.get(c.req.param("source")).disconnect()));
@@ -169,6 +170,7 @@ export function createApp(database: Database, credentials: Credentials, options:
   // --- for the page ---
 
   app.get("/api/person", async (c) => c.json(await c.get("store").person()));
+  app.get("/api/profile", async (c) => c.json(await profile(c.get("store"))));
   app.get("/api/page", async (c) => c.json(await page(c.get("store"))));
 
   // --- copies ---

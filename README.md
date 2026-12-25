@@ -24,9 +24,10 @@
 <br>
 
 <p align="center">
-  <img src="assets/today.png" alt="Today: the session planned, the week and the watch" width="250" />
-  <img src="assets/trends.png" alt="Trends: every measure and how it moves" width="250" />
-  <img src="assets/history.png" alt="History: everything that happened" width="250" />
+  <img src="assets/today.png" alt="Today: the session planned, the week and the watch" width="200" />
+  <img src="assets/trends.png" alt="Trends: every measure and how it moves" width="200" />
+  <img src="assets/history.png" alt="History: everything that happened" width="200" />
+  <img src="assets/me.png" alt="Me: the silhouette, the rank and the coach's check-up" width="200" />
 </p>
 
 <p align="center"><sub>Made-up data</sub></p>
@@ -37,6 +38,8 @@ and the whole history.
 
 - **Any sport**: none is written in the code. Bouldering, swimming, judo or wheelchair racing, the coach creates the
   measures it needs.
+- **Where you are**: a silhouette in 3D shaped by your figures, a rank for your age and sex from Peasant to Æthernal, your
+  goals, and what the coach makes of it.
 - **Nothing to fill in**: a planned session you say nothing about is done, and food you say nothing about is unknown.
 - **Your watch comes along**: Garmin connects in two minutes, with every past activity, sleep and recovery. Other
   sources can be added beside it.

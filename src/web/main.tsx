@@ -7,13 +7,15 @@ import { Icon } from "./Icon.tsx";
 import { setLanguage, t } from "./language.ts";
 import { Me } from "./Me.tsx";
 import { Photos } from "./Photos.tsx";
+import { Settings } from "./Settings.tsx";
 import "./style.css";
 import { Today } from "./Today.tsx";
 import { Trends } from "./Trends.tsx";
 
 const TABS = ["today", "trends", "history", "photos", "me"] as const;
-type Tab = (typeof TABS)[number];
-const currentTab = (): Tab => TABS.find((tab) => tab === location.hash.slice(1)) ?? "today";
+/** The settings open from Me, without a tab of their own. */
+const SCREENS = [...TABS, "settings"] as const;
+const currentScreen = () => SCREENS.find((name) => name === location.hash.slice(1)) ?? "today";
 
 function App() {
   const [signedOut, setSignedOut] = useState(false);
@@ -31,13 +33,13 @@ function App() {
 }
 
 function Pages({ onSignOut }: { onSignOut: () => void }) {
-  const [tab, setTab] = useState(currentTab);
+  const [tab, setTab] = useState(currentScreen);
   const { data: person } = useApi<Person>("person");
   useEffect(() => {
     if (person) setLanguage(person.language);
   }, [person]);
   useEffect(() => {
-    const onTab = () => (setTab(currentTab()), scrollTo(0, 0));
+    const onTab = () => (setTab(currentScreen()), scrollTo(0, 0));
     addEventListener("hashchange", onTab);
     return () => removeEventListener("hashchange", onTab);
   }, []);
@@ -48,11 +50,12 @@ function Pages({ onSignOut }: { onSignOut: () => void }) {
         {tab === "trends" && <Trends />}
         {tab === "history" && <History />}
         {tab === "photos" && <Photos />}
-        {tab === "me" && <Me onSignOut={onSignOut} />}
+        {tab === "me" && <Me />}
+        {tab === "settings" && <Settings onSignOut={onSignOut} />}
       </main>
       <nav>
         {TABS.map((name) => (
-          <a key={name} href={`#${name}`} aria-current={name === tab ? "page" : undefined}><Icon name={name} />{t.tabs[name]}</a>
+          <a key={name} href={`#${name}`} aria-current={name === (tab === "settings" ? "me" : tab) ? "page" : undefined}><Icon name={name} />{t.tabs[name]}</a>
         ))}
       </nav>
     </>
