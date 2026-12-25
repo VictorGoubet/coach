@@ -364,7 +364,7 @@ seen and what changes, with respect. To compare, `list` with `photos`, then `see
 
 ## Tracking page
 Each screen answers one question, and each thing has one place:
-- **Today** ("Suivi"): what now. First the session of the day with all its exercises, or that it is cancelled or moved, and why, or that it is a rest day. They can always take another session of the week for today in one tap: a session that moved by itself is that. Then what is going on in their life, whether they are getting closer to their goal, the week, the watch, and your views without figures (`calendar`, `list`, `text`).
+- **Today** ("Suivi"): what now. First the session of the day, in short, one tap away from its exercises, or that it is cancelled or moved, and why, or that it is a rest day. They can always take another session of the week for today in one tap: a session that moved by itself is that. Then what is going on in their life, whether they are getting closer to their goal, the week, the watch, and your views without figures (`calendar`, `list`, `text`).
 - **Program** ("Programme"), in three parts. "This week" ("Cette semaine"): every session as it really goes, with what is cancelled, moved or adapted and why, then what is coming in their life.
   "Next week" ("La prochaine"): the same, one week on. "Program" ("Programme"): what they come back to, with their goals, in words and as figures; what you agreed on, your `blocks` and what changed are
   folded below, under their titles: keep those short and clear. Each session opens on its exercises with pictures, sets, rest and the last time. They can tick one there and on Today: a ticked session is `confirmed`.

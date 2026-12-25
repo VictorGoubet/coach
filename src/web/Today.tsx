@@ -9,7 +9,6 @@ import { Choose, type Taken, meant } from "./Choose.tsx";
 import { Direction } from "./Direction.tsx";
 import { Going, Next, covers } from "./Events.tsx";
 import { Icon } from "./Icon.tsx";
-import { Plan } from "./Plan.tsx";
 import { change, linkTo } from "./Program.tsx";
 import { SayActions, Tick, useSaid } from "./Session.tsx";
 import { Dot, Ring } from "./State.tsx";
@@ -32,8 +31,7 @@ function Session({ planned: p, today, say }: { planned: WeekItem; today: string;
       <p className="state"><Dot state={p.state} /> {[said(p), p.time, !off && p.duration].filter(Boolean).join(" · ")}</p>
       <h2>{p.title}</h2>
       {p.why && <p className="note">{p.why}</p>}
-      {!off && p.aim && <p className="note">{p.aim}</p>}
-      {!off && <Plan content={p.content} exercises={p.exercises} brief={size > 4} />}
+      {!off && (p.aim || p.content) && <p className="note short">{p.aim || plain(p.content)}</p>}
       {p.state === "cancelled" && p.start >= today && <div className="actions say"><button onClick={() => say(p, today, null)}>{t.day.restore}</button></div>}
       {!off && <SayActions planned={p} today={today} say={say} />}
       {!off && (size > 0 || p.content) && <a className="open" href={linkTo(p)}>{t.session.see}{size > 1 && <small>{t.session.size(size)}</small>}<Icon name="next" /></a>}
@@ -53,7 +51,7 @@ function Moved({ item }: { item: WeekItem }) {
 }
 
 /** The words alone: how they are laid out is for the activity itself. */
-const plain = (text: string) => text.replace(/[*_#`]+/g, "").replace(/\s*\n+\s*(- )?/g, " · ").trim();
+const plain = (text: string) => text.replace(/[*_#`]+/g, "").replace(/^\s*- /, "").replace(/\s*\n+\s*(- )?/g, " · ").trim();
 
 function Done({ entry }: { entry: Carded }) {
   return (

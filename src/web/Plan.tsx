@@ -13,22 +13,6 @@ export function Content({ content }: { content: string }) {
   return <dl>{rows.map((r, i) => <div key={i}><dt>{r[1]!.replaceAll("**", "")}</dt><dd>{r[2]!.replaceAll("**", "")}</dd></div>)}</dl>;
 }
 
-/** What to do in a session, in words and exercise by exercise. */
-export function Plan({ content, exercises = [], brief = false }: { content?: string | undefined; exercises?: Exercise[] | undefined; /** Without the notes. */ brief?: boolean }) {
-  return (
-    <>
-      {content && <Content content={content} />}
-      {exercises.length > 0 && (
-        <dl>
-          {exercises.map((e, i) => (
-            <div key={i}><dt>{names(e)}{e.note && !brief && <small>{e.note}</small>}</dt><dd>{dose(e)}</dd></div>
-          ))}
-        </dl>
-      )}
-    </>
-  );
-}
-
 const names = (e: Exercise) => capital([e.name, ...(e.or ?? []).map((o) => (typeof o === "string" ? o : o.name))].join(t.program.or));
 type Span = number | [number, number];
 const span = (v: Span) => (typeof v === "number" ? amount(v) : t.range(amount(v[0]), amount(v[1])));

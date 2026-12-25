@@ -460,3 +460,4 @@ nav a[aria-current] { color: var(--ink); background: light-dark(rgb(0 0 0 / 0.07
 .off .day { opacity: 0.6; }
 .sessions .changed { color: var(--accent); font-size: 0.875rem; }
 .sessions .off .changed { color: var(--soft); }
+.hero .short { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
