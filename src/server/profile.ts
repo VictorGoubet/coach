@@ -148,8 +148,9 @@ async function rankOf(store: Store, sex: Person["sex"], age: number, body: Body 
   const add = (key: AxisKey, value: number, unit: string, score: (x: number) => number, { by, limit, rough = false }: { by: number; limit: number; rough?: boolean }) => {
     const now = score(value);
     let to = Math.ceil(value / by) * by;
+    const wanted = Math.min(score(limit), now + STEP);
     const left = () => (by > 0 ? to < limit : to > limit);
-    while (left() && score(to) < Math.min(100, now + STEP)) to += by;
+    while (left() && score(to) < wanted) to += by;
     to = by > 0 ? Math.min(to, limit) : Math.max(to, limit);
     if (score(to) > now) steps.set(key, { value: round(to), raise: score(to) - now });
     axes.push({ key, score: Math.round(now), value: round(value), unit, rough, step: null });
@@ -159,7 +160,7 @@ async function rankOf(store: Store, sex: Person["sex"], age: number, body: Body 
   if (sex && oxygen) add("endurance", oxygen, vo2!.unit, (x) => vo2Percentile(x, age, sex), { by: 0.5, limit: 80 });
   const duration = measures.get("duration");
   const minutes = duration?.unit === "min" ? await currentValue(store, duration, "week") : null;
-  if (minutes !== null) add("activity", minutes, "min", activityScore, { by: 15, limit: 600 });
+  if (minutes !== null) add("activity", minutes, "min", activityScore, { by: 15, limit: Math.max(minutes, 450) });
   const first = addDays(weekStart(today), -84);
   const days = await store.activeDays(first, addDays(weekStart(today), -1));
   if (days.length) {
