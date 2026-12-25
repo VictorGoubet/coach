@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import type { GarminStatus } from "../server/garmin.ts";
 import type { PageData, ResolvedView } from "../server/page.ts";
-import type { Planned } from "../server/store.ts";
+import type { SourceStatus } from "../server/sources/index.ts";
+import type { Entry, Planned } from "../server/store.ts";
 import { addDays, weekStart } from "../server/time.ts";
 import { Basis, Chart } from "./Chart.tsx";
-import { amount, api, capital, dayMonth, useApi, weekday, weekdayDay, weekdayLetter } from "./client.ts";
+import { amount, api, capital, dayMonth, figures, useApi, weekday, weekdayDay, weekdayLetter } from "./client.ts";
 import { Dot, Legend, Ring } from "./State.tsx";
 import { t } from "./language.ts";
 import { Text } from "./Text.tsx";
@@ -27,19 +27,33 @@ function Session({ planned }: { planned: Planned }) {
   );
 }
 
+function Done({ entry }: { entry: Entry }) {
+  return (
+    <article>
+      <p className="state">{[capital(entry.type), entry.time].filter(Boolean).join(" · ")}</p>
+      <h2>{entry.title}</h2>
+      {entry.measures.length > 0 && <p className="figures-line">{figures(entry.measures, 4)}</p>}
+    </article>
+  );
+}
+
 const dayName = (day: string, today: string) =>
   ({ [today]: t.today, [addDays(today, 1)]: t.tomorrow, [addDays(today, -1)]: t.yesterday })[day] ?? capital(weekday(day));
 
 export function Today() {
   const { data, error, reload } = useApi<PageData>("page");
   const [chosen, setChosen] = useState<string | null>(null);
-  const synced = data?.garmin.connected ? data.garmin.last_ok : undefined;
+  const freshness = (sources: SourceStatus[]) => sources.map((s) => s.last_ok).join();
+  const synced = data?.sources.some((s) => s.connected) ? freshness(data.sources) : undefined;
   useEffect(() => {
-    // The page shows what it knows at once, then again if the watch has more.
-    if (synced !== undefined) api<GarminStatus>("garmin/sync", { method: "POST" }).then((s) => s.last_ok !== synced && reload(), () => {});
+    // The page shows what it knows at once, then again if a source has more.
+    if (synced !== undefined) api<SourceStatus[]>("sources/sync", { method: "POST" }).then((s) => freshness(s) !== synced && reload(), () => {});
   }, [synced, reload]);
   if (!data) return <p className="empty">{error ?? t.loading}</p>;
   const shown = data.week.find((d) => d.day === chosen) ?? data.week.find((d) => d.day === data.today)!;
+  // What answers a planned item already shows with it.
+  const extra = shown.entries.filter((e) => !shown.planned.some((p) => p.id === e.planned_id));
+  const watch = shown.watch ?? (shown.day === data.today ? data.watch : null);
   const week = data.week.flatMap((d) => d.planned).concat(data.this_week);
   // Meals and the like have no "done": only what silence confirms makes the week's count.
   const sessions = week.filter((p) => p.silence === "done");
@@ -53,21 +67,22 @@ export function Today() {
       {error && <p className="alert">{error}</p>}
 
       <div className="week">
-        {data.week.map(({ day, planned }) => (
+        {data.week.map(({ day, planned, entries }) => (
           <button
             key={day} onClick={() => setChosen(day)} aria-pressed={day === shown.day} aria-current={day === data.today ? "date" : undefined}
-            aria-label={`${weekdayDay(day)}, ${planned.map((p) => `${p.title} ${t.states[p.state]}`).join(", ") || t.nothing_planned}`}
+            aria-label={`${weekdayDay(day)}, ${[...planned.map((p) => `${p.title} ${t.states[p.state]}`), ...entries.map((e) => e.title)].join(", ") || t.nothing_planned}`}
           >
             <span>{weekdayLetter(day)}</span>
             <b>{Number(day.slice(8))}</b>
-            <i>{planned.slice(0, 3).map((p) => <Dot key={p.id} state={p.state} />)}</i>
+            <i>{planned.slice(0, 3).map((p) => <Dot key={p.id} state={p.state} />)}{!planned.length && entries.slice(0, 3).map((e) => <Dot key={e.id} state="confirmed" />)}</i>
           </button>
         ))}
       </div>
 
       <section className="hero" key={shown.day}>
         {shown.planned.map((p) => <Session key={p.id} planned={p} />)}
-        {!shown.planned.length && <article><h2>{t.nothing_planned}</h2></article>}
+        {extra.map((e) => <Done key={e.id} entry={e} />)}
+        {!shown.planned.length && !extra.length && <article><h2>{shown.day < data.today ? t.nothing_noted : t.nothing_planned}</h2></article>}
       </section>
 
       <section className="rows">
@@ -85,7 +100,7 @@ export function Today() {
         )}
       </section>
 
-      {data.watch && shown.day === data.today && <WatchCard watch={data.watch} today={data.today} />}
+      {watch && <WatchCard watch={watch} today={data.today} />}
 
       <div className="views">
         {data.views.map((v, i) => {

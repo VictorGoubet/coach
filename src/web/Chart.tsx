@@ -1,7 +1,7 @@
 import { type PointerEvent, useLayoutEffect, useRef, useState } from "react";
 import type { StatsResult } from "../server/stats.ts";
 import { addDays, diffDays } from "../server/time.ts";
-import { amount, monthName, shortDay } from "./client.ts";
+import { amount, monthName, quantity, rounded, shortDay } from "./client.ts";
 import { t } from "./language.ts";
 
 type By = "day" | "week" | "month";
@@ -25,7 +25,15 @@ function ticks(min: number, max: number): number[] {
   }
 }
 
-export function Chart({ type, by, stats }: { type: "line" | "bars"; by: By; stats: StatsResult }) {
+/** Many minutes read better, and count better on an axis, as hours. */
+function inHours(stats: StatsResult): StatsResult {
+  if (stats.unit !== "min" || !stats.buckets.some((b) => (b.value ?? 0) >= 120)) return stats;
+  const buckets = stats.buckets.map((b) => Object.fromEntries(Object.entries(b).map(([k, v]) => [k, typeof v === "number" && k !== "days" ? v / 60 : v])) as typeof b);
+  return { ...stats, unit: "h", buckets };
+}
+
+export function Chart({ type, by, stats: given }: { type: "line" | "bars"; by: By; stats: StatsResult }) {
+  const stats = inHours(given);
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(320);
   const [active, setActive] = useState<number | null>(null);
@@ -63,16 +71,17 @@ export function Chart({ type, by, stats }: { type: "line" | "bars"; by: By; stat
     const nearest = points.reduce((best, p, i) => (Math.abs(x(p.slot) - at) < Math.abs(x(points[best]!.slot) - at) ? i : best), 0);
     setActive(nearest);
   };
+  const say = (value: number) => quantity(rounded(value), stats.unit);
   const labels = [...new Set([0, Math.floor((slots.length - 1) / 2), slots.length - 1])];
 
   return (
     <div ref={box} className="chart">
       <p className="readout">
-        <strong>{amount(shown.value)} <small>{stats.unit}</small></strong>
+        <strong>{say(shown.value).text} <small>{say(shown.value).unit}</small></strong>
         <span>
           {bucketName(shown.start, by)}
-          {shown.low !== undefined && shown.high !== undefined && `, ${t.between(amount(shown.low), amount(shown.high))}`}
-          {(shown.supposed ?? 0) > 0 && `, ${t.of_which_supposed(amount(shown.supposed!))}`}
+          {shown.low !== undefined && shown.high !== undefined && `, ${t.between(say(shown.low).text, say(shown.high).text)}`}
+          {(shown.supposed ?? 0) > 0 && `, ${t.of_which_supposed(say(shown.supposed!).text)}`}
         </span>
       </p>
       <svg
@@ -138,7 +147,7 @@ export function Chart({ type, by, stats }: { type: "line" | "bars"; by: By; stat
         <table>
           <tbody>
             {[...points].reverse().map((p) => (
-              <tr key={p.start}><td>{bucketName(p.start, by)}</td><td>{amount(p.value)} {stats.unit}</td></tr>
+              <tr key={p.start}><td>{bucketName(p.start, by)}</td><td>{say(p.value).text} {say(p.value).unit}</td></tr>
             ))}
           </tbody>
         </table>

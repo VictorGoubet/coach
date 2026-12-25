@@ -1,0 +1,61 @@
+import type { Activity, WatchDay } from "../store.ts";
+
+/**
+ * A place the person's data comes from. To add one: write its connector here, and add it to `CONNECTORS` in `index.ts`
+ * and to `sources` in each language file. The key, the schedule, the history and the storage are common to all.
+ */
+export interface Connector {
+  /** Short and stable: it is written in the database. */
+  name: string;
+  label: string;
+  /** Where the person creates their key. */
+  key_page: string;
+  open(key: string, http: Http): Reader;
+}
+
+/** One person's account at a source, read-only. */
+export interface Reader {
+  /** Fails with `RefusedKey` when the source does not accept the key. */
+  check(): Promise<void>;
+  /** The figures of each day. */
+  days(from: string, to: string, today: string): Promise<WatchDay[]>;
+  /** Latest first, a page at a time. Without `from`, everything. */
+  activities(from: string | undefined, to: string, timezone: string): AsyncIterable<Activity[]>;
+  /** What the coach asks for by itself. */
+  read(what: string, input: Record<string, string | undefined>, today: string, timezone: string): Promise<unknown>;
+}
+
+export interface Http {
+  fetch: typeof fetch;
+  now: () => number;
+}
+
+/** The source answered with an error. */
+export class SourceError extends Error {
+  readonly status: number;
+  readonly retryAfter: number;
+  constructor(status: number, retryAfter = 0) {
+    super(`The source answered ${status}`);
+    this.status = status;
+    this.retryAfter = retryAfter;
+  }
+}
+export class RefusedKey extends Error {}
+
+export async function call(http: Http, url: string, method: string, authorization: string): Promise<string> {
+  const response = await http.fetch(url, {
+    method,
+    headers: { Accept: method === "GET" ? "application/json" : "*/*", Authorization: authorization },
+    redirect: "error",
+    signal: AbortSignal.timeout(15_000),
+  });
+  const text = await response.text();
+  if (!response.ok) throw new SourceError(response.status, Number(response.headers.get("retry-after")) || 0);
+  return text;
+}
+
+export async function collect<T>(pages: AsyncIterable<T[]>): Promise<T[]> {
+  const all: T[] = [];
+  for await (const page of pages) all.push(...page);
+  return all;
+}

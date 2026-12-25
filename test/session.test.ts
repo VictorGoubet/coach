@@ -14,9 +14,9 @@ const SOURCE = join(import.meta.dirname, "..");
 const servers: { close: () => void }[] = [];
 after(() => servers.forEach((s) => s.close()));
 
-async function setup(garmin?: { fetch: typeof fetch }) {
+async function setup(sources?: { fetch: typeof fetch }) {
   const fake = await fakeStore();
-  const app = createApp(fake.database, { token: TOKEN, password: PASSWORD }, { clock: () => fake.clock.now, ...(garmin ? { garmin } : {}) });
+  const app = createApp(fake.database, { token: TOKEN, password: PASSWORD }, { clock: () => fake.clock.now, ...(sources ? { sources } : {}) });
   const url = await new Promise<string>((ready) => {
     const server = serve({ fetch: app.fetch, port: 0 }, (info: AddressInfo) => ready(`http://localhost:${info.port}`));
     servers.push(server);
@@ -173,9 +173,9 @@ test("what the watch recorded is asked for before the coach stops, and read on d
   const answers = async (input: string, init: RequestInit) =>
     init.method === "POST" ? new Response("a.b.c") : input.includes("/activities?") ? Response.json([climb]) : new Response(null, { status: 204 });
   const { app, store, coach, hook } = await setup({ fetch: answers as unknown as typeof fetch });
-  assert.match((await coach(["garmin", "-"], '{"what":"sleep"}')).err, /No Garmin watch is connected/);
+  assert.match((await coach(["garmin", "-"], '{"what":"sleep"}')).err, /Garmin Connect is not connected/);
   const login = await app.request("/api/login", { method: "POST", body: JSON.stringify({ password: PASSWORD }) });
-  await app.request("/api/garmin", { method: "POST", headers: { Cookie: login.headers.get("set-cookie")!.split(";")[0]!, "X-Coach": "1" }, body: '{"key":"a-long-enough-key"}' });
+  await app.request("/api/sources/garmin", { method: "POST", headers: { Cookie: login.headers.get("set-cookie")!.split(";")[0]!, "X-Coach": "1" }, body: '{"key":"a-long-enough-key"}' });
 
   assert.match((await hook("session-start", {})).out, /to file \(1\)[\s\S]*type bouldering/);
   assert.match(JSON.parse((await hook("stop", { stop_hook_active: false })).out).reason, /type bouldering/);

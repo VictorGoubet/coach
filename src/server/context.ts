@@ -1,5 +1,5 @@
 import { LANGUAGES } from "../languages/index.ts";
-import { garminStatus } from "./garmin.ts";
+import { sourceStatus } from "./sources/index.ts";
 import type { Doc, Entry, Message, NamedValue, Planned, PlannedState, Store } from "./store.ts";
 import { addDays, diffDays, longDay, localDay, localTime, weekStart } from "./time.ts";
 
@@ -37,7 +37,7 @@ const plannedFull = (p: Planned) =>
     .filter(Boolean)
     .join("\n");
 const entryLine = (e: Entry) =>
-  `- [entry ${e.id}] ${short(e.day)}: ${oneLine(e.title, 100)}${e.measures.length ? ` · ${oneLine(e.measures.map(amount).join(", "), 200)}` : ""}${e.text ? ` · ${oneLine(e.text, 160)}` : ""}`;
+  `- [entry ${e.id}] ${short(e.day)}: ${oneLine(e.title, 100)}${e.measures.length ? ` · ${oneLine(e.measures.map(amount).join(", "), 200)}` : ""}${e.text ? ` · ${oneLine(e.text, 160)}` : ""}${e.auto ? " (from a source, not told)" : ""}`;
 
 /** Items that can be done on a given day. */
 const onDay = async (store: Store, day: string) => (await store.planned(day, day)).filter((p) => p.state !== "cancelled");
@@ -79,10 +79,10 @@ async function alerts(store: Store, documents: Doc[]): Promise<string[]> {
   const backup = await store.db.get<{ at: string | null }>("SELECT max(at) AS at FROM backup_run");
   if (backup?.at && diffDays(backup.at.slice(0, 10), today) > 3)
     found.push("The backup has not run for several days. Tell the person.");
-  const watch = await garminStatus(store.db);
-  if (watch.error === "refused")
-    found.push("Garmin refuses the key: it has expired or was deleted. Tell the person to create another one and paste it on their page, Me screen.");
-  else if (watch.last_ok && diffDays(watch.last_ok.slice(0, 10), today) > 3) found.push("Garmin has not answered for several days: the watch's data is old.");
+  for (const source of await sourceStatus(store.db))
+    if (source.error === "refused")
+      found.push(`${source.label} refuses the key: it has expired or was deleted. Tell the person to create another one and paste it on their page, Me screen.`);
+    else if (source.last_ok && diffDays(source.last_ok.slice(0, 10), today) > 3) found.push(`${source.label} has not answered for several days: its data is old.`);
   return found.slice(0, 8).map((a) => `- ${a}`);
 }
 

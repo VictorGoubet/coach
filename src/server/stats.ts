@@ -60,7 +60,7 @@ async function contributions(store: Store, measureId: number, from: string, to: 
   type Row = { day: string; value: number; low: number | null; high: number | null };
   const told = await store.db.all<Row>(
     `SELECT e.day, v.value, v.low, v.high FROM measure_value v JOIN entry e ON e.id = v.entry_id
-     WHERE v.measure_id = ? AND e.replaced_by IS NULL AND e.day BETWEEN ? AND ? ORDER BY e.day, e.time NULLS FIRST, e.id, v.id`,
+     WHERE v.measure_id = ? AND e.replaced_by IS NULL AND e.auto IS DISTINCT FROM 'waiting' AND e.day BETWEEN ? AND ? ORDER BY e.day, e.time NULLS FIRST, e.id, v.id`,
     measureId, from, to,
   );
   const contribution = (r: Row, supposed: boolean): Contribution => ({

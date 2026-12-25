@@ -6,8 +6,8 @@ import { api, capital, shortDay, useApi } from "./client.ts";
 import { Confirm } from "./Confirm.tsx";
 import { Icon } from "./Icon.tsx";
 import { language, setLanguage, t } from "./language.ts";
+import { Sources } from "./Sources.tsx";
 import { Text } from "./Text.tsx";
-import { WatchSettings } from "./Watch.tsx";
 
 export function Me({ onSignOut }: { onSignOut: () => void }) {
   const { data, error, reload } = useApi<Doc[]>("documents");
@@ -32,7 +32,7 @@ export function Me({ onSignOut }: { onSignOut: () => void }) {
         </>
       )}
       {hidden > 0 && !archives && <button className="wide" onClick={() => setArchives(true)}>{t.see_archives(hidden)}</button>}
-      <WatchSettings />
+      <Sources />
       <Settings />
       <h2 className="group">{t.your_data}</h2>
       <section className="documents">

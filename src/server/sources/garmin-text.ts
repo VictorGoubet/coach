@@ -1,5 +1,5 @@
 import { LIST_UNITS, SET_UNITS, UNITS } from "./garmin-units.ts";
-import { longDay, localTime } from "./time.ts";
+import { longDay, localTime } from "../time.ts";
 
 type Row = Record<string, unknown>;
 

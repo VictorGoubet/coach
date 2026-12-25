@@ -81,7 +81,7 @@ const send = async (method: string, path: string, body?: unknown, as: "coach" | 
 };
 const settled = async () => void (await Promise.all(work.splice(0)));
 const connect = async () => {
-  const answer = await send("POST", "garmin", { key: ` ${KEY}\n` }, "person");
+  const answer = await send("POST", "sources/garmin", { key: ` ${KEY}\n` }, "person");
   await settled();
   return answer;
 };
@@ -91,7 +91,7 @@ beforeEach(async () => {
   g = fakeGarmin();
   t = await fakeStore();
   work = [];
-  app = createApp(t.database, { token: TOKEN, password: PASSWORD }, { clock: () => t.clock.now, garmin: { fetch: g.fetch, background: (w) => work.push(w) } });
+  app = createApp(t.database, { token: TOKEN, password: PASSWORD }, { clock: () => t.clock.now, sources: { fetch: g.fetch, background: (w) => work.push(w) } });
   const login = await app.request("/api/login", { method: "POST", body: JSON.stringify({ password: PASSWORD }) });
   cookie = login.headers.get("set-cookie")!.split(";")[0]!;
 });
@@ -102,18 +102,21 @@ const activity = (id: number, type: string, start: string, rest: object = {}) =>
 });
 
 test("only the person connects a watch, with a key that Garmin accepts, kept encrypted and out of the copies", async () => {
-  assert.equal((await send("POST", "garmin", { key: KEY })).status, 401);
-  const wrong = await send("POST", "garmin", { key: "another-key-entirely" }, "person");
-  assert.match(wrong.text, /Garmin refuses this key.*garmin_key_refused/);
-  assert.equal((await send("GET", "garmin", undefined, "person")).json.connected, false);
+  assert.equal((await send("POST", "sources/garmin", { key: KEY })).status, 401);
+  const wrong = await send("POST", "sources/garmin", { key: "another-key-entirely" }, "person");
+  assert.match(wrong.text, /Garmin Connect refuses this key.*key_refused/);
+  assert.equal((await send("GET", "sources", undefined, "person")).json[0].connected, false);
 
-  assert.deepEqual((await connect()).json, { connected: true, last_ok: "2026-12-24T09:00:00.000Z", error: null });
+  assert.deepEqual((await connect()).json, {
+    name: "garmin", label: "Garmin Connect", key_page: "https://connect.garmin.com/app/settings/personalApiToken",
+    connected: true, last_ok: "2026-12-24T09:00:00.000Z", history_from: "2026-12-18", error: null,
+  });
   assert.doesNotMatch(await t.everything(), new RegExp(KEY));
 
   const archive = Buffer.from(await (await app.request("/api/export", { headers: { Authorization: `Bearer ${TOKEN}` } })).arrayBuffer());
   const other = await fakeStore();
   await restoreArchive(other.database, archive);
-  assert.equal((await other.store.db.all("SELECT * FROM garmin")).length, 0);
+  assert.equal((await other.store.db.all("SELECT * FROM source")).length, 0);
 });
 
 test("any sport comes in with everything the watch measured, and never where the person lives", async () => {
@@ -236,7 +239,7 @@ test("a figure or a day the person erased stays away, until they connect again",
   await send("POST", "forget", { measures: [weight], entries: [night!.id] });
   g.weight.push({ calendarDate: "2026-12-23", weight: 70, timestampGMT: 1 });
   later(11);
-  await send("POST", "garmin/sync");
+  await send("POST", "sources/sync");
   await settled();
   const followed = async () => (await send("GET", "measures")).json.map((m: { name: string }) => m.name);
   assert.ok(!(await followed()).includes("poids"));
@@ -246,9 +249,9 @@ test("a figure or a day the person erased stays away, until they connect again",
   assert.ok((await followed()).includes("poids"));
 });
 
-test("the past year fills up little by little, without making old activities wait", async () => {
+test("the past fills up by itself, and old activities go into the journal without waiting", async () => {
   for (let i = 1; i <= 360; i++) g.sleep.push({ calendarDate: new Date(Date.parse("2026-12-24T00:00:00Z") - i * 86_400_000).toISOString().slice(0, 10), sleepTimeSeconds: 28800 });
-  g.activities = [activity(1, "yoga", "2026-11-02T19:00")];
+  g.activities = [activity(1, "running", "2026-11-02T19:00")];
   await connect();
   for (let i = 0; i < 6; i++) {
     later(11);
@@ -257,6 +260,11 @@ test("the past year fills up little by little, without making old activities wai
   }
   assert.equal((await stats(t.store, { name: "sommeil", agg: "mean" })).days, 360);
   assert.equal((await send("GET", "pending")).json.length, 0);
+  assert.deepEqual((await send("GET", "journal")).json.entries.map((e: { title: string; type: string; day: string }) => [e.title, e.type, e.day]), [["Session 1", "course à pied", "2026-11-02"]]);
+  assert.equal((await stats(t.store, { name: "durée", agg: "sum" })).value, 60);
+  assert.equal((await send("GET", "sources")).json[0].history_from, null);
+  await send("POST", "save", { person: { language: "en" } }, "person");
+  assert.deepEqual((await send("GET", "journal?type=running")).json.types, [{ type: "running", count: 1 }]);
   const before = g.calls.length;
   later(11);
   await send("GET", "context");
@@ -271,7 +279,7 @@ test("Garmin is asked at most every ten minutes, and once for many questions at 
   await Promise.all(Array.from({ length: 5 }, () => send("GET", "context")));
   await settled();
   const once = g.calls.length - before;
-  assert.equal(g.calls.filter((c) => c.includes("activitylist")).length, 2);
+  assert.equal(g.calls.filter((c) => c.includes("activitylist")).length, 3, "once to connect, once for the past, once later");
   await send("GET", "context");
   await settled();
   assert.equal(g.calls.length - before, once);
@@ -285,10 +293,10 @@ test("an outage never blocks the conversation nor loses what one address still g
   const context = await send("GET", "context");
   assert.equal(context.status, 200);
   assert.match(context.text, /sommeil 7 h/);
-  assert.equal((await send("GET", "garmin")).json.error, "unavailable");
+  assert.equal((await send("GET", "sources")).json[0].error, "unavailable");
   t.on("2026-12-29");
-  assert.match((await send("GET", "context")).text, /Garmin has not answered for several days/);
-  assert.equal((await send("GET", "garmin/zones")).status, 503);
+  assert.match((await send("GET", "context")).text, /Garmin Connect has not answered for several days/);
+  assert.equal((await send("GET", "sources/garmin/zones")).status, 503);
 
   g.down = false;
   g.activities = [activity(9, "tennis", "2026-12-26T10:00")];
@@ -296,7 +304,7 @@ test("an outage never blocks the conversation nor loses what one address still g
   await send("GET", "context");
   await settled();
   assert.match((await send("GET", "context")).text, /type tennis/, "what happened during the outage comes in");
-  assert.equal((await send("GET", "garmin")).json.error, null);
+  assert.equal((await send("GET", "sources")).json[0].error, null);
 });
 
 test("a slow Garmin is left behind and finishes on its own", async () => {
@@ -318,11 +326,11 @@ test("an expired key is said once, clearly, and a new one repairs everything", a
   g.key = "the-next-key";
   g.tokens++;
   later(11);
-  assert.match((await send("GET", "context")).text, /Garmin refuses the key/);
-  assert.match((await send("GET", "garmin/sleep")).text, /has expired or was deleted/);
-  assert.equal((await send("POST", "garmin", { key: "the-next-key" }, "person")).json.error, null);
+  assert.match((await send("GET", "context")).text, /Garmin Connect refuses the key/);
+  assert.match((await send("GET", "sources/garmin/sleep")).text, /has expired or was deleted/);
+  assert.equal((await send("POST", "sources/garmin", { key: "the-next-key" }, "person")).json.error, null);
   await settled();
-  assert.doesNotMatch((await send("GET", "context")).text, /Garmin refuses/);
+  assert.doesNotMatch((await send("GET", "context")).text, /Garmin Connect refuses/);
 });
 
 test("the coach reads anything else on demand, thinned out and in clear units", async () => {
@@ -333,26 +341,26 @@ test("the coach reads anything else on demand, thinned out and in clear units", 
   };
   g.activities = Array.from({ length: 130 }, (_, i) => activity(i + 1, i % 2 ? "cycling" : "rowing", `2026-${i < 65 ? "10" : "11"}-15T10:00`, { distance: 10_000 }));
   await connect();
-  const heart = (await send("GET", "garmin/heart_rate?day=2026-12-24")).json;
+  const heart = (await send("GET", "sources/garmin/heart_rate?day=2026-12-24")).json;
   assert.ok(heart.heartRateValues.length <= 96);
   assert.deepEqual(heart.heartRateValues[0], ["06:00", 60]);
   assert.equal(heart.userProfilePK, undefined);
-  const one = (await send("GET", "garmin/activity?id=12")).json;
+  const one = (await send("GET", "sources/garmin/activity?id=12")).json;
   assert.equal(one.summaryDTO.distance, "21097 m (21.1 km)");
   assert.match(one.summaryDTO.averageSpeed, /11.5 km\/h, 5:13 \/km/);
   assert.equal(one.summaryDTO.maxDepth, "12 m");
-  const many = (await send("GET", "garmin/activities?from=2026-10-01&to=2026-12-24")).json;
+  const many = (await send("GET", "sources/garmin/activities?from=2026-10-01&to=2026-12-24")).json;
   assert.deepEqual(many.totals.cycling, { activities: 65, hours: 65, km: 650, climbed_m: 0 });
   assert.equal(many.by_month["2026-10"].rowing.activities, 33);
   assert.equal(many.not_shown, undefined);
-  assert.equal((await send("GET", "garmin/activities?from=2026-10-01&type=rowing")).json.activities.length, 65);
+  assert.equal((await send("GET", "sources/garmin/activities?from=2026-10-01&type=rowing")).json.activities.length, 65);
 
-  assert.equal((await send("GET", "garmin/activity?id=../../userprofile")).status, 400);
-  assert.equal((await send("GET", "garmin/settings")).status, 400);
-  assert.equal((await send("GET", "garmin/hydration?from=2026-01-01")).status, 400);
-  assert.equal((await send("GET", "garmin/cycle")).status, 404);
-  await send("DELETE", "garmin", undefined, "person");
-  assert.equal((await send("GET", "garmin/sleep")).status, 409);
+  assert.equal((await send("GET", "sources/garmin/activity?id=../../userprofile")).status, 400);
+  assert.equal((await send("GET", "sources/garmin/settings")).status, 400);
+  assert.equal((await send("GET", "sources/garmin/hydration?from=2026-01-01")).status, 400);
+  assert.equal((await send("GET", "sources/garmin/cycle")).status, 404);
+  await send("DELETE", "sources/garmin", undefined, "person");
+  assert.equal((await send("GET", "sources/garmin/sleep")).status, 409);
 });
 
 test("the watch's figures are named in the person's language, and stay the same measures when it changes", async () => {
@@ -370,7 +378,7 @@ test("the watch's figures are named in the person's language, and stay the same 
   g.vo2 = [{ cycling: { calendarDate: "2026-12-23", vo2MaxValue: 56 } }];
   g.hrv = [{ calendarDate: "2026-12-24", lastNightAvg: 62 }];
   later(11);
-  await send("POST", "garmin/sync");
+  await send("POST", "sources/sync");
   await settled();
   assert.equal((await fresh().measures()).length, 3, "no second sleep nor second VO2 max");
   assert.equal((await stats(fresh(), { name: "sleep", agg: "last" })).value, 8);
@@ -379,4 +387,78 @@ test("the watch's figures are named in the person's language, and stay the same 
   assert.equal((await fresh().findMeasure("VFC")).name, "HRV");
   const { watch } = (await send("GET", "page", undefined, "person")).json;
   assert.deepEqual(watch.values.map((v: { key: string }) => v.key).sort(), ["hrv", "sleep"]);
+});
+
+test("an activity never counts twice with what was told or planned, and gives way to what the coach writes", async () => {
+  const plan = await t.store.save({ measures: [{ name: "durée", unit: "min", daily: "sum" }], planned: [{ title: "Run", type: "run", start: "2026-12-22", silence: "done", measures: [{ name: "durée", value: 45 }] }] });
+  g.activities = [activity(1, "running", "2026-12-22T18:00"), activity(2, "yoga", "2026-12-23T18:00"), activity(3, "walking", "2026-12-23T08:00")];
+  await connect();
+  const total = async () => (await stats(t.store, { name: "durée", agg: "sum" })).value;
+  assert.equal(await total(), 45 + 60 + 60, "the planned day waits for the coach, the others count");
+  const journal = async () => (await send("GET", "journal")).json;
+  assert.deepEqual((await journal()).entries.map((e: { auto: string }) => e.auto), ["activity", "activity", "waiting"]);
+
+  const number = new Map((await send("GET", "pending")).json.map((m: { id: number; text: string }) => [/type (\w+)/.exec(m.text)![1], m.id]));
+  await send("POST", "save", {
+    messages: [number.get("yoga"), number.get("running")], nothing: [number.get("walking")],
+    entries: [
+      { type: "run", title: "Easy run", day: "2026-12-22", planned_id: t.ids(plan, "planned")[0], measures: [{ name: "durée", value: 50 }] },
+      { type: "yoga", title: "Slow yoga", day: "2026-12-23", measures: [{ name: "durée", value: 55 }] },
+    ],
+  });
+  assert.equal(await total(), 105);
+  assert.deepEqual((await journal()).entries.map((e: { title: string; auto: null }) => [e.title, e.auto]), [["Slow yoga", null], ["Easy run", null]]);
+  const replaced = await t.store.db.all<{ old: string; new: string }>("SELECT o.day AS old, n.day AS new FROM entry o JOIN entry n ON n.id = o.replaced_by");
+  assert.ok(replaced.length === 2 && replaced.every((x) => x.old === x.new), "each gives way to the one of its day");
+});
+
+test("trends show every measure there is, summed up as it should be", async () => {
+  for (let i = 0; i < 40; i++) {
+    const day = new Date(Date.parse("2026-12-23T00:00:00Z") - i * 86_400_000).toISOString().slice(0, 10);
+    g.sleep.push({ calendarDate: day, sleepTimeSeconds: 28800 });
+    if (i % 4 === 0) g.activities.push(activity(i + 1, "something_new", `${day}T10:00`, { distance: 5000 }));
+  }
+  await connect();
+  const found = (await send("GET", "trends?days=28", undefined, "person")).json;
+  const of = (name: string) => found.find((x: { name: string }) => x.name === name);
+  assert.deepEqual([of("sommeil").agg, of("sommeil").value], ["mean", 8]);
+  assert.deepEqual([of("distance").subject, of("distance").agg, of("distance").value], ["something new", "sum", 35]);
+  const one = (await send("GET", `trends/${of("distance").id}?days=90`, undefined, "person")).json;
+  assert.equal(one.stats.value, 50);
+  assert.equal((await send("GET", "trends?days=12")).status, 400);
+});
+
+test("a database from before keeps its connection and what was erased", async () => {
+  await connect();
+  const { key } = (await t.store.db.get<{ key: string }>("SELECT key FROM source"))!;
+  await t.store.db.all("DELETE FROM source");
+  await t.store.db.all("CREATE TABLE garmin (id INT, key TEXT, tried_at TEXT, last_ok TEXT, paused_until TEXT, history_from TEXT, error TEXT)");
+  await t.store.db.all("CREATE TABLE garmin_seen (uid TEXT)");
+  await t.store.db.all("INSERT INTO garmin (id, key, last_ok) VALUES (1, ?, '2026-12-24T08:00:00.000Z')", key);
+  await t.store.db.all("INSERT INTO garmin_seen VALUES ('garmin-measure-poids'), ('garmin-activity-4')");
+  await t.migrate();
+  g.activities = [activity(4, "judo", "2026-12-23T19:00"), activity(5, "judo", "2026-12-23T10:00")];
+  later(11);
+  await send("GET", "context");
+  await settled();
+  assert.deepEqual((await send("GET", "journal")).json.entries.map((e: { title: string }) => e.title), ["Session 5"]);
+  assert.ok(await t.store.db.get("SELECT 1 FROM source_seen WHERE uid = 'measure-poids'"));
+});
+
+test("another source is one more connector: its activities and days come in beside the first", async () => {
+  const other = {
+    name: "paper", label: "Paper", key_page: "https://example.com",
+    open: () => ({
+      check: async () => {},
+      days: async () => [{ day: "2026-12-24", sources: { night: { values: [{ key: "sleep" as const, unit: "h", daily: "mean" as const, value: 6 }], text: "" } } }],
+      async *activities() { yield [{ id: "x", kind: "curling", name: "", day: "2026-12-24", values: [], text: "Curling" }]; },
+      read: async () => "nothing",
+    }),
+  };
+  app = createApp(t.database, { token: TOKEN, password: PASSWORD }, { clock: () => t.clock.now, sources: { background: (w) => work.push(w), connectors: [other] } });
+  assert.equal((await send("POST", "sources/paper", { key: "whatever-key" }, "person")).json.connected, true);
+  await settled();
+  assert.equal((await send("GET", "journal")).json.entries[0].title, "Curling");
+  assert.equal((await stats(t.store, { name: "sommeil", agg: "last" })).value, 6);
+  assert.equal((await send("POST", "sources/garmin", { key: KEY }, "person")).status, 404);
 });

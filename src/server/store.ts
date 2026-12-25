@@ -75,6 +75,8 @@ export interface Entry {
   estimated: boolean;
   planned_id: number | null;
   replaced_by: number | null;
+  /** Filled by a source, not told: the figures of a day, an activity, or an activity still to match with what was told or planned. */
+  auto: "day" | "activity" | "waiting" | null;
   measures: NamedValue[];
 }
 export interface Doc {
@@ -133,14 +135,31 @@ export interface WatchDay {
   day: string;
   sources: Record<string, { values: WatchValue[]; text: string }>;
 }
-/** The latest day a watch filled, next to what is usual for this person. */
+/** One activity as a source gives it. `kind` is the source's own word for the sport. */
+export interface Activity {
+  id: string;
+  kind: string;
+  name: string;
+  day: string;
+  time?: string | undefined;
+  values: WatchValue[];
+  /** Everything the source measured, in words, for the coach. */
+  text: string;
+}
+
 /** Without one of these, the watch was not worn at night: its resting heart rate comes from the day and is often far too high. */
 const NIGHT: (WatchKey | null)[] = ["sleep", "sleep_score", "hrv"];
 
+/** A day a watch filled, next to what is usual for this person. */
 export interface WatchToday {
   day: string;
   text: string;
   values: { key: WatchKey | null; name: string; subject: string | null; unit: string; value: number; usual: number | null; unreliable: boolean }[];
+}
+
+export interface Journal {
+  entries: Entry[];
+  types: { type: string; count: number }[];
 }
 
 export interface Forgotten {
@@ -164,7 +183,7 @@ const valuesOf = (owner: "entry_id" | "planned_id", row: string) => `
      'value', v.value, 'low', v.low, 'high', v.high, 'group', v.series) ORDER BY v.id), '[]'::json)
    FROM measure_value v JOIN measure m ON m.id = v.measure_id WHERE v.${owner} = ${row}.id) AS measures`;
 const ENTRY_QUERY = `
-  SELECT e.id, e.type, e.title, e.day, e.end_day, e.time, e.text, e.data, e.estimated, e.planned_id, e.replaced_by,
+  SELECT e.id, e.type, e.title, e.day, e.end_day, e.time, e.text, e.data, e.estimated, e.planned_id, e.replaced_by, e.auto,
          ${valuesOf("entry_id", "e")}
   FROM entry e`;
 const PLANNED_QUERY = `
@@ -394,7 +413,7 @@ export class Store {
 
   async entries(from: string, to: string, type?: string, limit = 500): Promise<Entry[]> {
     return this.db.all<Entry>(
-      `${ENTRY_QUERY} WHERE e.person_id = ? AND e.replaced_by IS NULL AND e.uid IS NULL AND e.day <= ? AND coalesce(e.end_day, e.day) >= ?
+      `${ENTRY_QUERY} WHERE e.person_id = ? AND e.replaced_by IS NULL AND e.auto IS DISTINCT FROM 'day' AND e.day <= ? AND coalesce(e.end_day, e.day) >= ?
        ${type ? "AND e.type = ?" : ""} ORDER BY e.day DESC, e.time DESC NULLS LAST, e.id DESC LIMIT ?`,
       this.personId, to, from, ...(type ? [type] : []), limit,
     );
@@ -403,31 +422,41 @@ export class Store {
   /** The days a watch filled, latest first. They stay out of the journal. */
   async watchDays(from: string, to: string): Promise<Entry[]> {
     return this.db.all<Entry>(
-      `${ENTRY_QUERY} WHERE e.person_id = ? AND e.replaced_by IS NULL AND e.uid IS NOT NULL AND e.day BETWEEN ? AND ? ORDER BY e.day DESC`,
+      `${ENTRY_QUERY} WHERE e.person_id = ? AND e.replaced_by IS NULL AND e.auto = 'day' AND e.day BETWEEN ? AND ? ORDER BY e.day DESC, e.id`,
       this.personId, from, to,
     );
   }
 
+  /** The latest of yesterday and today. */
   async watchToday(): Promise<WatchToday | null> {
     const today = await this.today();
-    const [latest] = await this.watchDays(addDays(today, -1), today);
-    if (!latest?.measures.length) return null;
-    const measures = await this.measures();
-    const keys = new Map(measures.map((m) => [m.id, watchKey(m)]));
-    const night = (e: Entry) => e.measures.some((m) => NIGHT.includes(keys.get(m.measure_id) ?? null));
-    const unreliable = (e: Entry, id: number) => keys.get(id) === "resting_heart_rate" && !night(e);
-    const before = await this.watchDays(addDays(latest.day, -28), addDays(latest.day, -1));
-    const usual = (id: number) => {
-      const values = before.filter((e) => !unreliable(e, id)).flatMap((e) => e.measures.filter((m) => m.measure_id === id).map((m) => m.value));
-      return values.length >= 7 ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
-    };
-    return {
-      day: latest.day,
-      text: latest.text,
-      values: latest.measures.map(({ measure_id, name, subject, unit, value }) => ({
-        key: keys.get(measure_id) ?? null, name, subject, unit, value, usual: usual(measure_id), unreliable: unreliable(latest, measure_id),
-      })),
-    };
+    return (await this.watchFigures(addDays(today, -1), today)).at(-1) ?? null;
+  }
+
+  /** What the watch says of each day, next to what was usual over the four weeks before. */
+  async watchFigures(from: string, to: string): Promise<WatchToday[]> {
+    const keys = new Map((await this.measures()).map((m) => [m.id, watchKey(m)]));
+    const days = [...Map.groupBy(await this.watchDays(addDays(from, -28), to), (e) => e.day)].map(([day, entries]) => {
+      const values = entries.flatMap((e) => e.measures);
+      const night = values.some((v) => NIGHT.includes(keys.get(v.measure_id) ?? null));
+      return { day, text: entries.map((e) => e.text).filter(Boolean).join(" "), values, unreliable: (id: number) => !night && keys.get(id) === "resting_heart_rate" };
+    });
+    return days
+      .filter((d) => d.day >= from && d.values.length)
+      .map(({ day, text, values, unreliable }) => {
+        const before = days.filter((d) => d.day < day && d.day >= addDays(day, -28));
+        const usual = (id: number) => {
+          const known = before.filter((d) => !d.unreliable(id)).flatMap((d) => d.values.filter((v) => v.measure_id === id).map((v) => v.value));
+          return known.length >= 7 ? known.reduce((sum, v) => sum + v, 0) / known.length : null;
+        };
+        return {
+          day, text,
+          values: values.map(({ measure_id: id, name, subject, unit, value }) => ({
+            key: keys.get(id) ?? null, name, subject, unit, value, usual: usual(id), unreliable: unreliable(id),
+          })),
+        };
+      })
+      .sort((a, b) => a.day.localeCompare(b.day));
   }
 
   async documents(filter: { activeOnly?: boolean } = {}): Promise<Doc[]> {
@@ -509,6 +538,16 @@ export class Store {
     return strict.length || terms.length === 1 ? strict : run(terms.join(" | "));
   }
 
+  /** What happened, latest first, with its figures, and the types there are to choose from. */
+  async journal(input: SearchInput): Promise<Journal> {
+    const hits = await this.search({ ...input, kind: "entry" });
+    const entries = hits.length ? await this.db.all<Entry>(`${ENTRY_QUERY} WHERE e.id IN (${hits.map(() => "?").join(", ")}) ORDER BY e.day DESC, e.time DESC NULLS LAST, e.id DESC`, ...hits.map((h) => h.id)) : [];
+    const types = await this.db.all<Journal["types"][number]>(
+      "SELECT type, count(*)::int AS count FROM search_index WHERE person_id = ? AND kind = 'entry' GROUP BY type ORDER BY count DESC, type", this.personId,
+    );
+    return { entries, types };
+  }
+
   private async index(kind: SearchKind, ref: number, day: string, type: string, text: string): Promise<void> {
     await this.db.all(
       `INSERT INTO search_index (kind, ref, person_id, day, type, text, words) VALUES (?, ?, ?, ?, ?, ?, to_tsvector('simple', ?))
@@ -536,7 +575,7 @@ export class Store {
 
       if (s.person?.name) await db.all("UPDATE person SET name = ? WHERE id = ?", s.person.name, this.personId);
       if (s.person?.timezone) await db.all("UPDATE person SET timezone = ? WHERE id = ?", s.person.timezone, this.personId);
-      if (s.person?.language) await db.all("UPDATE person SET language = ? WHERE id = ?", s.person.language, this.personId);
+      if (s.person?.language) await this.setLanguage(s.person.language);
       this.known = {};
       for (const m of s.measures) await this.saveMeasure(m);
       for (const m of s.merge_measures) await this.mergeMeasure(m.from, m.into);
@@ -554,6 +593,7 @@ export class Store {
             this.personId, c.day, normal(c.domain), c.state,
           );
       }
+      await this.settleActivities(s.messages, s.nothing, entries);
       const views = await inOrder(s.views, (v) => this.saveView(v));
       for (const id of s.remove_views) {
         await this.mustExist("view", id, "View");
@@ -597,7 +637,7 @@ export class Store {
   private async refuseTwice(messages: number[]): Promise<void> {
     for (const id of messages) {
       const known = await this.db.all<{ id: number; title: string }>(
-        `SELECT e.id, e.title FROM message_link l JOIN entry e ON e.id = l.ref AND e.replaced_by IS NULL
+        `SELECT e.id, e.title FROM message_link l JOIN entry e ON e.id = l.ref AND e.replaced_by IS NULL AND e.auto IS NULL
          WHERE l.message_id = ? AND l.kind = 'entry' ORDER BY e.id`,
         id,
       );
@@ -651,17 +691,57 @@ export class Store {
     );
     await this.setValues("entry_id", id, e.measures);
     await this.index("entry", id, day, e.type, `${e.title}\n${e.text ?? ""}`);
-    if (e.replaces) {
-      await this.db.all("UPDATE entry SET replaced_by = ? WHERE id = ?", id, e.replaces);
-      await this.db.all("UPDATE photo SET entry_id = ? WHERE entry_id = ?", id, e.replaces);
-      await this.db.all(
-        `INSERT INTO message_link SELECT message_id, 'entry', ?::int FROM message_link WHERE kind = 'entry' AND ref = ?
-         ON CONFLICT DO NOTHING`,
-        id, e.replaces,
-      );
-      await this.unindex("entry", e.replaces);
-    }
+    if (e.replaces) await this.supersede(e.replaces, id);
     return id;
+  }
+
+  private async supersede(old: number, id: number): Promise<void> {
+    await this.db.all("UPDATE entry SET replaced_by = ? WHERE id = ?", id, old);
+    await this.db.all("UPDATE photo SET entry_id = ? WHERE entry_id = ?", id, old);
+    await this.db.all(
+      `INSERT INTO message_link SELECT message_id, 'entry', ?::int FROM message_link WHERE kind = 'entry' AND ref = ?
+       ON CONFLICT DO NOTHING`,
+      id, old,
+    );
+    await this.unindex("entry", old);
+  }
+
+  /** What the coach wrote stays; the types a source gave follow, or a sport would show twice. */
+  private async setLanguage(language: Language): Promise<void> {
+    await this.db.all("UPDATE person SET language = ? WHERE id = ?", language, this.personId);
+    const kinds = await this.db.all<{ kind: string }>("SELECT DISTINCT data->>'kind' AS kind FROM entry WHERE auto IN ('activity', 'waiting')");
+    for (const { kind } of kinds) {
+      const type = subjectName(kind, language);
+      await this.db.all("UPDATE search_index SET type = ? WHERE kind = 'entry' AND ref IN (SELECT id FROM entry WHERE auto IN ('activity', 'waiting') AND data->>'kind' = ?)", type, kind);
+      await this.db.all("UPDATE entry SET type = ? WHERE auto IN ('activity', 'waiting') AND data->>'kind' = ?", type, kind);
+    }
+  }
+
+  /** The coach filed these activities: what it wrote takes the place of what the source had put in the journal. */
+  private async settleActivities(messages: number[], nothing: number[], written: number[]): Promise<void> {
+    if (!messages.length && !nothing.length) return;
+    const days = new Map<number, string>();
+    for (const id of written) days.set(id, (await this.db.get<{ day: string }>("SELECT day FROM entry WHERE id = ?", id))!.day);
+    const automatic = (id: number) =>
+      this.db.all<{ id: number; day: string }>(
+        "SELECT e.id, e.day FROM message_link l JOIN entry e ON e.id = l.ref WHERE l.message_id = ? AND l.kind = 'entry' AND e.auto IS NOT NULL AND e.replaced_by IS NULL", id,
+      );
+    const free = [...written];
+    for (const message of messages)
+      for (const { id, day } of await automatic(message)) {
+        const by = free.find((w) => days.get(w) === day) ?? free[0] ?? written[0];
+        if (by === undefined) await this.db.all("UPDATE entry SET auto = 'activity' WHERE id = ?", id);
+        else {
+          await this.supersede(id, by);
+          if (free.includes(by)) free.splice(free.indexOf(by), 1);
+        }
+      }
+    for (const message of nothing)
+      for (const { id } of await automatic(message)) {
+        await this.db.all("DELETE FROM message_link WHERE kind = 'entry' AND ref = ?", id);
+        await this.unindex("entry", id);
+        await this.db.all("DELETE FROM entry WHERE id = ?", id);
+      }
   }
 
   private async savePlanned(input: PlannedInput): Promise<number> {
@@ -761,34 +841,84 @@ export class Store {
 
   // --- watch ---------------------------------------------------------------
 
-  /** Figures are stored as they are; activities wait, like messages, for the coach to say what they were. */
-  async saveWatch(days: WatchDay[], activities: { uid: string; text: string }[]): Promise<void> {
-    if (!days.length && !activities.length) return;
+  /**
+   * Activities go straight into the journal. The recent ones also wait, like messages, for the coach to say what they
+   * were, and so do those of a day with something told, planned or given by another source: until then they count for nothing.
+   */
+  async saveActivities(source: string, activities: Activity[], recent: boolean): Promise<void> {
+    if (!activities.length) return;
     await this.write(async () => {
       const { db } = this;
-      const seen = new Set((await db.all<{ uid: string }>("SELECT uid FROM garmin_seen")).map((r) => r.uid));
-      for (const { uid, text } of activities) {
-        if (seen.has(uid)) continue;
-        await db.all("INSERT INTO garmin_seen VALUES (?)", uid);
-        await this.insert(
-          "INSERT INTO message (person_id, uid, at, session, source, text, state) VALUES (?, ?, ?, 'watch', 'watch', ?, 'pending')",
-          this.personId, uid, this.now().toISOString(), text,
+      const { language } = await this.person();
+      const seen = new Set((await db.all<{ uid: string }>("SELECT uid FROM source_seen WHERE uid LIKE ?", `${source}-activity-%`)).map((r) => r.uid));
+      const refused = await this.refusedMeasures();
+      const waiting = new Map(
+        (await db.all<{ uid: string; id: number }>(
+          "SELECT uid, id FROM message m WHERE source = 'watch' AND state = 'pending' AND NOT EXISTS (SELECT 1 FROM message_link WHERE message_id = m.id)",
+        )).map((m) => [m.uid, m.id]),
+      );
+      for (const a of activities) {
+        const uid = `${source}-activity-${a.id}`;
+        let message = waiting.get(uid);
+        if (seen.has(uid) && message === undefined) continue;
+        const unsure = (await db.get(
+          `SELECT 1 FROM entry WHERE person_id = ? AND day = ? AND replaced_by IS NULL AND (auto IS NULL OR (auto <> 'day' AND data->>'source' <> ?))
+           UNION ALL SELECT 1 FROM planned WHERE person_id = ? AND start_day <= ? AND end_day >= ? AND silence = 'done' AND said IS DISTINCT FROM 'cancelled' LIMIT 1`,
+          this.personId, a.day, source, this.personId, a.day, a.day,
+        )) !== undefined;
+        await db.all("INSERT INTO source_seen VALUES (?) ON CONFLICT DO NOTHING", uid);
+        if ((recent || unsure) && message === undefined)
+          message = await this.insert(
+            "INSERT INTO message (person_id, uid, at, session, source, text, state) VALUES (?, ?, ?, 'watch', 'watch', ?, 'pending')",
+            this.personId, uid, this.now().toISOString(), a.text,
+          );
+        const type = subjectName(a.kind, language);
+        const title = a.name || type.charAt(0).toUpperCase() + type.slice(1);
+        const id = await this.insert(
+          `INSERT INTO entry (person_id, type, title, day, time, text, data, estimated, uid, auto, created_at) VALUES (?, ?, ?, ?, ?, '', ?, false, ?, ?, ?)`,
+          this.personId, type, title, a.day, a.time ?? null, JSON.stringify({ source, id: a.id, kind: a.kind }), uid, unsure ? "waiting" : "activity", this.now().toISOString(),
         );
+        for (const v of a.values)
+          if (!refused(v)) await db.all("INSERT INTO measure_value (measure_id, entry_id, value) VALUES (?, ?, ?)", await this.watchMeasure(v), id, v.value!);
+        await this.index("entry", id, a.day, type, `${title}\n${type}`);
+        if (message !== undefined) await db.all("INSERT INTO message_link (message_id, kind, ref) VALUES (?, 'entry', ?)", message, id);
       }
+    });
+  }
+
+  /** The figures the person erased. */
+  private async refusedMeasures(): Promise<(v: WatchValue) => boolean> {
+    const erased = new Set((await this.db.all<{ uid: string }>("SELECT uid FROM source_seen WHERE uid LIKE 'measure-%'")).map((r) => r.uid));
+    return (v) => LANGUAGE_CODES.some((l) => erased.has(unwanted(watchName(v, l))));
+  }
+
+  /** The figures of each day, stored as they are. When two sources give the same one, the first keeps the day. */
+  async saveDays(source: string, days: WatchDay[]): Promise<void> {
+    if (!days.length) return;
+    await this.write(async () => {
+      const { db } = this;
+      const refused = await this.refusedMeasures();
+      const range = [days[0]!.day, days.at(-1)!.day];
+      const seen = new Set((await db.all<{ uid: string }>("SELECT uid FROM source_seen WHERE uid LIKE ?", `${source}-day-%`)).map((r) => r.uid));
+      const taken = new Set(
+        (await db.all<{ day: string; measure_id: number }>(
+          "SELECT e.day, v.measure_id FROM entry e JOIN measure_value v ON v.entry_id = e.id WHERE e.auto = 'day' AND e.day BETWEEN ? AND ? AND e.uid NOT LIKE ?", ...range, `${source}-%`,
+        )).map((r) => `${r.day} ${r.measure_id}`),
+      );
       type Known = { id: number; uid: string; data: { hashes?: Record<string, string>; texts?: Record<string, string> }; replaced_by: number | null };
-      const known = new Map((await db.all<Known>("SELECT id, uid, data, replaced_by FROM entry WHERE uid IS NOT NULL AND day BETWEEN ? AND ?", days[0]?.day ?? "", days.at(-1)?.day ?? "")).map((e) => [e.uid, e]));
+      const known = new Map((await db.all<Known>("SELECT id, uid, data, replaced_by FROM entry WHERE auto = 'day' AND day BETWEEN ? AND ?", ...range)).map((e) => [e.uid, e]));
       for (const { day, sources } of days) {
-        const uid = `garmin-day-${day}`;
+        const uid = `${source}-day-${day}`;
         const old = known.get(uid);
         if (seen.has(uid) || old?.replaced_by) continue;
         const [hashes, texts] = [{ ...old?.data.hashes }, { ...old?.data.texts }];
         const changed: WatchValue[] = [];
-        for (const [name, source] of Object.entries(sources)) {
-          const values = source.values.filter((v) => !LANGUAGE_CODES.some((l) => seen.has(unwanted(watchName(v, l)))));
-          const hash = createHash("sha256").update(JSON.stringify([values, source.text])).digest("base64url").slice(0, 16);
+        for (const [name, part] of Object.entries(sources)) {
+          const values = part.values.filter((v) => !refused(v));
+          const hash = createHash("sha256").update(JSON.stringify([values, part.text])).digest("base64url").slice(0, 16);
           if (hashes[name] === hash) continue;
           hashes[name] = hash;
-          texts[name] = source.text;
+          texts[name] = part.text;
           changed.push(...values);
         }
         if (old && isDeepStrictEqual({ hashes, texts }, old.data)) continue;
@@ -796,12 +926,13 @@ export class Store {
         let id = old?.id;
         if (id === undefined)
           id = await this.insert(
-            "INSERT INTO entry (text, data, person_id, type, title, day, estimated, uid, created_at) VALUES (?, ?, ?, 'watch', 'Watch', ?, false, ?, ?)",
+            "INSERT INTO entry (text, data, person_id, type, title, day, estimated, uid, auto, created_at) VALUES (?, ?, ?, 'watch', 'Watch', ?, false, ?, 'day', ?)",
             ...row, this.personId, day, uid, this.now().toISOString(),
           );
         else await db.all("UPDATE entry SET text = ?, data = ? WHERE id = ?", ...row, id);
         for (const v of changed) {
           const measure = await this.watchMeasure(v);
+          if (taken.has(`${day} ${measure}`)) continue;
           if (old) await db.all("DELETE FROM measure_value WHERE entry_id = ? AND measure_id = ?", id, measure);
           await db.all("INSERT INTO measure_value (measure_id, entry_id, value) VALUES (?, ?, ?)", measure, id, v.value!);
         }
@@ -868,7 +999,7 @@ export class Store {
         await db.all("DELETE FROM message_link WHERE kind = ? AND ref = ?", kind, id);
         await this.unindex(kind, id);
         // The watch still has that day, and would bring it back.
-        if (kind === "entry") await db.all("INSERT INTO garmin_seen SELECT uid FROM entry WHERE id = ? AND uid IS NOT NULL ON CONFLICT DO NOTHING", id);
+        if (kind === "entry") await db.all("INSERT INTO source_seen SELECT uid FROM entry WHERE id = ? AND uid IS NOT NULL ON CONFLICT DO NOTHING", id);
         await db.all(`DELETE FROM ${kind} WHERE id = ?`, id);
       };
       for (const id of f.documents) await drop("document", id, "Document");
@@ -913,7 +1044,7 @@ export class Store {
         await this.mustExist("measure", id, "Measure");
         const { name, subject, aliases } = (await this.measures()).find((m) => m.id === id)!;
         for (const m of [{ name, subject }, ...aliases.map((a) => (subject === null ? { name: a, subject } : { name, subject: a }))])
-          await db.all("INSERT INTO garmin_seen VALUES (?) ON CONFLICT DO NOTHING", unwanted(m));
+          await db.all("INSERT INTO source_seen VALUES (?) ON CONFLICT DO NOTHING", unwanted(m));
         await db.all("DELETE FROM measure WHERE id = ?", id);
         this.known = {};
       }
@@ -935,18 +1066,20 @@ interface WatchName {
   subject: string | undefined;
 }
 const watchName = ({ key, subject }: { key: WatchKey; subject?: string | undefined }, language: Language, suffixed = false): WatchName => {
-  const { measures, subjects, suffix } = LANGUAGES[language].watch;
-  return { name: suffixed ? `${measures[key]} ${suffix}` : measures[key], subject: subject && (subjects[subject] ?? subject) };
+  const { measures, suffix } = LANGUAGES[language].watch;
+  return { name: suffixed ? `${measures[key]} ${suffix}` : measures[key], subject: subject && subjectName(subject, language) };
 };
+/** A sport in the person's language when it is a common one, otherwise in the words of the source. */
+const subjectName = (kind: string, language: Language) => LANGUAGES[language].watch.subjects[kind] ?? kind.replaceAll("_", " ");
 /** Which of the watch's figures a measure holds, whatever the language it was named in. */
-const watchKey = (m: MeasureRow): WatchKey | null => {
+export const watchKey = (m: MeasureRow): WatchKey | null => {
   const names = new Set([m.name, ...m.aliases].map(normal));
   const known = (key: WatchKey) => LANGUAGE_CODES.some((l) => [false, true].some((suffixed) => names.has(normal(watchName({ key }, l, suffixed).name))));
   return (Object.keys(LANGUAGES.en.watch.measures) as WatchKey[]).find(known) ?? null;
 };
 
 /** A figure the person erased: it stops coming from the watch until they connect it again. */
-const unwanted = (m: { name: string; subject?: string | null | undefined }) => `garmin-measure-${normal(label(m))}`;
+const unwanted = (m: { name: string; subject?: string | null | undefined }) => `measure-${normal(label(m))}`;
 
 type Save = ReturnType<typeof parseSave>;
 interface OldPlanned {

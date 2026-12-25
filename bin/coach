@@ -244,8 +244,8 @@ const TOOLS = {
       ["what"],
     ),
     run: async ({ what, ...rest }) => {
-      if (what !== "sync") return text(await (await request("GET", `garmin/${encodeURIComponent(what)}?${new URLSearchParams(rest)}`, undefined, SLOW_MS)).text());
-      const status = await (await request("POST", "garmin/sync", undefined, SLOW_MS)).json();
+      if (what !== "sync") return text(await (await request("GET", `sources/garmin/${encodeURIComponent(what)}?${new URLSearchParams(rest)}`, undefined, SLOW_MS)).text());
+      const [status] = await (await request("POST", "sources/sync", undefined, SLOW_MS)).json();
       const waiting = JSON.parse(await get("pending")).filter((m) => m.source === "watch");
       return text(JSON.stringify({ ...status, activities_to_file: waiting.map(({ id, text }) => ({ message: id, text })) }));
     },
@@ -278,7 +278,7 @@ const RPC = {
   initialize: ({ protocolVersion }) => ({
     protocolVersion,
     capabilities: { tools: {} },
-    serverInfo: { name: "coach", version: "1.2.0" },
+    serverInfo: { name: "coach", version: "1.3.0" },
   }),
   ping: () => ({}),
   "tools/list": () => ({

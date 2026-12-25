@@ -2,6 +2,7 @@ import { after } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
 import { Db, embedded, postgres } from "../src/server/db.ts";
+import { SCHEMA } from "../src/server/schema.ts";
 import { Store } from "../src/server/store.ts";
 
 /** The address of a throwaway server, whose content is erased, to run the same tests on a real Postgres. */
@@ -42,6 +43,10 @@ export async function fakeStore() {
     store,
     on: (day: string, time = "09:00") => (clock.now = new Date(`${day}T${time}:00Z`)),
     say: async (text: string, session = "s1") => (await store.addMessage({ uid: `message-${++uid}`, session, text })).id,
+    /** What happens when the server starts on an older database. */
+    migrate: async () => {
+      await (SERVER ? (await client!).query(SCHEMA) : (await shared!).exec(SCHEMA));
+    },
     ids: (saved: Record<string, unknown>, key: string) => saved[key] as number[],
     /** Every word the database holds, whatever the table. */
     everything: async () => {
