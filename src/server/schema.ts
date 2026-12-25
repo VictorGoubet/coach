@@ -170,6 +170,26 @@ CREATE TABLE IF NOT EXISTS layout (
   PRIMARY KEY (person_id, type)
 );
 
+-- What is agreed for now: the latest row. The ones before say what changed, and why.
+CREATE TABLE IF NOT EXISTS program (
+  id ${ID},
+  person_id INTEGER NOT NULL REFERENCES person(id),
+  spec JSONB NOT NULL,
+  why TEXT NOT NULL,
+  at ${DAY} NOT NULL
+);
+
+-- What is true of the person and is not a figure to follow, under names nobody chose in advance.
+CREATE TABLE IF NOT EXISTS trait (
+  id ${ID},
+  person_id INTEGER NOT NULL REFERENCES person(id),
+  topic TEXT NOT NULL,
+  name TEXT NOT NULL,
+  value TEXT NOT NULL,
+  author TEXT NOT NULL CHECK (author IN ('coach', 'person')),
+  at ${DAY} NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS search_index (
   kind TEXT NOT NULL,
   ref INTEGER NOT NULL,

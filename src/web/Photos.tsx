@@ -1,6 +1,6 @@
 import { type ChangeEvent, useRef, useState } from "react";
 import type { Photo } from "../server/store.ts";
-import { api, capital, fullDay, useApi } from "./client.ts";
+import { api, capital, fullDay, shortDay, useApi } from "./client.ts";
 import { Confirm } from "./Confirm.tsx";
 import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
@@ -45,8 +45,9 @@ export function Photos() {
   const days = Map.groupBy(data ?? [], (p) => p.day);
   return (
     <>
+      <a className="back" href="#me"><Icon name="back" />{t.tabs.me}</a>
       <header className="with-action">
-        <h1>{t.tabs.photos}</h1>
+        <h1>{t.photos}</h1>
         <label className="round" aria-label={t.add_photos}><Icon name="add" /><input type="file" accept="image/*" multiple onChange={add} /></label>
       </header>
       <div className="period"><label>{t.photo_date} <input type="date" value={day} max={localToday()} onChange={(e) => setDay(e.target.value || localToday())} /></label></div>
@@ -67,6 +68,20 @@ export function Photos() {
       {data !== undefined && data.length > 0 && <p className="note">{t.photo_advice}</p>}
       {open && <Viewer photo={open} onClose={(changed) => (setOpen(null), changed && reload())} />}
     </>
+  );
+}
+
+/** The latest ones, next to the silhouette they help to draw. Quiet, it shows none of them. */
+export function LatestPhotos({ quiet }: { quiet: boolean }) {
+  const { data } = useApi<Photo[]>("photos");
+  if (!data) return null;
+  return (
+    <a className="latest" href="#photos">
+      {(quiet || !data.length) && <Icon name="photos" />}
+      {!quiet && data.slice(0, 3).map((p) => <img key={p.id} src={`/api/photos/${p.id}/file`} alt="" />)}
+      <span><b>{t.your_photos}</b><span className="note">{data.length ? t.photos_since(data.length, shortDay(data[0]!.day)) : quiet ? t.no_photos : t.photos_why}</span></span>
+      <Icon name="next" />
+    </a>
   );
 }
 

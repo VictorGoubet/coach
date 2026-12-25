@@ -6,9 +6,11 @@ import { amount, api, capital, measureName, monthName, shortDay, spoken, useApi 
 import { Confirm } from "./Confirm.tsx";
 import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
+import { LatestPhotos } from "./Photos.tsx";
 import { AboutYou } from "./Settings.tsx";
 import { type Shape, Silhouette, bellyOf } from "./Silhouette.tsx";
 import { Text } from "./Text.tsx";
+import { Traits } from "./Traits.tsx";
 import { Cards, Detail } from "./Trends.tsx";
 
 export function Me() {
@@ -27,6 +29,7 @@ export function Me() {
       {data && (
         <>
           {data.body && <BodyCard body={data.body} goal={data.body_goal} person={data.person} />}
+          <LatestPhotos quiet={data.minor || !data.person.body} />
           {data.person.body && !data.minor && asked.length > 0 && (
             <section>
               <h3>{t.about_you.invitation}</h3>
@@ -49,6 +52,7 @@ export function Me() {
               <section className="rows goals">{data.goals.map((g) => <GoalRow key={`${g.name}${g.subject}`} goal={g} />)}</section>
             </>
           )}
+          <Traits />
           {data.health.length > 0 && (
             <>
               <h2 className="group">{t.me.health} <small>{t.me.four_weeks}</small></h2>
@@ -160,7 +164,6 @@ function Known() {
   return (
     <>
       {error && <p className="alert">{error}</p>}
-      {data?.length === 0 && <p className="empty">{t.coach_knows_nothing}</p>}
       {shown.length > 0 && (
         <>
           <h2 className="group">{t.coach_knows}</h2>

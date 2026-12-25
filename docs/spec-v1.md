@@ -55,11 +55,13 @@ Everything carries `person_id`. No table or field name is about sport.
 | `measure_value` | Entry **or planned item**, measure, value, optional range, group number (the set), date |
 | `day_coverage` | For a day and a free domain ("nutrition"): complete or partial. Nothing means unknown |
 | `planned` | Title, free type, start and end of the period, content, stated state (`confirmed`, `not_done`, `cancelled` or nothing), meaning of silence (`done` or `unknown`) |
-| `document` | Free type (portrait, constraints, goal, program, strategy, knowledge, summary…), text, active or not, period, review date; all versions are kept |
+| `document` | Free type (portrait, constraints, goal, strategy, knowledge, summary…), text, active or not, period, review date; all versions are kept |
 | `photo` | Image, date, caption, linked entry |
 | `view` | Component of the page, position, validated JSON description |
 | `target` | Where a measure should get, by when, and where it was at the start |
 | `layout` | How a type of activity is shown: validated JSON description, one per type |
+| `program` | What is agreed for now, as validated JSON: only the title is required. One row per change, with its reason |
+| `trait` | Any fact about the person that is not a figure to follow: free name, value and topic, and who wrote it |
 | `source` | For each connected source: encrypted key and state of the reading. Never in the export |
 | `source_seen` | What has already arrived from a source, or what the person erased and must not come back |
 
@@ -137,18 +139,20 @@ In the language the person chooses in the settings, French by default. Designed 
     │ ● confirmed ◌ assumed ○ planned  │
     │ Weight, 12 weeks        ╲__╱╲_   │
     ├──────────────────────────────────┤
-    │ Today·Trends·History·Photos·Me   │
+    │ Today·Program·Stats·History·Me   │
     └──────────────────────────────────┘
 
 - **Today**: any day of the week with what was planned, done and measured, tomorrow, then the views chosen by the
   coach.
-- **Trends**: every measure there is, over 4 weeks, 3 months, 1 year or everything.
+- **Program**: what the person and the coach agreed on, and nothing still being discussed: phases, sessions with their days
+  and content, free blocks, and what changed with the reason.
+- **Stats**: every measure there is, over 4 weeks, 3 months, 1 year or everything.
 - **History**: the journal, with search and filters by type and period.
-- **Photos**: add from the phone, gallery by date. Also a fallback if the photos of the discussion cannot be
-  retrieved.
 - **Me**: the check-up. A silhouette in 3D that turns under the finger, today or at the goal, a rank from E to SS+ for
-  their age and sex, the coach's text, goals, health figures and the years of sport. Then "what the coach knows about me",
-  with correction and deletion. The silhouette and the rank can be turned off, and do not exist under 18.
+  their age and sex, the coach's text, goals, health figures and the years of sport. Then the facts the coach
+  learnt and its notes, with correction and deletion. The silhouette and the rank can be turned off, and do not exist under 18.
+- **Photos**, opened from Me next to the silhouette: add from the phone, gallery by date. Also a fallback if the photos of
+  the discussion cannot be retrieved.
 - **Settings**, opened from Me: sources, birth date, sex and height, language, export.
 
 View components: curve, bars, key figure, calendar, list, text.

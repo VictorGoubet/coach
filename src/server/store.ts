@@ -26,6 +26,7 @@ import {
   searchSchema,
 } from "./schemas.ts";
 import { currentValue } from "./profile.ts";
+import { saveProgram } from "./program.ts";
 import { addDays, localDay } from "./time.ts";
 
 export type Author = "coach" | "person";
@@ -49,6 +50,14 @@ export interface Target {
   by: string | null;
   start_value: number | null;
   start_day: string;
+}
+export interface Trait {
+  id: number;
+  topic: string;
+  name: string;
+  value: string;
+  author: Author;
+  at: string;
 }
 export interface MeasureRow {
   id: number;
@@ -704,6 +713,8 @@ export class Store {
       const views = await inOrder(s.views, (v) => this.saveView(v));
       for (const x of s.targets) await this.saveTarget(x);
       for (const l of s.layouts) await this.saveLayout(l);
+      if (s.program) await saveProgram(this, s.program);
+      for (const x of s.traits) await this.saveTrait(x, author);
       for (const id of s.remove_views) {
         await this.mustExist("view", id, "View");
         await db.all("DELETE FROM view WHERE id = ?", id);
@@ -965,6 +976,30 @@ export class Store {
     );
   }
 
+  traits(): Promise<Trait[]> {
+    return this.db.all("SELECT id, topic, name, value, author, at FROM trait WHERE person_id = ? ORDER BY id", this.personId);
+  }
+
+  /** One value per name. What the person wrote themselves only changes for who has read it. */
+  private async saveTrait({ name, value, topic, was }: Save["traits"][number], author: Author): Promise<void> {
+    const old = (await this.traits()).find((x) => normal(x.name) === normal(name));
+    if (old && author === "coach" && old.author === "person" && value !== old.value && was !== old.value)
+      throw new UserError(`The person wrote "${old.name}: ${old.value}" themselves. To change it, send again with "was": ${JSON.stringify(old.value)}.`, 409);
+    if (value === null) {
+      if (!old) throw new UserError(`Nothing is known under "${name}".`, 404);
+      await this.db.all("DELETE FROM trait WHERE id = ?", old.id);
+    } else if (old)
+      await this.db.all(
+        "UPDATE trait SET name = ?, value = ?, topic = ?, author = ?, at = ? WHERE id = ?",
+        name, value, topic ?? old.topic, value === old.value ? old.author : author, this.now().toISOString(), old.id,
+      );
+    else
+      await this.db.all(
+        "INSERT INTO trait (person_id, topic, name, value, author, at) VALUES (?, ?, ?, ?, ?, ?)",
+        this.personId, topic ?? "", name, value, author, this.now().toISOString(),
+      );
+  }
+
   /** Written with the names of the measures as they are, so that reading needs no guess. */
   private async saveLayout({ type, spec }: Save["layouts"][number]): Promise<void> {
     const measures = await this.measures();
@@ -1223,7 +1258,7 @@ export class Store {
         from_the_same_words: related,
         planned_to_settle: [...unsettled],
         documents_to_rewrite: documents.filter((d) => flagged.has(d.id)).map(({ id, kind, title }) => ({ id, kind, title })),
-        reminder: "Look for the erased words with search too: another text may repeat them.",
+        reminder: "Look for the erased words with search too: another text may repeat them. Search does not cover the program and the traits: list both, and correct them (purge_history for the program).",
       };
     });
   }

@@ -9,6 +9,7 @@ import type { Database } from "./db.ts";
 import { SECURITY_HEADERS } from "./headers.ts";
 import { page } from "./page.ts";
 import { profile } from "./profile.ts";
+import { program } from "./program.ts";
 import { type MessageInput, UserError, messageSchema, parse } from "./schemas.ts";
 import { type SourceOptions, Sources } from "./sources/index.ts";
 import { stats } from "./stats.ts";
@@ -156,6 +157,8 @@ export function createApp(database: Database, credentials: Credentials, options:
   app.get("/api/trends", async (c) => c.json(await trends(c.get("store"), c.req.query("days"))));
   app.get("/api/trends/:id", async (c) => c.json(await trend(c.get("store"), number(c, "id"), c.req.query("days"))));
   app.get("/api/show/:kind/:id", async (c) => c.json(await c.get("store").show(c.req.param("kind"), number(c, "id"))));
+  app.get("/api/program", async (c) => c.json(await program(c.get("store"))));
+  app.get("/api/traits", async (c) => c.json(await c.get("store").traits()));
   app.get("/api/documents", async (c) => c.json(await c.get("store").documents()));
 
   app.get("/api/photos", async (c) => c.json(await c.get("store").photos()));
