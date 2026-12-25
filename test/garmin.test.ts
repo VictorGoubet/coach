@@ -60,7 +60,7 @@ function fakeGarmin() {
       if (!path) return new Response("no", { status: 404 });
       if (g.broken.has(path)) return new Response("oops", { status: 500 });
       const body = answer!();
-      return body === undefined ? new Response(null, { status: 204 }) : Response.json(body);
+      return body instanceof Buffer ? new Response(new Uint8Array(body)) : body === undefined ? new Response(null, { status: 204 }) : Response.json(body);
     }) as unknown as typeof fetch,
   };
   return g;
@@ -419,6 +419,9 @@ test("the exercises of one activity and a type under another are read, though Ga
   };
   await connect();
   assert.match((await send("GET", "sources/garmin/workouts?id=7")).text, /BARBELL_BACK_SQUAT.*"sets":4/);
+  assert.match((await send("GET", "sources/garmin/workouts?id=7")).text, /no_set_by_set.*404/, "and it says why there is nothing set by set");
+  g.other["/download-service/files/activity/7"] = Buffer.from("not a file");
+  assert.match((await send("GET", "sources/garmin/workouts?id=7")).text, /holds no set/);
   assert.match((await send("GET", "sources/garmin/workouts?id=9")).text, /recognised no exercise/);
   const of = async (type: string) => (await send("GET", `sources/garmin/activities?from=2026-12-01&type=${type}`)).json;
   assert.equal((await of("strength_training")).activities.length, 1);

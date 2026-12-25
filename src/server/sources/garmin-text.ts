@@ -63,7 +63,7 @@ const FIRST = ["duration", "distance", "elevationGain", "averageHR", "maxHR", "c
 /** One activity in words, whatever the sport: everything the watch measured, and nothing about what it means. */
 export function describeActivity(a: Row, timezone: string): string {
   const [day = "", time = ""] = String(a.startTimeLocal ?? "").split(/[ T]/);
-  const { activityName, activityId, description, activityType, eventType, startTimeLocal, startTimeGMT, endTimeGMT, ...rest } = a;
+  const { activityName, activityId, description, activityType, eventType, startTimeLocal, startTimeGMT, endTimeGMT, summarizedExerciseSets, ...rest } = a;
   const facts = readable(rest, LIST_UNITS, timezone) as Row | undefined;
   const event = (eventType as Row | undefined)?.typeKey;
   const names = Object.keys(facts ?? {}).filter((k) => facts![k] !== 0);
@@ -74,6 +74,12 @@ export function describeActivity(a: Row, timezone: string): string {
     description ? `Note written in Garmin: ${description}` : "",
     ordered.map((k) => `${k}: ${show(facts![k])}`).join("; "),
   ].filter(Boolean).join("\n");
+}
+
+/** The exercises the watch recognised, often wrongly. */
+export function describeSets({ summarizedExerciseSets }: Row, timezone: string): string {
+  const facts = readable({ summarizedExerciseSets }, LIST_UNITS, timezone);
+  return facts ? `Exercises recognised by the watch, often wrong: ${JSON.stringify((facts as Row).summarizedExerciseSets)}` : "";
 }
 
 /** Many activities: one short line each, and totals the coach must not work out in its head. */

@@ -196,7 +196,7 @@ function Row({ item, today, say }: { item: WeekItem; today: string; say: ReturnT
         <span>
           <b>{title}</b>
           {(said || item.why) && <span className={change(item) || item.why ? "changed" : "note"}>{[said, item.why].filter(Boolean).join(" · ")}</span>}
-          {!off && <span className="note">{about({ ...agreed, title, type, optional, when: done ? undefined : agreed?.when }, item.exercises.length) || (!said && t.session.any_day)}</span>}
+          {!off && <span className="note">{about({ ...agreed, title, type, optional, duration: item.duration ?? undefined, when: done ? undefined : agreed?.when }, item.exercises.length) || (!said && t.session.any_day)}</span>}
         </span>
         {!tick && <Icon name="next" />}
       </a>

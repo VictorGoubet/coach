@@ -278,6 +278,8 @@ export const fr: Texts = {
     show_body: "Afficher la silhouette et le rang",
     watch: "Je porte ma montre seulement pour le sport",
     watch_note: "Sommeil, cœur au repos, pas, stress et énergie de la journée ne sont alors plus affichés ni comptés. Tes séances, si.",
+    watch_exercises: "Faire confiance aux exercices reconnus par ma montre",
+    watch_exercises_note: "Sans ça, seuls comptent la durée, le cœur, et le total de séries et de répétitions. Le détail vient de ce que tu dis à ton coach.",
     show_body_note: "Sans eux, ta page ne montre plus ni poids, ni masse grasse, ni rang dans Moi.",
   },
 

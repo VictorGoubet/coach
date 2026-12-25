@@ -200,6 +200,7 @@ test("photos travel both ways", async () => {
   writeFileSync(join(home, "p.jpg"), JPEG);
   const photo = { path: join(home, "p.jpg"), day: "2026-12-01", caption: "Front, morning" };
   assert.match((await coach(["add_photo", "-"], JSON.stringify(photo))).out, /"caption":"Front, morning"/);
+  assert.match((await coach(["see_photo", "-"], `{"exercise":"zzz"}`)).out, /No picture comes close/);
   const { out } = await coach(["see_photo", "-"], `{"id":1}`);
   assert.deepEqual(new Uint8Array(readFileSync(out.trim())), JPEG);
 });

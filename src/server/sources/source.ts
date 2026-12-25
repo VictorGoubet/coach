@@ -42,10 +42,10 @@ export class SourceError extends Error {
 }
 export class RefusedKey extends Error {}
 
-async function ask(http: Http, url: string, method: string, authorization: string): Promise<Response> {
+async function ask(http: Http, url: string, method: string, authorization: string, accept = "*/*"): Promise<Response> {
   const response = await http.fetch(url, {
     method,
-    headers: { Accept: method === "GET" ? "application/json" : "*/*", Authorization: authorization },
+    headers: { Accept: accept, Authorization: authorization },
     redirect: "error",
     signal: AbortSignal.timeout(15_000),
   });
@@ -53,7 +53,7 @@ async function ask(http: Http, url: string, method: string, authorization: strin
   await response.body?.cancel();
   throw new SourceError(response.status, Number(response.headers.get("retry-after")) || 0);
 }
-export const call = async (http: Http, url: string, method: string, authorization: string): Promise<string> => (await ask(http, url, method, authorization)).text();
+export const call = async (http: Http, url: string, method: string, authorization: string): Promise<string> => (await ask(http, url, method, authorization, method === "GET" ? "application/json" : undefined)).text();
 export const download = async (http: Http, url: string, authorization: string): Promise<Buffer> => Buffer.from(await (await ask(http, url, "GET", authorization)).arrayBuffer());
 
 export async function collect<T>(pages: AsyncIterable<T[]>): Promise<T[]> {

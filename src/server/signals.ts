@@ -1,7 +1,7 @@
 import { type Step, known } from "./cards.ts";
 import { FIGURES, optionsOf } from "./names.ts";
 import { agreedSessions } from "./program.ts";
-import { type Store, watchKey } from "./store.ts";
+import { BELIEVED, type Store, watchKey } from "./store.ts";
 import { addDays, diffDays } from "./time.ts";
 
 const WEEKS = 4;
@@ -19,13 +19,13 @@ export async function signals(store: Store): Promise<string[]> {
   if (muscles.size) {
     const rows = await store.db.all<{ measure_id: number; day: string; total: number }>(
       `SELECT v.measure_id, min(e.day) AS day, sum(v.value) AS total FROM measure_value v JOIN entry e ON e.id = v.entry_id
-       WHERE e.person_id = ? AND e.replaced_by IS NULL AND e.auto IS DISTINCT FROM 'waiting' AND e.day > ? AND v.measure_id IN (${[...muscles].map(() => "?").join(", ")}) GROUP BY v.measure_id`,
+       WHERE e.person_id = ? AND e.replaced_by IS NULL AND e.auto IS DISTINCT FROM 'waiting' AND ${BELIEVED} AND e.day > ? AND v.measure_id IN (${[...muscles].map(() => "?").join(", ")}) GROUP BY v.measure_id`,
       store.personId, addDays(today, -7 * WEEKS), ...muscles.keys(),
     );
     if (rows.length) {
       const first = rows.map((r) => r.day).sort()[0]!;
       const weeks = Math.min(WEEKS, Math.max(1, Math.ceil((diffDays(first, today) + 1) / 7)));
-      found.push(`Sets done per muscle and week, over ${weeks} week${weeks > 1 ? "s" : ""}, from the watch: ${listed(new Map(rows.map((r) => [muscles.get(r.measure_id)!, Number(r.total) / weeks])))}.`);
+      found.push(`Sets done per muscle and week, over ${weeks} week${weeks > 1 ? "s" : ""}, ${(await store.person()).watch_exercises ? "from the watch" : "from what they told"}: ${listed(new Map(rows.map((r) => [muscles.get(r.measure_id)!, Number(r.total) / weeks])))}.`);
     }
   }
 

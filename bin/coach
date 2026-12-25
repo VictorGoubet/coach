@@ -193,7 +193,7 @@ const RPC = {
     protocolVersion,
     instructions: coaching() ? INSTRUCTIONS : undefined,
     capabilities: { tools: { listChanged: true } },
-    serverInfo: { name: "coach", version: "1.18.2" },
+    serverInfo: { name: "coach", version: "1.19.0" },
   }),
   ping: () => ({}),
   "tools/list": () => ({
@@ -276,10 +276,10 @@ async function main([command, argument]) {
     }
   }
   const { isError, content } = await RPC["tools/call"]({ name: command, arguments: input });
-  for (const part of content) {
+  for (const [i, part] of content.entries()) {
     if (part.type === "text") (isError ? console.error : console.log)(part.text);
     else {
-      const file = path.join(WORK, `photo-${input.id}.${part.mimeType.split("/")[1]}`);
+      const file = path.join(WORK, `photo-${input.id ?? `exercise-${i}`}.${part.mimeType.split("/")[1]}`);
       fs.mkdirSync(WORK, { recursive: true });
       fs.writeFileSync(file, Buffer.from(part.data, "base64"), { mode: 0o600 });
       console.log(file);

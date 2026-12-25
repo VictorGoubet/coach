@@ -7,7 +7,7 @@ import { Auth, type Credentials } from "./auth.ts";
 import { HOOK_LIMIT, essential, more, turn } from "./context.ts";
 import type { Database } from "./db.ts";
 import { SECURITY_HEADERS } from "./headers.ts";
-import { allCards } from "./cards.ts";
+import { allCards, picturesFor } from "./cards.ts";
 import { shownDishes } from "./dishes.ts";
 import { publicKey } from "./push.ts";
 import { type Sending, listen, remind } from "./reminders.ts";
@@ -213,7 +213,7 @@ export function createApp(database: Database, credentials: Credentials, options:
     const session = c.req.query("session");
     return c.json(await (session === undefined ? c.get("store").leftover() : c.get("store").pending(session)));
   });
-  app.get("/api/measures", async (c) => c.json(c.req.query("by") === "name" ? byName(await c.get("store").measures()) : await c.get("store").measures()));
+  app.get("/api/measures", async (c) => c.json(c.req.query("by") === "name" ? byName(await c.get("store").followed()) : await c.get("store").followed()));
 
   // --- for both ---
 
@@ -227,6 +227,11 @@ export function createApp(database: Database, credentials: Credentials, options:
   app.get("/api/show/:kind/:id", async (c) => c.json(await c.get("store").show(c.req.param("kind"), number(c, "id"), c.get("author") === "coach")));
   app.get("/api/program", async (c) => c.json(await program(c.get("store"))));
   app.get("/api/exercises", async (c) => c.json(await allCards(c.get("store"), (await agreedSessions(c.get("store"))).flatMap((s) => s.exercises ?? []))));
+  app.get("/api/pictures", async (c) => {
+    const { name, like } = c.req.query();
+    if (!name) throw new UserError("Say which exercise: `name`.");
+    return c.json(await picturesFor(c.get("store"), name, like));
+  });
   app.get("/api/dishes", async (c) => c.json(await shownDishes(c.get("store"))));
   app.get("/api/traits", async (c) => c.json(await c.get("store").traits()));
   app.get("/api/events", async (c) => c.json(await c.get("store").events()));

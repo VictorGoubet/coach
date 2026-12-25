@@ -50,7 +50,7 @@ function when(p: Planned): string {
 }
 const plannedLine = (p: Planned) => `- [planned ${p.id}] ${when(p)}: ${oneLine(p.title, 100)} (${STATE[p.state]}${p.silence === "optional" ? ", optional" : ""})${p.why && ` Why: ${oneLine(p.why, 120)}`}`;
 const plannedFull = (p: Planned) =>
-  [plannedLine(p), ...p.choices.map((c, i) => `${p.chosen === i + 1 ? "It was " : ""}${i + 1}. If ${oneLine(c.if, 100)}: ${oneLine(c.title, 100)}`), p.content && cut(p.content, 700), cut(p.exercises.map(describeExercise).join("\n"), 1200), p.measures.length && `Volume counted ${p.silence === "optional" ? "if done" : "without news"}: ${p.measures.map(amount).join(", ")}`]
+  [plannedLine(p), ...p.choices.map((c, i) => `${p.chosen === i + 1 ? "It was " : ""}${i + 1}. If ${oneLine(c.if, 100)}: ${oneLine(c.title, 100)}`), [p.duration, p.aim].filter(Boolean).map((x) => oneLine(x!, 200)).join(". "), p.content && cut(p.content, 700), cut(p.exercises.map(describeExercise).join("\n"), 1200), p.measures.length && `Volume counted ${p.silence === "optional" ? "if done" : "without news"}: ${p.measures.map(amount).join(", ")}`]
     .filter(Boolean)
     .join("\n");
 const entryLine = (e: Entry) =>
@@ -270,7 +270,8 @@ export async function essential(store: Store, limit = HOOK_LIMIT): Promise<strin
 export async function more(store: Store, limit = 25_000): Promise<string> {
   const today = await store.today();
   const documents = await store.documents({ activeOnly: true });
-  const measures = await store.measures();
+  const measures = await store.followed();
+  const { watch, watch_exercises } = await store.person();
   const views = await store.views();
   const lists = join([
     section("Dishes, for one portion", (await shownDishes(store)).slice(0, 40).map((d) => oneLine(describeDish(d), 200))),
@@ -279,7 +280,8 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
     section("Figures to compare with knowledge/", (await signals(store)).map((x) => `- ${x}`)),
     section("Last 7 days, program", (await store.planned(addDays(today, -7), addDays(today, -1))).slice(0, 20).map(plannedLine)),
     section("Last 7 days, journal", (await store.entries(addDays(today, -7), today, undefined, 25)).map(entryLine)),
-    (await store.person()).watch === "sport" && "The watch is only worn for sport: its sleep, resting heart rate, steps, stress and energy are left out everywhere. Do not ask why they are missing.",
+    watch === "sport" && "The watch is only worn for sport: its sleep, resting heart rate, steps, stress and energy are left out everywhere. Do not ask why they are missing.",
+    !watch_exercises && "They do not trust the exercises their watch recognises: names, loads and sets by muscle from it are left out everywhere, only the time, the heart rate and the totals of sets and repetitions count. Never quote what it recognised, never ask them to confirm it. Use `as_planned` for what they did.",
     section("Watch, last 7 days", await watchWeek(store, today)),
     section("Next 2 weeks", (await store.planned(addDays(today, 1), addDays(today, 14))).filter(ahead).slice(0, 30).map(plannedLine)),
     section("Other documents", documents.filter((d) => d.load === "search").slice(-15).map((d) => `- [document ${d.id}, ${oneLine(d.kind, 40)}] ${oneLine(d.title, 80)}`)),
@@ -287,7 +289,7 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
     section("Views of the page", views.slice(0, 15).map((v) => `- [view ${v.id}] ${v.spec.type}: ${oneLine(v.spec.title, 80)}`)),
     section(
       `Measures followed (${new Set(measures.map((m) => m.name)).size} names)`,
-      [oneLine(followed(measures), 2000), measures.some((m) => m.part !== null) && "The exercises a watch recognises, and the muscles worked out from them, are often wrong: say so, and correct them with `exercises` when the person tells you."].filter((x): x is string => Boolean(x)),
+      [oneLine(followed(measures), 2000), watch_exercises && measures.some((m) => m.part !== null) && "The exercises a watch recognises, and the muscles worked out from them, are often wrong: say so, and correct them with `exercises` when the person tells you."].filter((x): x is string => Boolean(x)),
     ),
   ]);
   const cutLists = cut(lists, Math.floor(limit * 0.6));

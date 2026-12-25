@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { describeExercise } from "./exercises.ts";
-import { optionsOf, same } from "./names.ts";
-import { type Adjustment, type Exercise, type ProgramInput, type ProgramSpec, UserError, parseExercises } from "./schemas.ts";
+import { type Option, optionsOf, same } from "./names.ts";
+import { type Adjustment, type Changed, type Exercise, type ProgramInput, type ProgramSpec, UserError, parseExercises } from "./schemas.ts";
 import { type Planned, type Store, normal } from "./store.ts";
 import { addDays, diffDays, longDay, weekStart } from "./time.ts";
 
@@ -24,8 +24,8 @@ async function keepPast(store: Store, before: AgreedSession[], after: AgreedSess
   const today = await store.today();
   for (const p of await store.db.all<{ id: number; title: string; end_day: string }>("SELECT id, title, end_day FROM planned WHERE person_id = ? AND content = '' AND exercises = '[]'::jsonb", store.personId)) {
     const had = sessionNamed(before, p.title);
-    if (had && (had.content || had.exercises?.length) && (p.end_day < today || !sessionNamed(after, p.title)))
-      await store.db.all("UPDATE planned SET content = ?, exercises = ? WHERE id = ?", had.content ?? "", JSON.stringify(had.exercises ?? []), p.id);
+    if (had && (had.content || had.exercises?.length || had.aim || had.duration) && (p.end_day < today || !sessionNamed(after, p.title)))
+      await store.db.all("UPDATE planned SET content = ?, exercises = ?, aim = coalesce(aim, ?), duration = coalesce(duration, ?) WHERE id = ?", had.content ?? "", JSON.stringify(had.exercises ?? []), had.aim ?? null, had.duration ?? null, p.id);
   }
 }
 
@@ -57,14 +57,17 @@ export async function saveProgram(store: Store, { why, purge_history, ...change 
 /** What a change of exercise leaves behind: it said something of the other one. */
 const OWN = ["load", "per_hand", "gear", "effort", "note", "more", "or", "pick"] as const;
 
+/** Where an exercise is, under its name or that of what does as well. */
+function placeOf(exercises: Exercise[], name: string): number {
+  const exact = exercises.findIndex((e) => same(e.name, name));
+  return exact < 0 ? exercises.findIndex((e) => optionsOf(e).some((o) => same(o.name, name))) : exact;
+}
+const clean = (e: object) => Object.fromEntries(Object.entries(e).filter(([, v]) => v !== null && v !== undefined));
+
 /** One exercise replaced, changed, removed or added. */
-function adjusted(exercises: Exercise[], { was, is, after }: Adjustment): Exercise[] | string {
-  const at = (name: string) => {
-    const exact = exercises.findIndex((e) => same(e.name, name));
-    return exact < 0 ? exercises.findIndex((e) => optionsOf(e).some((o) => same(o.name, name))) : exact;
-  };
+function adjusted(exercises: Exercise[], { was, is, after }: Pick<Adjustment, "was" | "is" | "after">): Exercise[] | string {
+  const at = (name: string) => placeOf(exercises, name);
   const there = `There are: ${exercises.map((e) => e.name).join(", ") || "none"}.`;
-  const clean = (e: object) => Object.fromEntries(Object.entries(e).filter(([, v]) => v !== null && v !== undefined));
   if (was === undefined) {
     if (!is?.name) return "To add an exercise, give its name in `is`. To change or remove one, say which one in `was`.";
     const place = after === undefined ? exercises.length - 1 : at(after);
@@ -77,6 +80,20 @@ function adjusted(exercises: Exercise[], { was, is, after }: Adjustment): Exerci
   const old: Record<string, unknown> = { ...exercises[place]! };
   if (is.name && !same(is.name, exercises[place]!.name)) for (const key of OWN) delete old[key];
   return parseExercises(exercises.with(place, clean({ ...old, ...is }) as Exercise));
+}
+
+/** What was really done of a session: one thing of each choice, the first unless they said which, and what was not as planned. */
+export function done(exercises: Exercise[], except: Changed[]): Option[] {
+  let list = exercises.flatMap((e): Exercise[] => (e.pick ? optionsOf(e).slice(0, e.pick) : [e]));
+  for (const change of except) {
+    const { was, is } = change;
+    const place = was === undefined ? -1 : placeOf(list, was);
+    const option = is && place >= 0 ? optionsOf(list[place]!).find((o) => same(o.name, is.name ?? was!)) : undefined;
+    const next = option ? parseExercises(list.with(place, clean({ ...option, ...is, name: option.name }) as Exercise)) : adjusted(list, change);
+    if (typeof next === "string") throw new UserError(`As planned, except: ${next}`);
+    list = next;
+  }
+  return list.map((e) => optionsOf(e)[0]!);
 }
 
 const weekday = (day: string) => diffDays(weekStart(day), day) + 1;
@@ -106,7 +123,7 @@ export async function adjust(store: Store, changes: Adjustment[]): Promise<numbe
   const write = async (id: number, exercises: Exercise[]) => {
     // The first change of a day stops following the program, so it takes the words along.
     const [item] = await store.plannedById([id]);
-    await store.savePlanned({ id, exercises, content: item!.content });
+    await store.savePlanned({ id, exercises, content: item!.content, aim: item!.aim, duration: item!.duration });
     changed.push(id);
   };
   const must = (result: Exercise[] | string) => {

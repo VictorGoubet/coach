@@ -3,7 +3,7 @@ import { type Did, FIGURES, type Option, didOf, kindOf, optionsOf, same } from "
 import { closePictures, pictureOf } from "./pictures.ts";
 import type { CardData, CardInput, Exercise } from "./schemas.ts";
 import { UserError } from "./schemas.ts";
-import { type Store, normal, watchKey } from "./store.ts";
+import { BELIEVED, type Store, normal, watchKey } from "./store.ts";
 
 /** What is true of an exercise whatever the session. */
 export type Card = CardData & { name: string };
@@ -24,6 +24,15 @@ const picture = ({ name, picture: asked }: Card) => {
 export function muscleKey(card: Card): string {
   const told = card.muscles?.map(kindOf).find((k) => k.startsWith("muscle_"));
   return told ?? picture(card)?.muscle ?? "";
+}
+
+/** The picture an exercise has, then others close to it, or to the English words given, for the coach to look at. */
+export async function picturesFor(store: Store, name: string, like?: string): Promise<{ chosen: string | null; others: string[] }> {
+  const card = cardOf(await cards(store), name) ?? { name };
+  const chosen = picture(card)?.id ?? null;
+  const wanted = like ?? card.picture ?? chosen ?? name;
+  const others = [pictureOf(wanted)?.id, ...closePictures(wanted)].filter((id) => id !== undefined && id !== chosen) as string[];
+  return { chosen, others: [...new Set(others)].slice(0, 4) };
 }
 
 export async function saveCard(store: Store, { name, rename, remove, ...change }: CardInput): Promise<{ name: string; picture: string | null; close: string[] } | undefined> {
@@ -56,7 +65,7 @@ async function times(store: Store): Promise<Time[]> {
   const rows = await store.db.all<{ entry: number; day: string; gear: Record<string, string> | null; measure_id: number; value: number; group: number | null; guessed: boolean }>(
     `SELECT e.id AS entry, e.day, e.data->'gear' AS gear, v.measure_id, v.value, v.series AS "group", coalesce(v.guessed, false) AS guessed
      FROM measure_value v JOIN entry e ON e.id = v.entry_id
-     WHERE e.person_id = ? AND e.replaced_by IS NULL AND e.auto IS DISTINCT FROM 'waiting' AND v.measure_id IN (${wanted.map(() => "?").join(", ")}) ORDER BY e.day, e.id, v.id`,
+     WHERE e.person_id = ? AND e.replaced_by IS NULL AND e.auto IS DISTINCT FROM 'waiting' AND ${BELIEVED} AND v.measure_id IN (${wanted.map(() => "?").join(", ")}) ORDER BY e.day, e.id, v.id`,
     store.personId, ...wanted.map((m) => m.id),
   );
   return [...Map.groupBy(rows, (r) => `${r.entry} ${subjects.get(r.measure_id)!.subject}`).values()].map((own) => {
