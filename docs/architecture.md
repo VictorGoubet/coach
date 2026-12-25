@@ -1,0 +1,48 @@
+# Architecture
+
+One rule runs through the code: **it knows shapes, never sport**. Sessions, measures, documents and views are created
+by the coach or by a source, with free names.
+
+## What is where
+| | |
+|---|---|
+| `src/server/store.ts` | Every read and write, silence rules included |
+| `src/server/stats.ts` | The computations |
+| `src/server/trends.ts` | Every measure over a period, summed up the way its own data allows |
+| `src/server/context.ts` | What the coach receives at the start of a session and with each message |
+| `src/server/sources/` | Where data comes from by itself |
+| `src/server/api.ts` | The routes, and who may use them |
+| `src/server/schema.ts` | The tables. Applied at each start, so it must accept an older database |
+| `src/languages/` | The words of the page, one file per language |
+| `src/web/` | The page |
+| `CLAUDE.md` | The coach's way of being |
+| `.claude/settings.json`, `.mcp.json` | The hooks and tools that load the memory and check that everything is noted |
+| `bin/coach` | The link between a session and the server, without dependencies. Node 22.21 or later |
+| `test/` | The tests |
+
+## Sources
+`sources/index.ts` does what all sources share: the encrypted key, one reading at a time, at most every ten minutes, the
+past filled in little by little, errors and pauses. A **connector** only knows how to talk to one service, and gives
+two shapes:
+
+- **Days**: figures such as sleep or steps. They become measures.
+- **Activities**: a kind in the words of the service, a name, a time and figures. They go into the journal.
+
+An activity counts at once, unless that day already has something told, planned or given by another source: then it
+waits for the coach, so that nothing counts twice. What the coach writes about it takes its place. What the person
+erases does not come back.
+
+### Add a source
+1. Write a `Connector` (`sources/source.ts`) in its own file. `garmin.ts` is the example.
+2. Add it to `CONNECTORS` in `sources/index.ts`.
+3. Add how to get a key to `sources.steps` in each language file.
+
+The Me screen, the history, the trends and the alerts follow by themselves. A figure of a new sort needs a name in
+`watch.measures`.
+
+## Add a language
+Copy `src/languages/en.ts`, translate it, and add it to `src/languages/index.ts`. `npm run typecheck` says what is
+missing.
+
+## Tests on a real Postgres
+`COACH_TEST_POSTGRES=postgres://…` runs the same tests on **an empty database, which is erased**, one test file at a time.

@@ -50,7 +50,7 @@ Everything carries `person_id`. No table or field name is about sport.
 |---|---|
 | `person` | Name, time zone (Europe/Paris to start with, confirmed at setup), language (`fr` by default) |
 | `message` | Exact words, date, session, origin (`person`, `scheduled` or `watch`), state (`pending`, `handled`, `nothing`) |
-| `entry` | Journal: free type, title, start and end, text, `data` JSON, estimated or not, original messages, linked planned item, replaced entry |
+| `entry` | Journal: free type, title, start and end, text, `data` JSON, estimated or not, original messages, linked planned item, replaced entry, filled by a source or not |
 | `measure` | Register: name, optional subject ("load" / "squat"), unit, description, synonyms |
 | `measure_value` | Entry **or planned item**, measure, value, optional range, group number (the set), date |
 | `day_coverage` | For a day and a free domain ("nutrition"): complete or partial. Nothing means unknown |
@@ -58,8 +58,8 @@ Everything carries `person_id`. No table or field name is about sport.
 | `document` | Free type (portrait, constraints, goal, program, strategy, knowledge, summary…), text, active or not, period, review date; all versions are kept |
 | `photo` | Image, date, caption, linked entry |
 | `view` | Component of the page, position, validated JSON description |
-| `garmin` | Encrypted key and state of the connection. Never in the export |
-| `garmin_seen` | What has already arrived from the watch, or what the person erased and must not come back |
+| `source` | For each connected source: encrypted key and state of the reading. Never in the export |
+| `source_seen` | What has already arrived from a source, or what the person erased and must not come back |
 
 Correcting creates a new entry that replaces the old one. Deleting is done only when the person asks, and really
 erases: original messages, entries, old versions and photos. The summaries concerned have to be rewritten. At the
@@ -104,8 +104,9 @@ through or nothing does. Inputs and outputs in validated JSON, errors that Claud
 days filled in.
 
 ### The watch
-Details in [garmin.md](garmin.md). Activities arrive as messages to file, so the `Stop` check applies to them
-too. The daily numbers become measures without going through the coach.
+Details in [garmin.md](garmin.md), and in [architecture.md](architecture.md) for other sources. Past activities and
+daily numbers go straight into the memory. Recent activities also arrive as messages to file, so the `Stop` check
+applies to them too.
 
 ## 8. The coach (`CLAUDE.md`)
 The instructions given to Claude are in English, and the coach speaks the person's language.
@@ -135,16 +136,17 @@ In the language the person chooses in **Me**, French by default. Designed for th
     │ ● confirmed ◌ assumed ○ planned  │
     │ Weight, 12 weeks        ╲__╱╲_   │
     ├──────────────────────────────────┤
-    │  Today · History · Photos · Me   │
+    │ Today·Trends·History·Photos·Me   │
     └──────────────────────────────────┘
 
-- **Today**: today, tomorrow, week, the watch's morning numbers if it is connected, then the views chosen by the
+- **Today**: any day of the week with what was planned, done and measured, tomorrow, then the views chosen by the
   coach.
-- **History**: the journal, with search and filter by period.
+- **Trends**: every measure there is, over 4 weeks, 3 months, 1 year or everything.
+- **History**: the journal, with search and filters by type and period.
 - **Photos**: add from the phone, gallery by date. Also a fallback if the photos of the discussion cannot be
   retrieved.
 - **Me**: goal, constraints, strategies and "what the coach knows about me", with correction and deletion. Also
-  the connection of the watch and the export.
+  the sources and the export.
 
 View components: curve, bars, key figure, calendar, list, text.
 

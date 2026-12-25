@@ -1,77 +1,122 @@
-# Coach (working name)
+<p align="center">
+  <img src="src/web/public/icon.svg" alt="Coach" width="110" />
+</p>
 
-The memory and the tracking page of a personal sports and nutrition coach, for **any sport**. The coach is Claude, in
-Claude Code: it reads and writes here with `bin/coach`. No sport is hard-coded.
+<h1 align="center">Coach</h1>
 
-- You talk to the coach from your phone, typing or dictating, with photos if you like.
-- Everything you say is kept for years, and the page shows it.
-- A Garmin watch connects in two minutes: activities, sleep and recovery come in by themselves.
-- Free hosting, or at home. Everyone has their own installation and their own data.
-- The page and the coach speak French by default, or English: the choice is on the page, **Me** ("Moi") screen.
+<p align="center">
+  <strong>A personal sports and nutrition coach that remembers everything, for any sport</strong>
+</p>
 
-**Status: 1.2, built and tested with made-up profiles.**
+<p align="center">
+  <em>You talk, it notes, the page shows. Free to host, your data stays yours</em>
+</p>
 
-## Put it online
-Follow **[docs/hosting.md](docs/hosting.md)**: Vercel and Neon (free, no card), or any machine with Docker or Node.
+<p align="center">
+  <a href="#how-it-works">How it works</a> •
+  <a href="#quick-start">Quick start</a> •
+  <a href="#stack">Stack</a> •
+  <a href="#development">Development</a> •
+  <a href="#deploy">Deploy</a> •
+  <a href="#docs">Docs</a>
+</p>
 
-## Talk to the coach, or change the application
-The same repository, opened in Claude Code, serves both. The environment variable `COACH_URL` decides:
+<br>
+
+<p align="center">
+  <img src="assets/today.png" alt="Today: the session planned, the week and the watch" width="250" />
+  <img src="assets/trends.png" alt="Trends: every measure and how it moves" width="250" />
+  <img src="assets/history.png" alt="History: everything that happened" width="250" />
+</p>
+
+<p align="center"><sub>Made-up data</sub></p>
+
+The coach is Claude, in Claude Code. You talk to it from your phone, typing or dictating, with photos if you like.
+It plans, adapts, and files what you say in a memory made to last for years. A web page shows the plan, the trends
+and the whole history.
+
+- **Any sport**: none is written in the code. Bouldering, swimming, judo or wheelchair racing, the coach creates the
+  measures it needs.
+- **Nothing to fill in**: a planned session you say nothing about is done, and food you say nothing about is unknown.
+- **Your watch comes along**: Garmin connects in two minutes, with every past activity, sleep and recovery. Other
+  sources can be added beside it.
+- **In your language**: French by default, or English.
+- **Yours**: one installation per person, encrypted backups, full export, real deletion.
+
+## How it works
+
+```mermaid
+flowchart LR
+  you([You]) -- talk --> coach[Claude Code<br/>the coach]
+  coach -- bin/coach --> api[Coach server]
+  watch[Garmin, other sources] --> api
+  api <--> db[(Postgres)]
+  api --> page[Your page]
+  you -- look --> page
+```
+
+The same repository, opened in Claude Code, serves two purposes. `COACH_URL` decides:
 
 | `COACH_URL` | The session |
 |---|---|
-| Set | Claude is the coach and every message goes into the journal |
-| Missing | Claude works on the code and nothing is recorded. It says so at the start |
+| Set | Claude is the coach, and every message goes into the memory |
+| Missing | Claude works on the code, and nothing is recorded |
 
-## Run it locally
+## Quick start
+
 Node 22.18 or later, nothing else: the database is built in.
 
 ```bash
-npm ci && npm run build && npm test
+npm ci && npm run build
+COACH_TOKEN=$(openssl rand -hex 32) COACH_PASSWORD="twelve characters or more" npm start   # http://localhost:8080
 ```
 
-```bash
-COACH_TOKEN=$(openssl rand -hex 32) COACH_PASSWORD="twelve characters or more" npm start
-```
+The data goes to `data/`, never to git.
 
-The page is at http://localhost:8080. The data goes to `data/`, never to git.
+## Stack
 
-## Settings
+| Layer | Choice |
+|---|---|
+| Coach | Claude Code: `CLAUDE.md`, hooks and an MCP server in one file, `bin/coach` |
+| Server | Node, TypeScript, Hono, zod |
+| Page | React, Vite, installable on the phone |
+| Database | Postgres, or PGlite inside the server |
+| Sources | Garmin Connect, official read-only API |
+| Hosting | Vercel and Neon, free plans, or Docker at home |
+
+## Development
+
+| Command | What it does |
+|---|---|
+| `npm run typecheck` | types, and the words missing in a language |
+| `npm test` | every test, on a database in memory |
+| `npm run build` | the page, in `dist/` |
+| `npm run dev:web` | the page with live reload |
+
+[docs/architecture.md](docs/architecture.md) says what is where, and how to add a source or a language.
+
+## Deploy
+
+[docs/hosting.md](docs/hosting.md) goes step by step: Vercel and Neon without a bank card, or any machine with Docker
+or Node. Every push to `main` is deployed.
+
 | Variable | |
 |---|---|
-| `COACH_TOKEN` | The coach's key, 32 characters or more. Also encrypts the Garmin key |
+| `COACH_TOKEN` | The coach's key, 32 characters or more. Also encrypts the keys of the sources |
 | `COACH_PASSWORD` | The password of the page, 12 characters or more |
-| `DATABASE_URL` | A Postgres. Without it, the database is in the `COACH_DATA` folder (`data` by default) |
+| `DATABASE_URL` | A Postgres. Without it, the database is in the `COACH_DATA` folder, `data` by default |
 | `PORT` | 8080 by default |
 | `COACH_CLIENT_IP_HEADER` | Behind a proxy: the header **it writes itself** with the visitor's address |
 
-## What is where
+## Docs
+
 | | |
 |---|---|
-| `src/server/store.ts` | Every read and write, silence rules included |
-| `src/server/stats.ts` | The computations |
-| `src/server/context.ts` | What the coach receives at the start of a session and with each message |
-| `src/server/garmin.ts` | The watch |
-| `src/server/api.ts` | The routes, and who may use them |
-| `src/languages/` | The words of the page, one file per language |
-| `src/web/` | The page |
-| `CLAUDE.md` | The coach's way of being |
-| `.claude/settings.json`, `.mcp.json` | The hooks and tools that load the memory and check that everything is noted |
-| `bin/coach` | The link between a session and the platform, without dependencies. Node 22.21 or later |
-| `test/` | The tests |
-
-To add a language: copy `src/languages/en.ts`, translate it, and add it to `src/languages/index.ts`. The type check
-says what is missing.
-
-To run the tests on a real Postgres: `COACH_TEST_POSTGRES=postgres://…`, **an empty database, it is erased**, one test
-file at a time.
-
-## Notes
-| Document | Content |
-|---|---|
-| **[hosting.md](docs/hosting.md)** | Hosting, session, backups |
-| [garmin.md](docs/garmin.md) | Connect the watch, what comes in, what does not |
-| [spec-v1.md](docs/spec-v1.md) | What the platform does and why |
-| [time.md](docs/time.md) | Today, tomorrow, and what silence means |
-| [decisions.md](docs/decisions.md) | Decided, still open, known limits |
-| [vision.md](docs/vision.md), [user-journeys.md](docs/user-journeys.md) | What we want, and the moments of use |
-| [memory.md](docs/memory.md), [data-model.md](docs/data-model.md), [claude-code.md](docs/claude-code.md), [ai-access.md](docs/ai-access.md), [plan-v1.md](docs/plan-v1.md) | Design notes |
+| **[Hosting](docs/hosting.md)** | Put it online, talk to the coach, back up |
+| [Garmin](docs/garmin.md) | Connect the watch, what comes in, what does not |
+| [Architecture](docs/architecture.md) | The code, its modules, how to extend it |
+| [Specification](docs/spec-v1.md) | What the platform does and why |
+| [Time](docs/time.md) | Today, tomorrow, and what silence means |
+| [Decisions](docs/decisions.md) | Decided, still open, known limits |
+| [Vision](docs/vision.md), [user journeys](docs/user-journeys.md) | What we want, and the moments of use |
+| [Memory](docs/memory.md), [data model](docs/data-model.md), [Claude Code](docs/claude-code.md), [AI access](docs/ai-access.md), [plan](docs/plan-v1.md) | Design notes |
