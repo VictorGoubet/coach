@@ -314,17 +314,16 @@ export const fr: Texts = {
       formula: "Masse grasse devinée d'après ton poids et ta taille : si tu es musclé, elle est trop haute. Un tour de taille et de cou l'affinera.",
     },
     grades: [
-      { letter: "E", name: "Mortel", line: "On part tous de là." },
-      { letter: "D", name: "Disciple", line: "Tu as franchi la porte." },
-      { letter: "C", name: "Éclaireur", line: "Le chemin se dessine." },
-      { letter: "B", name: "Hoplite", line: "Ta place est dans la phalange." },
-      { letter: "A", name: "Spartiate", line: "L'effort est une habitude." },
-      { letter: "S", name: "Champion", line: "La couronne d'olivier est pour toi." },
-      { letter: "S+", name: "Olympien", line: "Tu manges à la table des dieux." },
-      { letter: "SS", name: "Demi-dieu", line: "On commence à raconter tes exploits." },
-      { letter: "SSS", name: "Titan", line: "Presque personne n'y arrive." },
-      { letter: "Ω", name: "Zeus", line: "Hors d'atteinte : la place est prise." },
+      { letter: "F", name: "Mortel", line: "On part tous de là." },
+      { letter: "E", name: "Disciple", line: "Tu as franchi la porte." },
+      { letter: "D", name: "Éclaireur", line: "Le chemin se dessine." },
+      { letter: "C", name: "Hoplite", line: "Ta place est dans la phalange." },
+      { letter: "B", name: "Spartiate", line: "L'effort est une habitude." },
+      { letter: "A", name: "Champion", line: "La couronne d'olivier est pour toi." },
+      { letter: "S", name: "Olympien", line: "Le niveau des Jeux, presque partout." },
+      { letter: "SS", name: "Zeus", line: "Le meilleur du monde, partout à la fois." },
     ],
+    tier: (name, tier) => `${name} ${["I", "II", "III"][tier]}`,
     next: (points, name) => points === 0 ? `Prochain rang : ${name}` : `Encore ${points} point${s(points)} pour devenir ${name}`,
     top: "Tout en haut. Il n'y a rien après.",
     axes: {
@@ -336,6 +335,7 @@ export const fr: Texts = {
       sleep: "Sommeil",
       heart: "Cœur au repos",
     },
+    top_share: (share) => `top ${share} %`,
     rough: "estimation",
     todo: {
       endurance: "Un effort dur et court par semaine dans ton sport, le reste en douceur.",
@@ -364,7 +364,7 @@ export const fr: Texts = {
     leading: (share) => `Endurance : top ${share} % à âge et sexe égaux`,
     how: "Comment c'est calculé",
     explain:
-      "La moyenne de ce qu'on sait de toi, comparée aux gens de ton âge et de ton sexe ou aux repères de santé publiés. Ce qui manque ne compte pas contre toi. La régularité compte les semaines à deux jours actifs ou plus, sur les 12 dernières. C'est un jeu, pas un avis médical.",
+      "Chaque ligne est sur 100 : 30, c'est le milieu de la population, 70, une personne sur cent, 100, le meilleur du monde, comme Mr Olympia pour le muscle. Le sommeil et la régularité suivent plutôt ce qui est bon pour toi, la régularité étant les semaines à deux jours actifs sur un an. Le total vient pour moitié de toutes tes lignes, pour moitié des trois plus faibles : le sommet demande tout à la fois. Ce qui manque ne compte pas contre toi. C'est un jeu, pas un avis médical.",
   },
 
   watch: {

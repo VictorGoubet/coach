@@ -306,17 +306,17 @@ export const en = {
     },
     /** From the lowest to the highest. */
     grades: [
-      { letter: "E", name: "Mortal", line: "Everyone starts here." },
-      { letter: "D", name: "Disciple", line: "You came through the door." },
-      { letter: "C", name: "Scout", line: "The path is showing." },
-      { letter: "B", name: "Hoplite", line: "You have your place in the phalanx." },
-      { letter: "A", name: "Spartan", line: "Effort has become a habit." },
-      { letter: "S", name: "Champion", line: "The olive wreath is yours." },
-      { letter: "S+", name: "Olympian", line: "You sit at the table of the gods." },
-      { letter: "SS", name: "Demigod", line: "People tell stories about you." },
-      { letter: "SSS", name: "Titan", line: "Hardly anyone gets there." },
-      { letter: "Ω", name: "Zeus", line: "Out of reach: the seat is taken." },
+      { letter: "F", name: "Mortal", line: "Everyone starts here." },
+      { letter: "E", name: "Disciple", line: "You came through the door." },
+      { letter: "D", name: "Scout", line: "The path is showing." },
+      { letter: "C", name: "Hoplite", line: "You have your place in the phalanx." },
+      { letter: "B", name: "Spartan", line: "Effort has become a habit." },
+      { letter: "A", name: "Champion", line: "The olive wreath is yours." },
+      { letter: "S", name: "Olympian", line: "The level of the Games, in almost everything." },
+      { letter: "SS", name: "Zeus", line: "The best in the world, everywhere at once." },
     ],
+    /** Each rank has three tiers, the third being the closest to the next rank. */
+    tier: (name: string, tier: number): string => `${name} ${["I", "II", "III"][tier]}`,
     next: (points: number, name: string): string => points === 0 ? `Next rank: ${name}` : `${points} more point${points > 1 ? "s" : ""} to become ${name}`,
     top: "The very top. There is nothing after.",
     axes: {
@@ -328,6 +328,7 @@ export const en = {
       sleep: "Sleep",
       heart: "Resting heart",
     },
+    top_share: (share: number): string => `top ${share}%`,
     rough: "estimate",
     todo: {
       endurance: "One short, hard effort a week in your sport, and the rest easy.",
@@ -356,7 +357,7 @@ export const en = {
     leading: (share: number) => `Endurance: top ${share}% for this age and sex`,
     how: "How it is worked out",
     explain:
-      "The average of what is known of you, next to people of your age and sex or to published health guidelines. What is missing does not count against you. Regularity counts the weeks with two active days or more, over the last 12. It is a game, not medical advice.",
+      "Each line is out of 100: 30 is the middle of the population, 70 is one person in a hundred, 100 is the best in the world, like Mr Olympia for muscle. Sleep and regularity follow what is good for you instead, regularity being the weeks with two active days over a year. Half of the total is the average of all your lines, half that of your three weakest: the top asks for everything at once. What is missing does not count against you. It is a game, not medical advice.",
   },
 
   watch: {

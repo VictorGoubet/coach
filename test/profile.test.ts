@@ -7,7 +7,7 @@ import type { SaveInput } from "../src/server/data/schemas.ts";
 import { forget } from "../src/server/memory/forget.ts";
 import { save } from "../src/server/memory/save.ts";
 import { evolution } from "../src/server/progress/evolution.ts";
-import { fatFromBmi, fatFromTape, fatScore, healthyFat, vo2Percentile } from "../src/server/progress/norms.ts";
+import { fatFromBmi, fatFromTape, activityStanding, fatStanding, heartStanding, leanStanding, vo2Standing } from "../src/server/progress/norms.ts";
 import { profile } from "../src/server/progress/profile.ts";
 import { addDays } from "../src/server/time.ts";
 import { fakeStore } from "./helpers.ts";
@@ -25,11 +25,20 @@ const said = (day: string, ...values: [string, number][]) => ({ type: "bilan", t
 const run = (day: string) => ({ type: "course", title: "Footing", day, measures: [{ name: "durée", value: 60 }] });
 
 test("the norms give what their sources print", () => {
-  assert.deepEqual([vo2Percentile(45.4, 25, "male"), vo2Percentile(33, 65, "female"), vo2Percentile(90, 25, "male")], [60, 80, 99]);
+  assert.deepEqual([vo2Standing(45.4, 25, "male").ahead, vo2Standing(33, 65, "female").ahead, vo2Standing(90, 25, "male").ahead], [60, 80, 99]);
   assert.equal(Math.round(fatFromBmi(25, 30, "male") * 10) / 10, 20.7);
   assert.ok(Math.abs(fatFromTape({ waist: 85, neck: 38 }, 178, "male")! - 16.6) < 1);
   assert.equal(fatFromTape({ waist: 70, neck: 32 }, 165, "female"), null, "hips are needed too");
-  assert.ok(fatScore(3, healthyFat(30, "male")) < fatScore(12, healthyFat(30, "male")), "too lean is not better");
+});
+
+test("the same rarity gives the same points, and only the best in the world get them all", () => {
+  const middle = [fatStanding(26.1, 30, "male"), fatStanding(37.8, 30, "female"), leanStanding(18.9, "male"), leanStanding(15.4, "female"), heartStanding(65, "male")];
+  assert.deepEqual(middle.map((s) => [s.ahead, Math.round(s.score)]), middle.map(() => [50, 30]));
+  assert.deepEqual([leanStanding(32, "male"), leanStanding(26, "female"), activityStanding(1200), heartStanding(38, "female")].map((s) => s.score), [100, 100, 100, 100]);
+  assert.ok(leanStanding(25, "male").score < 85, "very muscular is still far from Mr Olympia");
+  assert.equal(fatStanding(8, 30, "male").score, 100);
+  assert.equal(fatStanding(6, 30, "male").score, 100, "leaner than healthy gains nothing");
+  assert.ok(fatStanding(3, 30, "male").score < fatStanding(15, 30, "male").score, "and too lean costs");
 });
 
 test("nothing is guessed about someone who said nothing", async () => {
@@ -57,10 +66,10 @@ test("a rank needs enough to compare, and only counts what is known", async () =
   await save(store, { entries: [said("2026-12-21", ["VO2 max", 54]), run("2026-12-15"), run("2026-12-17"), run("2026-12-18")] });
   const { rank } = await profile(store);
   assert.deepEqual(rank?.axes.map((a) => [a.key, a.value]), [["endurance", 54], ["activity", 45], ["regularity", 1], ["composition", 20.1]]);
-  assert.ok(rank.grade >= 0 && rank.grade < rank.ladder.length && rank.missing! > 0);
+  assert.ok(rank.grade >= 0 && rank.grade < rank.ladder.length && rank.next!.missing > 0);
   assert.deepEqual(rank.unknown, ["muscle", "sleep", "heart"]);
   const steps = Object.fromEntries(rank.axes.map((a) => [a.key, a.step?.value]));
-  assert.deepEqual([steps.activity, steps.regularity], [75, 3]);
+  assert.deepEqual([steps.activity, steps.regularity], [105, 4]);
   assert.equal(LANGUAGES.fr.me.grades.length, rank.ladder.length);
   assert.equal(LANGUAGES.en.me.grades.length, rank.ladder.length);
 });
@@ -70,7 +79,7 @@ test("the top asks for proof, and nobody healthy is told to lose fat", async () 
   const weeks = Array.from({ length: 13 }, (_, w) => addDays("2026-12-22", -7 * w)).flatMap((day) => [0, 1].map((d) => ({ ...run(addDays(day, d)), measures: [{ name: "durée", value: 300 }] })));
   await save(store, { person, measures, entries: [said("2026-12-20", ["poids", 80], ["masse grasse", 18], ["VO2 max", 70]), ...weeks] });
   const { rank } = await profile(store);
-  assert.ok(rank!.score < 100 && rank!.grade < 8, "seven axes are asked for at the top");
+  assert.ok(rank!.score < 100 && rank!.grade < 6, "more axes are asked for at the top");
   assert.equal(rank!.axes.find((a) => a.key === "composition")!.step, null);
   await save(store, { entries: [said("2026-12-21", ["VO2 max", 42])] });
   const oxygen = (await profile(store)).rank!.axes.find((a) => a.key === "endurance")!;

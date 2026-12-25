@@ -4,7 +4,7 @@ import { t } from "../lib/language.ts";
 import { portrait, shapeOf } from "../parts/Silhouette.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Waiting } from "../ui/State.tsx";
-import { COLORS, useRanked } from "./Rank.tsx";
+import { COLORS, placed, topShare, useRanked } from "./Rank.tsx";
 
 type Part = "silhouette" | "rank" | "figures" | "clear";
 interface Figure {
@@ -12,8 +12,6 @@ interface Figure {
   label: string;
 }
 const [WIDTH, HEIGHT] = [1080, 1920];
-/** Endurance is a share of people of the same age and sex: worth saying from the better half on. */
-const AHEAD = 50;
 const FONT = '-apple-system, system-ui, "SF Pro Display", "Segoe UI", Roboto, sans-serif';
 
 /** The same four for everyone, on the same scale, whatever the sport or the goal. Nothing says a weight or a share of fat. */
@@ -36,9 +34,10 @@ function draw(profile: Profile, on: Record<Part, boolean>): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   [canvas.width, canvas.height] = [WIDTH, HEIGHT];
   const c = canvas.getContext("2d")!;
-  const { grade, ladder, score, axes } = profile.rank!;
+  const { grade, tier, ladder, score, axes } = profile.rank!;
   const [light, dark] = COLORS[grade]!;
-  const { letter, name } = t.me.grades[grade]!;
+  const { letter } = t.me.grades[grade]!;
+  const name = placed({ grade, tier });
   const middle = WIDTH / 2;
   const write = (text: string, x: number, y: number, size: number, weight = 700, color = "#ffffff", widest = WIDTH - 160) => {
     c.font = `${weight} ${size}px ${FONT}`;
@@ -119,8 +118,9 @@ function draw(profile: Profile, on: Record<Part, boolean>): HTMLCanvasElement {
       write(value, x, 1604, 76, 800, "#ffffff", column - 24);
       write(label, x, 1650, 30, 600, "#ffffffa6", column - 24);
     });
-    const endurance = axes.find((a) => a.key === "endurance")?.score ?? 0;
-    if (endurance >= AHEAD) write(t.me.leading(Math.max(1, 100 - Math.floor(endurance))), middle, 1716, 32, 600, light);
+    const endurance = axes.find((a) => a.key === "endurance");
+    const share = endurance ? topShare(endurance) : null;
+    if (share !== null) write(t.me.leading(share), middle, 1716, 32, 600, light);
   }
   return canvas;
 }

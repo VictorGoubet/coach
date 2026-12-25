@@ -1,5 +1,5 @@
 import { type CSSProperties, useEffect } from "react";
-import type { Axis, Profile, Rank } from "../../server/progress/profile.ts";
+import type { Axis, Place, Profile, Rank } from "../../server/progress/profile.ts";
 import { amount, spoken, useApi } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
 import { Icon } from "../ui/Icon.tsx";
@@ -7,29 +7,34 @@ import { Waiting } from "../ui/State.tsx";
 
 /** From the lowest to the highest, light then dark. */
 export const COLORS: readonly (readonly [string, string])[] = [
-  ["#a08a70", "#6f5b45"], ["#8c98a6", "#56616e"], ["#4fae7c", "#1f7350"], ["#4d94e6", "#2257a8"], ["#a56be0", "#6530a3"],
-  ["#eda92f", "#b06a08"], ["#ff7a4d", "#c22e1a"], ["#ff7ab8", "#4b5bff"], ["#6b6385", "#1b162b"], ["#ffe9a8", "#c99a2e"],
+  ["#a08a70", "#6f5b45"], ["#8c98a6", "#56616e"], ["#4fae7c", "#1f7350"], ["#4d94e6", "#2257a8"],
+  ["#a56be0", "#6530a3"], ["#eda92f", "#b06a08"], ["#ff7a4d", "#c22e1a"], ["#ff7ab8", "#4b5bff"],
 ];
 const colors = (grade: number) => ({ "--from": COLORS[grade]![0], "--to": COLORS[grade]![1] }) as CSSProperties;
 const STEPS = 3;
+/** Being ahead of most is worth saying, being behind is not. */
+const AHEAD = 50;
+export const placed = ({ grade, tier }: Place) => t.me.tier(t.me.grades[grade]!.name, tier);
+export const topShare = ({ ahead }: Pick<Axis, "ahead">) => (ahead !== null && ahead >= AHEAD ? 100 - ahead : null);
+/** The three tiers of a rank, those reached in full. */
+const Tiers = ({ tier }: { tier: number }) => <span className="tiers">{[0, 1, 2].map((i) => <i key={i} className={i <= tier ? "on" : undefined} />)}</span>;
 
 const figure = (a: Axis, value = a.value) => (a.unit.startsWith("/") ? `${amount(value)}${a.unit}` : spoken({ value, unit: a.unit }));
 
-export function RankCard({ rank: { grade, missing, axes } }: { rank: Rank }) {
-  const { letter, name } = t.me.grades[grade]!;
-  const next = t.me.grades[grade + 1];
+export function RankCard({ rank: { grade, tier, next, axes } }: { rank: Rank }) {
+  const { letter, line } = t.me.grades[grade]!;
   return (
     <section className="rank">
       <div className="grade">
-        <b className="letter" style={colors(grade)}>{letter}</b>
-        <p><strong>{name}</strong><span className="note">{!next ? t.me.top : missing ? t.me.next(missing, next.name) : t.me.grades[grade]!.line}</span></p>
+        <b className="letter" style={colors(grade)}>{letter}<Tiers tier={tier} /></b>
+        <p><strong>{placed({ grade, tier })}</strong><span className="note">{!next ? t.me.top : next.missing ? t.me.next(next.missing, placed(next)) : line}</span></p>
         <a className="round" href="#rank" aria-label={t.me.what}><Icon name="help" /></a>
       </div>
       <ul>
         {axes.map((a) => (
           <li key={a.key}>
             <span>{t.me.axes[a.key]}</span>
-            <small>{[figure(a), a.rough && t.me.rough].filter(Boolean).join(", ")}</small>
+            <small>{[figure(a), topShare(a) !== null && t.me.top_share(topShare(a)!), a.rough && t.me.rough].filter(Boolean).join(", ")}</small>
             <progress max={100} value={a.score} aria-label={t.me.axes[a.key]} />
           </li>
         ))}
@@ -72,7 +77,7 @@ export function Ranks() {
   );
 }
 
-function Pyramid({ rank: { grade, score, ladder } }: { rank: Rank }) {
+function Pyramid({ rank: { grade, tier, score, ladder } }: { rank: Rank }) {
   const width = (floor: number) => `${(floor / ladder.length) * 50}%`;
   return (
     <ol className="pyramid" reversed>
@@ -80,7 +85,7 @@ function Pyramid({ rank: { grade, score, ladder } }: { rank: Rank }) {
         <li key={i} className={i > grade ? "ahead" : undefined} aria-current={i === grade || undefined}>
           <i style={{ ...colors(i), "--top": width(floor), "--bottom": width(floor + 1) } as CSSProperties}>{letter}</i>
           <p>
-            <b>{name}<small>{i === grade ? `${t.me.you} · ${t.me.points(score)}` : t.me.points(from)}</small></b>
+            <b>{i === grade ? placed({ grade, tier }) : name}<small>{i === grade ? `${t.me.you} · ${t.me.points(score)}` : t.me.points(from)}</small></b>
             {line}
           </p>
         </li>
@@ -89,13 +94,12 @@ function Pyramid({ rank: { grade, score, ladder } }: { rank: Rank }) {
   );
 }
 
-function Climb({ rank: { grade, missing, unproven, unknown, axes } }: { rank: Rank }) {
-  const next = t.me.grades[grade + 1];
+function Climb({ rank: { next, unproven, unknown, axes } }: { rank: Rank }) {
   if (!next) return null;
   const steps = axes.filter((a) => a.step && a.step.points >= 0.5).sort((a, b) => b.step!.points - a.step!.points).slice(0, STEPS);
   return (
     <section>
-      <h3>{t.me.next(missing ?? 0, next.name)}</h3>
+      <h3>{t.me.next(next.missing, placed(next))}</h3>
       {unproven > 0 && <p className="note below">{t.me.unproven(unproven, unknown.map((key) => t.me.axes[key].toLowerCase()).join(", "))}</p>}
       {steps.length > 0 ? (
         <>

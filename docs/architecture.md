@@ -65,9 +65,10 @@ still to learn, with their measures. Until then, and for anything new, the plain
 set. A new sort of block goes in `layoutSpec` (`data/schemas.ts`), `page/layout.ts` and `web/parts/Activity.tsx`.
 
 ## The check-up on Me
-`progress/norms.ts` holds the published norms with their sources, `progress/profile.ts` what is worked out from them. The rank is the mean of
-the axes that are known, at least three, so it never calls a model. `LADDER` sets the points
-and the number of known axes each rank asks for, their names are in the language files and their colours in `web/screens/Rank.tsx`. The coach gives what a formula cannot: the text (a
+`progress/norms.ts` holds the published norms with their sources, `progress/profile.ts` what is worked out from them. Every
+axis uses one scale, `RARITY`: 30 points in the middle of the population, 70 for one person in a hundred, then a straight line to the best in the world. Sleep and regularity follow what is healthy.
+The rank is half the mean of the axes that are known, at least three, and half that of the weakest three: it never calls a model. `LADDER` sets the points
+and the number of known axes each rank asks for, each rank has three tiers, their names are in the language files and their colours in `web/screens/Rank.tsx`. The coach gives what a formula cannot: the text (a
 document of kind `assessment`), the targets, a share of fat seen in photos, and the proportions of the silhouette.
 `web/parts/Silhouette.tsx` draws the body in a WebGL shader, without a library: a lean core sized by lean mass, and around it a
 layer whose volume is the kilos of fat. Nothing about the body is sent for someone under 18 or who turned it off.
