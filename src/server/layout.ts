@@ -62,6 +62,18 @@ function table(measures: NamedValue[], names: string[], title?: string): Block {
   };
 }
 
+/** Names that speak of the same subjects share a table: sets by exercise in one, sets by muscle in another. */
+function alike(measures: NamedValue[], names: string[]): string[][] {
+  const tables: { names: string[]; subjects: Set<string | null> }[] = [];
+  for (const name of names) {
+    const subjects = measures.filter((m) => m.name === name).map((m) => m.subject);
+    const near = tables.find((x) => subjects.some((s) => x.subjects.has(s)));
+    if (near) near.names.push(name), subjects.forEach((s) => near.subjects.add(s));
+    else tables.push({ names: [name], subjects: new Set(subjects) });
+  }
+  return tables.map((x) => x.names);
+}
+
 /** What anything looks like before the coach has learnt how to show it. */
 function plain(measures: NamedValue[]): Block[] {
   const [once, repeated] = [[] as NamedValue[], [] as string[]];
@@ -72,7 +84,7 @@ function plain(measures: NamedValue[]): Block[] {
   const figures = once.filter((m) => !inside.includes(m)).map((m) => ({ ...figure(m), name: m.subject ? `${m.name}, ${m.subject}` : m.name }));
   return [
     ...(figures.length ? [{ type: "list" as const, figures }] : []),
-    ...(repeated.length ? [table(measures, [...repeated, ...inside.map((m) => m.name)])] : []),
+    ...alike(measures, repeated).map((names) => table(measures, [...names, ...inside.filter((m) => measures.some((x) => names.includes(x.name) && x.subject === m.subject)).map((m) => m.name)])),
   ];
 }
 

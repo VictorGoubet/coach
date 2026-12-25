@@ -140,6 +140,30 @@ function activityValues(a: Json): WatchValue[] {
     { key: "repetitions", subject, unit: "", daily: "sum", value: positive(a.totalReps) },
   ];
 }
+/** The muscle each kind of exercise works most. The ones that work the whole body are left out. */
+const MUSCLES: Record<string, string> = {
+  BENCH_PRESS: "chest", FLYE: "chest", PUSH_UP: "chest", ROW: "back", PULL_UP: "back", HYPEREXTENSION: "lower_back", SHRUG: "traps",
+  SHOULDER_PRESS: "shoulders", LATERAL_RAISE: "shoulders", SHOULDER_STABILITY: "shoulders", CURL: "biceps", TRICEPS_EXTENSION: "triceps",
+  SQUAT: "thighs", LUNGE: "thighs", DEADLIFT: "hamstrings", LEG_CURL: "hamstrings", HIP_RAISE: "glutes", HIP_SWING: "glutes", HIP_STABILITY: "glutes",
+  CALF_RAISE: "calves", CORE: "abs", CRUNCH: "abs", SIT_UP: "abs", PLANK: "abs", LEG_RAISE: "abs", CHOP: "abs",
+};
+
+/** Exercise by exercise, when the watch recognised them. */
+function exerciseValues(a: Json): WatchValue[] {
+  const known = list(a.summarizedExerciseSets).filter((s) => typeof s.category === "string" && s.category !== "UNKNOWN");
+  const total = (sets: Json[], field: string) => positive(sets.reduce((sum, s) => sum + (positive(s[field]) ?? 0), 0));
+  const muscle = (s: Json) => (String(s.subCategory).includes("REVERSE_FLYE") ? "shoulders" : MUSCLES[s.category]);
+  return [
+    ...[...Map.groupBy(known, (s) => String(s.subCategory || s.category).toLowerCase())].flatMap(([subject, sets]): WatchValue[] => [
+      { key: "exercise_sets", subject, unit: "", daily: "sum", value: total(sets, "sets") },
+      { key: "exercise_reps", subject, unit: "", daily: "sum", value: total(sets, "reps") },
+      { key: "exercise_load", subject, unit: "kg", daily: "max", value: positive(Math.max(...sets.map((s) => positive(s.maxWeight) ?? 0)), 1000) },
+    ]),
+    ...[...Map.groupBy(known.filter(muscle), (s) => `muscle_${muscle(s)}`)].map(([subject, sets]): WatchValue => ({
+      key: "muscle_sets", subject, unit: "", daily: "sum", description: "Each exercise counts for the muscle it works most", value: total(sets, "sets"),
+    })),
+  ];
+}
 const kind = (a: Json) => String(a.activityType?.typeKey ?? "other").replace(/_v\d+$/, "");
 
 class GarminReader implements Reader {
@@ -240,7 +264,7 @@ class GarminReader implements Reader {
         if (!isDay(day)) return [];
         return [{
           id: String(a.activityId), kind: kind(a), name: String(a.activityName ?? ""), day, time: /^\d\d:\d\d/.test(time) ? time.slice(0, 5) : undefined,
-          values: activityValues(a).filter((v) => v.value !== undefined), text: describeActivity(a, timezone),
+          values: [...activityValues(a), ...exerciseValues(a)].filter((v) => v.value !== undefined), text: describeActivity(a, timezone),
         }];
       });
   }

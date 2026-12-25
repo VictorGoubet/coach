@@ -31,14 +31,14 @@ test("a program about to run out and a review due are announced", async () => {
     planned: [run("2026-12-27")],
   });
   const text = await essential(store);
-  assert.match(text, /program ends on Sunday,? 27 December/);
+  assert.match(text, /last planned item is on Sunday,? 27 December/);
   assert.match(text, /Review to do: "Less leg volume"/);
 });
 
 test("a far-off race does not hide that the program runs out", async () => {
   const { store } = await fakeStore();
   await store.save({ documents: [constraints], planned: [run("2026-12-25"), run("2027-04-11")] });
-  assert.match(await essential(store), /program ends on Friday,? 25 December/);
+  assert.match(await essential(store), /last planned item is on Friday,? 25 December/);
   await store.save({ planned: [run("2027-01-02")] });
   assert.doesNotMatch(await essential(store), /program ends/);
 });

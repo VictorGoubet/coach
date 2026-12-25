@@ -4,7 +4,7 @@ import { addDays } from "../server/time.ts";
 import { measureName, quantity } from "./client.ts";
 import { t } from "./language.ts";
 
-/** What tells most about a day comes first; the rest is on the Trends screen. */
+/** What tells most about a day comes first; the rest is on the Stats screen. */
 const FIRST: (WatchKey | null)[] = ["sleep", "hrv", "resting_heart_rate", "body_battery"];
 
 export function WatchCard({ watch, today }: { watch: WatchToday; today: string }) {

@@ -65,7 +65,7 @@ test("a target remembers where it started, and moves with the measure", async ()
   const p = await profile(store);
   assert.deepEqual(p.goals.map((g) => [g.start, g.now, g.value, g.progress]), [[80, 78, 75, 0.4], [null, 30, 180, null]]);
   assert.equal(p.body_goal?.weight, 75);
-  assert.match(await more(store), /Target: poids 80 at the start, 78 now, 75 kg wanted/);
+  assert.match(await more(store), /Target: poids 75 kg wanted[^\n]*, 80 at the start, 78 now/);
   await store.save({ targets: [{ name: "poids", value: null }] });
   assert.equal((await profile(store)).goals.length, 1);
 });

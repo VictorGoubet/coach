@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { exportArchive, restoreArchive } from "../src/server/archive.ts";
-import { more } from "../src/server/context.ts";
+import { essential, more, turn } from "../src/server/context.ts";
+import { profile } from "../src/server/profile.ts";
 import { program } from "../src/server/program.ts";
 import { fakeStore } from "./helpers.ts";
 
@@ -65,4 +66,34 @@ test("a long program says where the rest is", async () => {
   assert.ok(text.length <= 9000);
   assert.match(text, /more: list program/);
   assert.match(text, /Climber/);
+});
+
+test("what is agreed must reach the calendar", async () => {
+  const { store } = await fakeStore();
+  const saved = await store.save({ program: { title: "Loose", sessions: [{ title: "Run", days: [3], or_days: [4] }] }, documents: [{ kind: "goal", title: "Goal", body: "Finish smiling", load: "always" }] });
+  assert.match(String(saved.to_do), /create the planned items now/);
+  assert.match(await more(store), /Wednesday, can be Thursday/);
+  const spoken = async () => (await essential(store)) + (await turn(store, { id: 1, at: "2026-12-24T09:00:00Z" }));
+  assert.equal((await spoken()).match(/create the planned items now/g)?.length, 2);
+  await store.save({ planned: [{ title: "Run", type: "run", start: "2026-12-30", end: "2026-12-31", silence: "done" }] });
+  assert.doesNotMatch(await spoken(), /create the planned items now/);
+  assert.equal((await profile(store)).aim?.body, "Finish smiling");
+});
+
+test("a rhythm to keep is not a line to cross", async () => {
+  const { store } = await fakeStore();
+  await store.save({ measures: [{ name: "distance", unit: "km", daily: "sum" }], entries: [{ type: "run", title: "Run", measures: [{ name: "distance", value: 40 }] }], targets: [{ name: "distance", value: 30, per: "week" }] });
+  const [goal] = (await profile(store)).goals;
+  assert.deepEqual([goal!.now, goal!.so_far, goal!.value, goal!.progress], [10, 40, 30, null]);
+  await store.save({ targets: [{ name: "distance", value: 27, max: 33, per: "week" }] });
+  assert.match(await more(store), /between 27 and 33 km a week wanted, 10 on average over 4 weeks, 40 so far this week/);
+  await assert.rejects(store.save({ targets: [{ name: "distance", value: 27, max: 20 }] }), /max above/);
+});
+
+test("a tool that sends its lists as text is understood", async () => {
+  const { store } = await fakeStore();
+  await store.save({ traits: JSON.stringify([{ name: "Hand", value: "left" }]), program: JSON.stringify({ title: "Base" }) } as never);
+  assert.equal((await store.traits())[0]!.value, "left");
+  assert.equal((await program(store))!.title, "Base");
+  await assert.rejects(store.save({ traits: "[broken" } as never), /Invalid request/);
 });

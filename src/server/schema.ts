@@ -16,6 +16,7 @@ ALTER TABLE person ADD COLUMN IF NOT EXISTS sex TEXT CHECK (sex IN ('female', 'm
 ALTER TABLE person ADD COLUMN IF NOT EXISTS height DOUBLE PRECISION;
 ALTER TABLE person ADD COLUMN IF NOT EXISTS body BOOLEAN NOT NULL DEFAULT true;
 ALTER TABLE person ADD COLUMN IF NOT EXISTS shape JSONB;
+ALTER TABLE person ADD COLUMN IF NOT EXISTS watch TEXT NOT NULL DEFAULT 'always' CHECK (watch IN ('always', 'sport'));
 INSERT INTO person (id) VALUES (1) ON CONFLICT DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS message (
@@ -108,11 +109,14 @@ CREATE INDEX IF NOT EXISTS value_planned ON measure_value(planned_id);
 CREATE TABLE IF NOT EXISTS target (
   measure_id INTEGER PRIMARY KEY REFERENCES measure(id) ON DELETE CASCADE,
   value DOUBLE PRECISION NOT NULL,
-  per TEXT CHECK (per IN ('week', 'month')),
+  per TEXT,
   by_day ${DAY},
   start_value DOUBLE PRECISION,
   start_day ${DAY} NOT NULL
 );
+ALTER TABLE target ADD COLUMN IF NOT EXISTS max DOUBLE PRECISION;
+ALTER TABLE target DROP CONSTRAINT IF EXISTS target_per_check;
+ALTER TABLE target ADD CONSTRAINT target_per_check CHECK (per IN ('day', 'week', 'month'));
 
 CREATE TABLE IF NOT EXISTS day_coverage (
   person_id INTEGER NOT NULL REFERENCES person(id),
@@ -233,6 +237,10 @@ CREATE TABLE IF NOT EXISTS source (
   activities_done BOOLEAN NOT NULL DEFAULT false,
   error TEXT CHECK (error IN ('refused', 'unavailable'))
 );
+-- A history read before activities had their details is read once more.
+ALTER TABLE source ADD COLUMN IF NOT EXISTS details BOOLEAN NOT NULL DEFAULT false;
+UPDATE source SET details = true, activities_done = false WHERE NOT details;
+ALTER TABLE source ALTER COLUMN details SET DEFAULT true;
 
 -- What came from a source once, or was erased, and must not come again. Only names and numbers of items.
 CREATE TABLE IF NOT EXISTS source_seen (

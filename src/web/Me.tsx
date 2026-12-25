@@ -46,9 +46,10 @@ export function Me() {
               <p className="note below">{t.updated(shortDay(data.assessment.updated_at.slice(0, 10)), data.assessment.author === "person")}</p>
             </section>
           )}
-          {data.goals.length > 0 && (
+          {(data.aim || data.goals.length > 0) && (
             <>
               <h2 className="group">{t.me.goals}</h2>
+              {data.aim && <section><h3>{data.aim.title}</h3><Text>{data.aim.body}</Text></section>}
               <section className="rows goals">{data.goals.map((g) => <GoalRow key={`${g.name}${g.subject}`} goal={g} />)}</section>
             </>
           )}
@@ -146,10 +147,10 @@ function GoalRow({ goal: g }: { goal: Goal }) {
     <div>
       <div>
         <b>{measureName(g, true)}</b>
-        <span>{g.now === null ? "" : `${shown(g.now)} → `}<strong>{shown(g.value)}</strong>{g.per && ` ${t.me.per[g.per]}`}</span>
+        <span>{g.now === null || g.per ? "" : `${shown(g.now)} → `}<strong>{g.max === null ? shown(g.value) : t.range(shown(g.value), shown(g.max))}</strong>{g.per && ` ${t.me.per[g.per]}`}</span>
       </div>
       {g.progress !== null && <progress max={1} value={g.progress} aria-label={measureName(g)} />}
-      <p className="note">{[g.start !== null && g.start !== g.value && t.me.started(shown(g.start)), g.by && t.me.by(shortDay(g.by))].filter(Boolean).join(" · ")}</p>
+      <p className="note">{[g.per && g.so_far !== null && t.me.so_far[g.per](shown(g.so_far)), g.per && g.now !== null && t.me.lately(shown(g.now)), !g.per && g.max === null && g.start !== null && g.start !== g.value && t.me.started(shown(g.start)), g.by && t.me.by(shortDay(g.by))].filter(Boolean).join(" · ")}</p>
     </div>
   );
 }

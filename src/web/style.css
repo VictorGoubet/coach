@@ -105,6 +105,7 @@ input[type="checkbox"] { width: 24px; height: 24px; accent-color: var(--accent);
 .busy { display: grid; grid-template-columns: repeat(7, 1fr); justify-items: center; padding: 14px 0; }
 .busy span { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; color: var(--soft); font-size: 0.8125rem; font-weight: 600; }
 .busy .on { background: var(--accent); color: #fff; }
+.busy .maybe { border: 1.5px dashed var(--accent); color: var(--ink); }
 .sessions .line > span { display: grid; padding: 13px 0; color: inherit; }
 .sessions .line b { font-weight: 600; }
 .sessions .note { color: var(--soft); }

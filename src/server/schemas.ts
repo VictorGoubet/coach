@@ -140,6 +140,7 @@ export const measureSchema = z.strictObject({
   domain: label.nullable().optional(),
 });
 
+const weekdays = z.array(z.number().int().min(1).max(7)).min(1).max(7);
 /** Everything but the title is optional: a program can be a strict week, a loose rhythm, or something nobody thought of. */
 const programFields = {
   title: label,
@@ -153,7 +154,11 @@ const programFields = {
         type: label.optional(),
         /** Free words, when days of the week do not say it. */
         when: label.optional(),
-        days: z.array(z.number().int().min(1).max(7)).min(1).max(7).optional(),
+        days: weekdays.optional(),
+        /** Days it can move to, or choose from when none is usual. */
+        or_days: weekdays.optional(),
+        /** How many times a week, when the days do not say it. */
+        times: z.number().int().min(1).max(21).optional(),
         duration: label.optional(),
         group: label.optional(),
         aim: z.string().max(1000).optional(),
@@ -201,6 +206,8 @@ export const saveSchema = z.strictObject({
       shape: z.strictObject(Object.fromEntries(BODY_PARTS.map((part) => [part, z.number().min(0.75).max(1.35).optional()])) as Record<BodyPart, z.ZodOptional<z.ZodNumber>>).nullable().optional(),
       /** Whether the page shows the silhouette and the rank. */
       body: z.boolean().optional(),
+      /** When a watch is worn. Only for sport, what it says of the rest of the day means nothing. */
+      watch: z.enum(["always", "sport"]).optional(),
     })
     .optional(),
   measures: z
@@ -244,7 +251,7 @@ export const saveSchema = z.strictObject({
     .default([]),
   remove_views: z.array(id).default([]),
   targets: z
-    .array(z.strictObject({ ...measureKey, value: z.number().nullable(), per: z.enum(["week", "month"]).nullable().optional(), by: day.nullable().optional() }))
+    .array(z.strictObject({ ...measureKey, value: z.number().nullable(), max: z.number().nullable().optional(), per: z.enum(["day", "week", "month"]).nullable().optional(), by: day.nullable().optional() }))
     .default([]),
   program: programInput.optional(),
   traits: z

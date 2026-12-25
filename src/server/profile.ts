@@ -1,7 +1,7 @@
 import type { WatchKey } from "../languages/index.ts";
 import { LEAN_INDEX, activityScore, fatFromBmi, fatFromTape, fatScore, healthyFat, heartScore, leanScore, sleepScore, vo2Percentile } from "./norms.ts";
 import { stats } from "./stats.ts";
-import { type Doc, type MeasureRow, type Person, type Store, watchKey } from "./store.ts";
+import { type Doc, type MeasureRow, type Person, type Store, type Target, watchKey } from "./store.ts";
 import { addDays, weekStart } from "./time.ts";
 import { type Trend, trends } from "./trends.ts";
 
@@ -44,9 +44,12 @@ export interface Goal {
   start: number | null;
   now: number | null;
   value: number;
-  per: "week" | "month" | null;
+  max: number | null;
+  per: Target["per"];
+  /** What this week or month holds so far, when it adds up. */
+  so_far: number | null;
   by: string | null;
-  /** From 0 to 1, or null when nothing was known at the start. */
+  /** From 0 to 1, or null when nothing was known at the start, or for a rhythm or a range to keep. */
   progress: number | null;
 }
 export interface Profile {
@@ -62,6 +65,8 @@ export interface Profile {
   health: Trend[];
   history: { sessions: number; hours: number; since: string; types: { type: string; count: number }[] } | null;
   assessment: Doc | null;
+  /** What they are after, in words: not every goal is a figure. */
+  aim: Doc | null;
 }
 
 const GRADES = [0, 20, 35, 50, 65, 78, 88, 95];
@@ -81,11 +86,11 @@ export function ageOn(born: string, today: string): number {
 const named = (m: MeasureRow) => ({ name: m.name, ...(m.subject === null ? {} : { subject: m.subject }) });
 
 /** Where a measure is now, said the way its target is: by week or month, the best of late, or the latest days. */
-export async function currentValue(store: Store, m: MeasureRow, per: "week" | "month" | null): Promise<number | null> {
+export async function currentValue(store: Store, m: MeasureRow, per: Target["per"]): Promise<number | null> {
   const today = await store.today();
   if (per) {
-    const total = await stats(store, { ...named(m), agg: m.daily === "sum" ? "sum" : "mean", from: addDays(today, -27) });
-    return total.value === null ? null : m.daily === "sum" ? round(per === "week" ? total.value / 4 : (total.value / 28) * 30.4) : round(total.value);
+    const total = await stats(store, { ...named(m), agg: m.daily === "sum" && per !== "day" ? "sum" : "mean", from: addDays(today, -27) });
+    return total.value === null ? null : m.daily === "sum" && per !== "day" ? round(per === "week" ? total.value / 4 : (total.value / 28) * 30.4) : round(total.value);
   }
   if (m.daily === "sum" || m.daily === "max" || m.daily === "min")
     return (await stats(store, { ...named(m), agg: m.daily === "min" ? "min" : "max", from: addDays(today, -89) })).value;
@@ -95,10 +100,13 @@ export async function currentValue(store: Store, m: MeasureRow, per: "week" | "m
 
 async function goals(store: Store): Promise<Goal[]> {
   const found: Goal[] = [];
-  for (const { measure: m, value, per, by, start_value: start } of await store.targets()) {
+  const today = await store.today();
+  for (const { measure: m, value, max, per, by, start_value: start } of await store.targets()) {
     const now = await currentValue(store, m, per);
-    const progress = start === null || now === null ? null : start === value ? 1 : Math.min(1, Math.max(0, (now - start) / (value - start)));
-    found.push({ key: watchKey(m), name: m.name, subject: m.subject, unit: m.unit, start, now, value, per, by, progress });
+    const since = per === "week" ? weekStart(today) : `${today.slice(0, 7)}-01`;
+    const so_far = m.daily === "sum" && per && per !== "day" ? ((await stats(store, { ...named(m), agg: "sum", from: since })).value ?? 0) : null;
+    const progress = per || max !== null || start === null || now === null ? null : start === value ? 1 : Math.min(1, Math.max(0, (now - start) / (value - start)));
+    found.push({ key: watchKey(m), name: m.name, subject: m.subject, unit: m.unit, start, now, value, max, per, so_far, by, progress });
   }
   return found;
 }
@@ -175,9 +183,14 @@ export async function profile(store: Store): Promise<Profile> {
   const shown = !quiet && age !== null;
   const body = shown ? await bodyOf(store, person, age, measures) : null;
   const all = await goals(store);
-  const aim = (key: WatchKey) => all.find((g) => g.key === key && g.per === null)?.value;
+  const aim = (key: WatchKey) => {
+    const goal = all.find((g) => g.key === key && g.per === null);
+    return goal && round((goal.value + (goal.max ?? goal.value)) / 2);
+  };
   const [weight, fat] = [aim("weight"), aim("body_fat")];
   const weighed = measures.has("weight") && (await currentValue(store, measures.get("weight")!, null)) !== null;
+  const documents = await store.documents({ activeOnly: true });
+  const latest = (kind: string) => documents.filter((d) => d.kind.toLowerCase() === kind).at(-1) ?? null;
   return {
     person: { born, sex, height, shape, body: person.body },
     age, minor,
@@ -191,6 +204,7 @@ export async function profile(store: Store): Promise<Profile> {
     goals: allowed(all),
     health: allowed(health),
     history: await store.totals(),
-    assessment: (await store.documents({ activeOnly: true })).filter((d) => d.kind.toLowerCase() === "assessment").at(-1) ?? null,
+    assessment: latest("assessment"),
+    aim: latest("goal"),
   };
 }
