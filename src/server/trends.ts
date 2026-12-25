@@ -29,7 +29,7 @@ const LISTED: (WatchKey | null)[] = ["muscle_sets", "exercise_load"];
 const EVERY_DAY: (WatchKey | null)[] = ["sleep", "steps", "pushes", "energy"];
 const bucketOf = (days: number): Trend["by"] => (days <= 28 ? "day" : days <= 365 ? "week" : "month");
 
-function period(input: string | undefined): number {
+export function period(input: string | undefined): number {
   const days = Number(input ?? 90);
   if (!(PERIODS as readonly number[]).includes(days)) throw new UserError(`Choose a period among ${PERIODS.join(", ")} days.`);
   return days;
@@ -45,13 +45,13 @@ function howToSum(m: MeasureRow, days: number, span: number): Reduction {
   return m.daily === "max" && days < span * 0.6 ? "max" : m.daily === "min" ? "min" : "mean";
 }
 
-async function compute(store: Store, m: MeasureRow, days: number): Promise<Trend & { stats: StatsResult }> {
+async function compute(store: Store, m: MeasureRow, days: number, type?: string): Promise<Trend & { stats: StatsResult }> {
   const today = await store.today();
   const by = bucketOf(days);
   const first = addDays(today, 1 - days);
   // Whole weeks and months only: a cut first bucket would look like a drop.
   const from = by === "week" ? weekStart(first) : by === "month" ? `${first.slice(0, 7)}-01` : first;
-  const q = { name: m.name, ...(m.subject === null ? {} : { subject: m.subject }) };
+  const q = { name: m.name, ...(m.subject === null ? {} : { subject: m.subject }), ...(type === undefined ? {} : { type }) };
   const count = await stats(store, { ...q, agg: "mean", by, from });
   const start = count.buckets[0]?.start ?? from;
   const agg = howToSum(m, count.days, Math.max(7, Math.min(days, (Date.parse(today) - Date.parse(start)) / 86_400_000 + 1)));
@@ -65,29 +65,29 @@ async function compute(store: Store, m: MeasureRow, days: number): Promise<Trend
   };
 }
 
-/** Every measure with something to compare, the best filled first. */
-export async function trends(store: Store, input?: string): Promise<Trend[]> {
+/** The measures with something to compare, the best filled first. */
+export async function trends(store: Store, input: string | undefined, { type, wanted = () => true }: { type?: string | undefined; wanted?: (m: MeasureRow) => boolean } = {}): Promise<Trend[]> {
   const days = period(input);
   const today = await store.today();
   const filled = await store.db.all<{ measure_id: number }>(
     `SELECT v.measure_id FROM measure_value v LEFT JOIN entry e ON e.id = v.entry_id LEFT JOIN planned p ON p.id = v.planned_id
-     WHERE e.replaced_by IS NULL AND ${await store.trusted()} AND coalesce(e.day, p.end_day) BETWEEN ? AND ? GROUP BY v.measure_id HAVING count(DISTINCT coalesce(e.day, p.end_day)) >= 2`,
-    addDays(today, 1 - days), today,
+     WHERE e.replaced_by IS NULL AND ${await store.trusted()} AND coalesce(e.day, p.end_day) BETWEEN ? AND ? ${type === undefined ? "" : "AND coalesce(e.type, p.type) = ?"}
+     GROUP BY v.measure_id HAVING count(DISTINCT coalesce(e.day, p.end_day)) >= 2`,
+    addDays(today, 1 - days), today, ...(type === undefined ? [] : [type]),
   );
   const worth = new Set(filled.map((r) => r.measure_id));
   const found: Trend[] = [];
   for (const m of await store.measures()) {
-    if (!worth.has(m.id)) continue;
     const key = watchKey(m);
-    if (DETAILS.includes(key) && !LISTED.includes(key)) continue;
-    const { stats: _, ...one } = await compute(store, m, days);
+    if (!worth.has(m.id) || !wanted(m) || (DETAILS.includes(key) && !LISTED.includes(key))) continue;
+    const { stats: _, ...one } = await compute(store, m, days, type);
     if (one.value !== null) found.push(one);
   }
   return found.sort((a, b) => b.days - a.days || a.id - b.id);
 }
 
-export async function trend(store: Store, id: number, input?: string): Promise<Trend & { stats: StatsResult }> {
+export async function trend(store: Store, id: number, input?: string, type?: string): Promise<Trend & { stats: StatsResult }> {
   const m = (await store.measures()).find((x) => x.id === id);
   if (!m) throw new UserError(`Measure ${id} does not exist.`, 404);
-  return compute(store, m, period(input));
+  return compute(store, m, period(input), type);
 }

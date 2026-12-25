@@ -1,14 +1,13 @@
 import { useEffect, useState } from "react";
-import type { PageData, ResolvedView } from "../server/page.ts";
+import type { PageData } from "../server/page.ts";
 import type { SourceStatus } from "../server/sources/index.ts";
 import type { Carded, Planned } from "../server/store.ts";
-import { addDays, weekStart } from "../server/time.ts";
-import { Basis, Chart } from "./Chart.tsx";
-import { amount, api, capital, dayMonth, spoken, useApi, weekday, weekdayDay, weekdayLetter } from "./client.ts";
+import { addDays } from "../server/time.ts";
+import { api, capital, dayMonth, spoken, useApi, weekday, weekdayDay, weekdayLetter } from "./client.ts";
 import { Plan } from "./Plan.tsx";
-import { Dot, Legend, Ring } from "./State.tsx";
+import { Dot, Ring } from "./State.tsx";
 import { t } from "./language.ts";
-import { Text } from "./Text.tsx";
+import { Views } from "./Views.tsx";
 import { WatchCard } from "./Watch.tsx";
 
 function Session({ planned }: { planned: Planned }) {
@@ -102,79 +101,10 @@ export function Today() {
 
       {watch && <WatchCard watch={watch} today={data.today} />}
 
-      <div className="views">
-        {data.views.map((v, i) => {
-          // Figures go two by two. One left alone takes the whole width.
-          let before = 0;
-          while (data.views[i - before - 1]?.type === "number") before++;
-          const small = v.type === "number" && (before % 2 === 1 || data.views[i + 1]?.type === "number");
-          return (
-            <section key={v.id} className={small ? "small" : undefined}>
-              <h3>{v.title}</h3>
-              <ViewBody view={v} />
-            </section>
-          );
-        })}
-      </div>
+      <Views views={data.views} />
       {!data.views.length && !week.length && (
         <section><h3>{t.start_title}</h3><p>{t.start_body}</p></section>
       )}
     </>
   );
-}
-
-function ViewBody({ view }: { view: ResolvedView }) {
-  switch (view.type) {
-    case "line":
-    case "bars":
-      return <Chart type={view.type} by={view.by} stats={view.stats} />;
-    case "number": {
-      const { value, unit, supposed } = view.stats;
-      const change = value !== null && view.previous !== null ? value - view.previous : null;
-      return (
-        <>
-          <p className="figure">{value === null ? "–" : amount(value)} <small>{unit}</small></p>
-          <p className="note">
-            {t.last_days(view.days)}
-            {(supposed ?? 0) > 0 && `, ${t.of_which_supposed(`${amount(supposed!)} ${unit}`.trimEnd())}`}
-            {change !== null && `, ${change === 0 ? t.same_as_before : t.versus_before(`${change > 0 ? "+" : "−"}${amount(Math.abs(change))}`)}`}
-          </p>
-          <Basis stats={view.stats} />
-        </>
-      );
-    }
-    case "calendar": {
-      const weeks: string[] = [];
-      for (let d = weekStart(view.from); d <= view.to; d = addDays(d, 7)) weeks.push(d);
-      const visible = view.planned.filter((p) => p.state !== "cancelled");
-      return (
-        <>
-          <div className="days">
-            {Array.from({ length: 7 }, (_, i) => <span key={i}>{weekdayLetter(addDays(weeks[0]!, i))}</span>)}
-            {weeks.flatMap((monday) =>
-              Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((day) => (
-                <div key={day} title={weekdayDay(day)}>
-                  {visible.filter((p) => p.end === day).map((p) => <Dot key={p.id} state={p.state} />)}
-                  {!visible.some((p) => p.end === day) && <i />}
-                </div>
-              )),
-            )}
-          </div>
-          <Legend planned={visible} />
-        </>
-      );
-    }
-    case "list":
-      return (
-        <ul className="plain">
-          {view.items.map((item, i) => <li key={i}>{item}</li>)}
-          {view.entries.map((e) => <li key={`e${e.id}`}><span className="note">{weekdayDay(e.day)}</span> {e.title}</li>)}
-          {!view.items.length && !view.entries.length && <li className="note">{t.nothing_yet}</li>}
-        </ul>
-      );
-    case "text":
-      return <Text>{view.body}</Text>;
-    case "error":
-      return <p className="note">{t.view_broken}</p>;
-  }
 }

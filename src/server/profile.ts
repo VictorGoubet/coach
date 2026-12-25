@@ -62,20 +62,16 @@ export interface Profile {
   body_goal: { weight: number; fat: number } | null;
   rank: Rank | null;
   goals: Goal[];
-  health: Trend[];
-  history: { sessions: number; hours: number; since: string; types: { type: string; count: number }[] } | null;
   assessment: Doc | null;
-  /** What they are after, in words: not every goal is a figure. */
-  aim: Doc | null;
 }
 
 const GRADES = [0, 20, 35, 50, 65, 78, 88, 95];
 /** Below this, a rank would say more about what is missing than about the person. */
 const FEWEST_AXES = 3;
-const HEALTH: (WatchKey | null)[] = ["weight", "body_fat", "muscle_mass", "waist", "vo2_max", "resting_heart_rate", "hrv", "sleep", "sleep_score", "body_battery", "stress", "steps", "pushes", "energy"];
+export const HEALTH: (WatchKey | null)[] = ["weight", "body_fat", "muscle_mass", "waist", "vo2_max", "resting_heart_rate", "hrv", "sleep", "sleep_score", "body_battery", "stress", "steps", "pushes", "energy"];
 
 /** What says something of the body itself: never shown to a minor, or to someone who turned it off. */
-const OF_THE_BODY: (WatchKey | null)[] = ["weight", "body_fat", "muscle_mass", "waist", "neck", "hips"];
+export const OF_THE_BODY: (WatchKey | null)[] = ["weight", "body_fat", "muscle_mass", "waist", "neck", "hips"];
 
 const round = (n: number) => Math.round(n * 10) / 10;
 
@@ -164,7 +160,20 @@ async function rankOf(store: Store, sex: Person["sex"], age: number, body: Body 
   return { grade, score: Math.round(score), missing: grade + 1 < GRADES.length ? Math.ceil(GRADES[grade + 1]! - score) : null, axes };
 }
 
-/** Where the person is: their body, their level for their age, their goals, and what the coach says of it. */
+/** A growing body has other norms, and is nobody's business to grade. Anyone else may turn it off. */
+export function discretion({ born, body }: Pick<Person, "born" | "body">, today: string): { minor: boolean; quiet: boolean } {
+  const minor = born !== null && ageOn(born, today) < 18;
+  return { minor, quiet: minor || !body };
+}
+
+/** Where the person wants to go: in words, and as figures. */
+export async function goalsOf(store: Store): Promise<{ aim: Doc | null; goals: Goal[] }> {
+  const { quiet } = discretion(await store.person(), await store.today());
+  const aim = (await store.documents({ activeOnly: true })).filter((d) => d.kind.toLowerCase() === "goal").at(-1) ?? null;
+  return { aim, goals: (await goals(store)).filter((g) => !quiet || !OF_THE_BODY.includes(g.key)) };
+}
+
+/** Where the person is: their body, their level for their age, and what the coach says of it. */
 export async function profile(store: Store): Promise<Profile> {
   const person = await store.person();
   const today = await store.today();
@@ -175,10 +184,8 @@ export async function profile(store: Store): Promise<Profile> {
     const key = watchKey(m);
     if (key && (!measures.has(key) || (m.subject === null && measures.get(key)!.subject !== null))) measures.set(key, m);
   }
-  const health = (await trends(store, "28")).filter((h) => HEALTH.includes(h.key)).sort((a, b) => HEALTH.indexOf(a.key) - HEALTH.indexOf(b.key));
-  // A growing body has other norms, and is nobody's business to grade.
-  const minor = age !== null && age < 18;
-  const quiet = minor || !person.body;
+  const health = await trends(store, "28", { wanted: (m) => ["sleep", "resting_heart_rate"].includes(watchKey(m)!) });
+  const { minor, quiet } = discretion(person, today);
   const allowed = <T extends { key: WatchKey | null }>(found: T[]) => (quiet ? found.filter((x) => !OF_THE_BODY.includes(x.key)) : found);
   const shown = !quiet && age !== null;
   const body = shown ? await bodyOf(store, person, age, measures) : null;
@@ -202,9 +209,6 @@ export async function profile(store: Store): Promise<Profile> {
       : null,
     rank: shown ? await rankOf(store, sex, age, body, measures, health) : null,
     goals: allowed(all),
-    health: allowed(health),
-    history: await store.totals(),
     assessment: latest("assessment"),
-    aim: latest("goal"),
   };
 }

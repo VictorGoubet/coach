@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { exportArchive, restoreArchive } from "../src/server/archive.ts";
 import { essential, more, turn } from "../src/server/context.ts";
-import { profile } from "../src/server/profile.ts";
+import { goalsOf, profile } from "../src/server/profile.ts";
 import { program } from "../src/server/program.ts";
 import { fakeStore } from "./helpers.ts";
 
@@ -77,7 +77,7 @@ test("what is agreed must reach the calendar", async () => {
   assert.equal((await spoken()).match(/create the planned items now/g)?.length, 2);
   await store.save({ planned: [{ title: "Run", type: "run", start: "2026-12-30", end: "2026-12-31", silence: "done" }] });
   assert.doesNotMatch(await spoken(), /create the planned items now/);
-  assert.equal((await profile(store)).aim?.body, "Finish smiling");
+  assert.equal((await goalsOf(store)).aim?.body, "Finish smiling");
 });
 
 test("a rhythm to keep is not a line to cross", async () => {

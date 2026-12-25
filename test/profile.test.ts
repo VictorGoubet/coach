@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { exportArchive, restoreArchive } from "../src/server/archive.ts";
 import { more } from "../src/server/context.ts";
 import { fatFromBmi, fatFromTape, fatScore, healthyFat, vo2Percentile } from "../src/server/norms.ts";
+import { evolution } from "../src/server/evolution.ts";
 import { profile } from "../src/server/profile.ts";
 import type { SaveInput } from "../src/server/schemas.ts";
 import { fakeStore } from "./helpers.ts";
@@ -30,7 +31,7 @@ test("the norms give what their sources print", () => {
 test("nothing is guessed about someone who said nothing", async () => {
   const { store } = await fakeStore();
   const p = await profile(store);
-  assert.deepEqual([p.missing, p.body, p.rank, p.goals, p.assessment, p.history], [["born", "sex", "height", "weight"], null, null, [], null, null]);
+  assert.deepEqual([p.missing, p.body, p.rank, p.goals, p.assessment], [["born", "sex", "height", "weight"], null, null, [], null]);
 });
 
 test("the body rests on the best that is known, and says on what", async () => {
@@ -77,7 +78,7 @@ test("no figure of the body for a minor, or for someone who turned it off", asyn
   const hidden = async () => {
     const p = await profile(store);
     assert.deepEqual([p.body, p.body_goal, p.rank, p.goals], [null, null, null, []]);
-    assert.deepEqual(p.health.map((h) => h.key), ["vo2_max"]);
+    assert.deepEqual((await evolution(store, { days: "28", health: "" })).trends.map((h) => h.key), ["vo2_max"]);
   };
   await hidden();
   await store.save({ person: { ...person, body: false } });

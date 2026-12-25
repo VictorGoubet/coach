@@ -7,7 +7,7 @@ export const fr: Texts = {
   name: "Français",
   english_name: "French",
 
-  tabs: { today: "Suivi", program: "Programme", trends: "Stats", history: "Historique", me: "Moi" },
+  tabs: { today: "Suivi", program: "Programme", trends: "Stats", me: "Moi" },
   loading: "Chargement…",
   delete: "Supprimer",
   keep: "Garder",
@@ -81,6 +81,7 @@ export const fr: Texts = {
   delete_photo: "Supprimer définitivement cette photo ?",
 
   coach_knows: "Les notes de ton coach",
+  coach_knows_note: "À lire et à corriger",
   you_can_correct: "Tu peux tout corriger. Ta version l'emporte sur la sienne.",
   see_archives: (count) => `Voir les archives (${count})`,
   settings: "Réglages",
@@ -109,6 +110,7 @@ export const fr: Texts = {
   },
 
   program: {
+    agreed: "Ton programme",
     empty_title: "Ton programme s'affichera ici",
     empty: "Raconte à ton coach ce que tu fais aujourd'hui, comme ça vient. Une fois que vous serez d'accord, ce que vous avez décidé apparaîtra ici.",
     span: (from, to) => (from && to ? `Du ${from} au ${to}` : from ? `Depuis le ${from}` : `Jusqu'au ${to}`),
@@ -145,16 +147,17 @@ export const fr: Texts = {
     show_body_note: "Sans eux, ta page ne montre plus ni poids, ni masse grasse, ni rang dans Moi.",
   },
 
+  goals: {
+    title: "Tes objectifs",
+    lately: (value) => `${value} en moyenne sur 4 semaines`,
+    so_far: { day: () => "", week: (value) => `Cette semaine : ${value}`, month: (value) => `Ce mois-ci : ${value}` },
+    started: (value) => `Départ : ${value}`,
+    by: (day) => `Pour le ${day}`,
+    per: { day: "par jour", week: "par semaine", month: "par mois" },
+  },
   me: {
     assessment: "Où tu en es",
-    goals: "Tes objectifs",
     goal: "Objectif",
-    health: "Ta santé",
-    four_weeks: "4 semaines",
-    path: "Ton parcours",
-    sessions: "séances",
-    hours: "de sport",
-    since: (month, types) => `Depuis ${month}. Surtout : ${types}.`,
     weight: "Poids",
     fat: "Masse grasse",
     lean: "Muscles, os, organes",
@@ -195,11 +198,6 @@ export const fr: Texts = {
     how: "Comment c'est calculé",
     explain:
       "La moyenne de ce qu'on sait de toi, comparée aux gens de ton âge et de ton sexe ou aux repères de santé publiés. Ce qui manque ne compte pas contre toi. La régularité compte les semaines à deux jours actifs ou plus, sur les 12 dernières. C'est un jeu, pas un avis médical.",
-    lately: (value) => `${value} en moyenne sur 4 semaines`,
-    so_far: { day: () => "", week: (value) => `Cette semaine : ${value}`, month: (value) => `Ce mois-ci : ${value}` },
-    started: (value) => `Départ : ${value}`,
-    by: (day) => `Pour le ${day}`,
-    per: { day: "par jour", week: "par semaine", month: "par mois" },
   },
 
   watch: {
@@ -345,12 +343,18 @@ export const fr: Texts = {
   },
 
   trends: {
+    evolution: "Évolution",
+    journal: "Journal",
+    health: "Santé",
+    sessions: (n) => `séance${s(n)}`,
+    per_week: "par semaine",
+    chosen: "À suivre en ce moment",
+    rest: "Le reste",
     period: { 28: "4 sem.", 90: "3 mois", 365: "1 an", 3650: "Tout" } as Record<number, string>,
     average: "en moyenne",
     total: "au total",
     best: "au mieux",
     empty: "Rien à comparer sur cette période.",
-    explain: "Tout ce que ton coach et tes sources mesurent. Touche une carte pour le détail.",
     more: (n) => `Voir ${n} de plus`,
   },
 

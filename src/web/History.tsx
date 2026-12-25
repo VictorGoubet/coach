@@ -1,4 +1,4 @@
-import { useDeferredValue, useState } from "react";
+import { type ReactNode, useDeferredValue, useState } from "react";
 import type { Drawn } from "../server/layout.ts";
 import type { Entry, Journal } from "../server/store.ts";
 import { api, capital, fullDay, monthName, shortWeekday, spoken, useApi } from "./client.ts";
@@ -7,23 +7,29 @@ import { Confirm } from "./Confirm.tsx";
 import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
 
-export function History() {
+/** Everything noted, one by one. */
+export function History({ top, type: wanted, setType }: { top: ReactNode; type: string; setType: (type: string) => void }) {
   const [query, setQuery] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [open, setOpen] = useState<number | null>(null);
-  const [type, setType] = useState("");
   const [period, setPeriod] = useState(false);
   const [limit, setLimit] = useState(100);
   const search = useDeferredValue(query);
-  const params = new URLSearchParams({ limit: String(limit), ...(type ? { type } : {}), ...(search ? { query: search } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) });
+  const params = new URLSearchParams({ limit: String(limit), ...(wanted ? { type: wanted } : {}), ...(search ? { query: search } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) });
   const { data, error, reload } = useApi<Journal>(`journal?${params}`);
   const months = [...Map.groupBy(data?.entries ?? [], (e) => e.day.slice(0, 7))];
 
   if (open !== null) return <Detail id={open} onClose={() => (setOpen(null), reload())} />;
   return (
     <>
-      <header><h1>{t.tabs.history}</h1></header>
+      {top}
+      {(data?.types.length ?? 0) > 1 && (
+        <div className="chips">
+          <button aria-pressed={wanted === ""} onClick={() => setType("")}>{t.all}</button>
+          {data!.types.map((x) => <button key={x.type} aria-pressed={wanted === x.type} onClick={() => (setType(x.type), setLimit(100))}>{capital(x.type)} <small>{x.count}</small></button>)}
+        </div>
+      )}
       <div className="search">
         <Icon name="search" />
         <input type="search" placeholder={t.search_example} aria-label={t.search} value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -35,15 +41,9 @@ export function History() {
           <label>{t.to} <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></label>
         </div>
       )}
-      {(data?.types.length ?? 0) > 1 && (
-        <div className="chips">
-          <button aria-pressed={type === ""} onClick={() => setType("")}>{t.all}</button>
-          {data!.types.map((x) => <button key={x.type} aria-pressed={type === x.type} onClick={() => (setType(x.type), setLimit(100))}>{capital(x.type)} <small>{x.count}</small></button>)}
-        </div>
-      )}
       {error && <p className="alert">{error}</p>}
       {!data && !error && <p className="empty">{t.loading}</p>}
-      {data?.entries.length === 0 && <p className="empty">{query || from || to || type ? t.nothing_found : t.journal_empty}</p>}
+      {data?.entries.length === 0 && <p className="empty">{query || from || to || wanted ? t.nothing_found : t.journal_empty}</p>}
       {months.map(([month, entries], i) => (
         <div key={month}>
           <h2 className="group">{capital(monthName(`${month}-01`))}
@@ -79,7 +79,7 @@ function Detail({ id, onClose }: { id: number; onClose: () => void }) {
   const words = data?.said.filter((m) => m.source !== "watch") ?? [];
   return (
     <>
-      <button className="back" onClick={onClose}><Icon name="back" />{t.tabs.history}</button>
+      <button className="back" onClick={onClose}><Icon name="back" />{t.trends.journal}</button>
       {!data && <p className="empty">{error ?? t.loading}</p>}
       {data && (
         <>

@@ -1,22 +1,15 @@
 import { useState } from "react";
-import type { Body, Goal, Profile, Rank } from "../server/profile.ts";
-import type { Doc } from "../server/store.ts";
-import type { Trend } from "../server/trends.ts";
-import { amount, api, capital, measureName, monthName, shortDay, spoken, useApi } from "./client.ts";
-import { Confirm } from "./Confirm.tsx";
+import type { Body, Profile, Rank } from "../server/profile.ts";
+import { amount, spoken, useApi } from "./client.ts";
 import { Icon } from "./Icon.tsx";
+import { Correctable } from "./Known.tsx";
 import { t } from "./language.ts";
 import { LatestPhotos } from "./Photos.tsx";
 import { AboutYou } from "./Settings.tsx";
 import { type Shape, Silhouette, bellyOf } from "./Silhouette.tsx";
-import { Text } from "./Text.tsx";
-import { Traits } from "./Traits.tsx";
-import { Cards, Detail } from "./Trends.tsx";
 
 export function Me() {
   const { data, error, reload } = useApi<Profile>("profile");
-  const [open, setOpen] = useState<Trend | null>(null);
-  if (open) return <Detail trend={open} days={28} back={t.tabs.me} onClose={() => setOpen(null)} />;
   const asked = data?.missing.filter((m) => m !== "weight") ?? [];
   return (
     <>
@@ -42,39 +35,16 @@ export function Me() {
           {data.assessment && (
             <section>
               <h3>{t.me.assessment}</h3>
-              <Text>{data.assessment.body}</Text>
-              <p className="note below">{t.updated(shortDay(data.assessment.updated_at.slice(0, 10)), data.assessment.author === "person")}</p>
+              <Correctable doc={data.assessment} onChange={reload} />
             </section>
           )}
-          {(data.aim || data.goals.length > 0) && (
-            <>
-              <h2 className="group">{t.me.goals}</h2>
-              {data.aim && <section><h3>{data.aim.title}</h3><Text>{data.aim.body}</Text></section>}
-              <section className="rows goals">{data.goals.map((g) => <GoalRow key={`${g.name}${g.subject}`} goal={g} />)}</section>
-            </>
-          )}
-          <Traits />
-          {data.health.length > 0 && (
-            <>
-              <h2 className="group">{t.me.health} <small>{t.me.four_weeks}</small></h2>
-              <Cards trends={data.health} onOpen={(trend) => (setOpen(trend), scrollTo(0, 0))} />
-            </>
-          )}
-          {data.history && (
-            <>
-              <h2 className="group">{t.me.path}</h2>
-              <section>
-                <div className="chosen">
-                  <p><b>{amount(data.history.sessions)}</b><span>{t.me.sessions}</span></p>
-                  {data.history.hours > 0 && <p><b>{amount(data.history.hours)} <small>{"h"}</small></b><span>{t.me.hours}</span></p>}
-                </div>
-                <p className="note below">{t.me.since(monthName(data.history.since), data.history.types.map((x) => `${x.type} (${amount(x.count)})`).join(", "))}</p>
-              </section>
-            </>
-          )}
+          <a className="latest" href="#known">
+            <Icon name="known" />
+            <span><b>{t.traits.title}</b><span className="note">{t.coach_knows_note}</span></span>
+            <Icon name="next" />
+          </a>
         </>
       )}
-      <Known />
     </>
   );
 }
@@ -138,80 +108,5 @@ function RankCard({ rank: { grade, score, missing, axes } }: { rank: Rank }) {
         <p className="note">{t.me.grades.map((g) => `${g.letter} ${g.name}`).join(" · ")}</p>
       </details>
     </section>
-  );
-}
-
-function GoalRow({ goal: g }: { goal: Goal }) {
-  const shown = (value: number) => spoken({ name: g.name, value, unit: g.unit });
-  return (
-    <div>
-      <div>
-        <b>{measureName(g, true)}</b>
-        <span>{g.now === null || g.per ? "" : `${shown(g.now)} → `}<strong>{g.max === null ? shown(g.value) : t.range(shown(g.value), shown(g.max))}</strong>{g.per && ` ${t.me.per[g.per]}`}</span>
-      </div>
-      {g.progress !== null && <progress max={1} value={g.progress} aria-label={measureName(g)} />}
-      <p className="note">{[g.per && g.so_far !== null && t.me.so_far[g.per](shown(g.so_far)), g.per && g.now !== null && t.me.lately(shown(g.now)), !g.per && g.max === null && g.start !== null && g.start !== g.value && t.me.started(shown(g.start)), g.by && t.me.by(shortDay(g.by))].filter(Boolean).join(" · ")}</p>
-    </div>
-  );
-}
-
-function Known() {
-  const { data, error, reload } = useApi<Doc[]>("documents");
-  const [archives, setArchives] = useState(false);
-  const isArchive = (d: Doc) => !d.active || d.load === "search";
-  const order = { always: 0, session: 1, search: 2 };
-  const shown = (data ?? []).filter((d) => archives || !isArchive(d)).sort((a, b) => order[a.load] - order[b.load] || a.id - b.id);
-  const hidden = (data ?? []).filter(isArchive).length;
-  return (
-    <>
-      {error && <p className="alert">{error}</p>}
-      {shown.length > 0 && (
-        <>
-          <h2 className="group">{t.coach_knows}</h2>
-          <section className="documents">{shown.map((d) => <Document key={d.id} doc={d} onChange={reload} />)}</section>
-          <p className="note">{t.you_can_correct}</p>
-        </>
-      )}
-      {hidden > 0 && !archives && <button className="wide" onClick={() => setArchives(true)}>{t.see_archives(hidden)}</button>}
-    </>
-  );
-}
-
-/** The kinds the coach always uses have a name in each language. */
-const kindName = (kind: string) => capital((t.kinds as Record<string, string>)[kind.toLowerCase()] ?? kind);
-
-function Document({ doc, onChange }: { doc: Doc; onChange: () => void }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const [error, setError] = useState("");
-  const save = () =>
-    api("save", { method: "POST", body: { documents: [{ id: doc.id, body: draft }] } }).then(
-      () => (setDraft(null), setError(""), onChange()),
-      (e: Error) => setError(e.message),
-    );
-  return (
-    <details>
-      <summary><span><b>{doc.title}</b><span className="note">{kindName(doc.kind)}</span></span><Icon name="next" /></summary>
-      <p className="note">
-        {[t.updated(shortDay(doc.updated_at.slice(0, 10)), doc.author === "person"), doc.review_on && t.review_on(shortDay(doc.review_on))].filter(Boolean).join(". ")}
-      </p>
-      {draft === null ? (
-        <>
-          <Text>{doc.body}</Text>
-          <div className="actions">
-            <button onClick={() => setDraft(doc.body)}>{t.correct}</button>
-            <Confirm label={t.delete} question={t.delete_document(doc.title)} onConfirm={() => api("forget", { method: "POST", body: { documents: [doc.id] } }).then(onChange)} />
-          </div>
-        </>
-      ) : (
-        <>
-          <textarea aria-label={doc.title} value={draft} rows={Math.min(24, draft.split("\n").length + 4)} onChange={(e) => setDraft(e.target.value)} />
-          {error && <p className="alert">{error}</p>}
-          <div className="actions">
-            <button className="primary" onClick={save}>{t.save}</button>
-            <button className="quiet" onClick={() => setDraft(null)}>{t.cancel}</button>
-          </div>
-        </>
-      )}
-    </details>
   );
 }

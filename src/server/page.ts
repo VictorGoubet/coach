@@ -12,6 +12,8 @@ export type ResolvedView =
   | { type: "text"; title: string; body: string }
   | { type: "error"; title: string; message: string };
 
+export type ShownView = { id: number } & ResolvedView;
+
 export interface PageData {
   name: string;
   today: string;
@@ -21,7 +23,8 @@ export interface PageData {
   planned_tomorrow: Planned[];
   sources: SourceStatus[];
   watch: WatchToday | null;
-  views: ({ id: number } & ResolvedView)[];
+  /** The ones without figures: those are in Stats. */
+  views: ShownView[];
   last_backup: string | null;
 }
 
@@ -60,6 +63,21 @@ async function resolve(store: Store, spec: ViewSpec): Promise<ResolvedView> {
   }
 }
 
+/** What the coach chose to show: figures in Stats, the rest in Today. */
+export async function views(store: Store, figures: boolean): Promise<ShownView[]> {
+  const found: ShownView[] = [];
+  for (const v of await store.views()) {
+    if (["line", "bars", "number"].includes(v.spec.type) !== figures) continue;
+    try {
+      found.push({ id: v.id, ...(await resolve(store, v.spec)) });
+    } catch (error) {
+      if (!(error instanceof UserError)) throw error;
+      found.push({ id: v.id, type: "error", title: v.spec.title, message: error.message });
+    }
+  }
+  return found;
+}
+
 export async function page(store: Store): Promise<PageData> {
   const today = await store.today();
   const monday = weekStart(today);
@@ -67,14 +85,6 @@ export async function page(store: Store): Promise<PageData> {
   const on = (day: string) => visible.filter((p) => p.start <= day && p.end >= day);
   const backup = await store.db.get<{ at: string | null }>("SELECT max(at) AS at FROM backup_run");
   const [done, watch] = [await store.withCards(await store.entries(monday, today)), await store.watchFigures(monday, today)];
-  const views: PageData["views"] = [];
-  for (const v of await store.views())
-    try {
-      views.push({ id: v.id, ...(await resolve(store, v.spec)) });
-    } catch (error) {
-      if (!(error instanceof UserError)) throw error;
-      views.push({ id: v.id, type: "error", title: v.spec.title, message: error.message });
-    }
   return {
     name: (await store.person()).name,
     today,
@@ -90,7 +100,7 @@ export async function page(store: Store): Promise<PageData> {
     planned_tomorrow: on(addDays(today, 1)).filter((p) => p.start === p.end),
     sources: await sourceStatus(store.db),
     watch: await store.watchToday(),
-    views,
+    views: await views(store, false),
     last_backup: backup?.at ?? null,
   };
 }

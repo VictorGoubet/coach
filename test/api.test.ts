@@ -144,5 +144,6 @@ test("the page keeps working when a view can no longer be drawn", async () => {
   });
   await store.forget({ measures: [(await store.measures())[0]!.id] });
   const data = (await (await app.request("/api/page", { headers: bearer })).json()) as { views: { type: string }[] };
-  assert.deepEqual(data.views.map((v) => v.type), ["error", "text"]);
+  const figures = (await (await app.request("/api/evolution", { headers: bearer })).json()) as typeof data;
+  assert.deepEqual([figures.views.map((v) => v.type), data.views.map((v) => v.type)], [["error"], ["text"]]);
 });

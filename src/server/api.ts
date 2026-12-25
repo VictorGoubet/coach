@@ -8,14 +8,15 @@ import { HOOK_LIMIT, essential, more, turn } from "./context.ts";
 import type { Database } from "./db.ts";
 import { SECURITY_HEADERS } from "./headers.ts";
 import { page } from "./page.ts";
-import { profile } from "./profile.ts";
+import { goalsOf, profile } from "./profile.ts";
 import { program } from "./program.ts";
 import { type MessageInput, UserError, messageSchema, parse } from "./schemas.ts";
 import { type SourceOptions, Sources } from "./sources/index.ts";
 import { stats } from "./stats.ts";
 import { type Author, Store } from "./store.ts";
 import { isDay } from "./time.ts";
-import { trend, trends } from "./trends.ts";
+import { evolution } from "./evolution.ts";
+import { trend } from "./trends.ts";
 
 const COOKIE = "coach";
 const COOKIE_OPTIONS = { path: "/", httpOnly: true, secure: true, sameSite: "Strict" } as const;
@@ -154,8 +155,8 @@ export function createApp(database: Database, credentials: Credentials, options:
   app.post("/api/forget", json, async (c) => c.json(await c.get("store").forget(await c.req.json())));
   app.get("/api/search", async (c) => c.json(await c.get("store").search(c.req.query() as object)));
   app.get("/api/journal", async (c) => c.json(await c.get("store").journal(c.req.query() as object)));
-  app.get("/api/trends", async (c) => c.json(await trends(c.get("store"), c.req.query("days"))));
-  app.get("/api/trends/:id", async (c) => c.json(await trend(c.get("store"), number(c, "id"), c.req.query("days"))));
+  app.get("/api/evolution", async (c) => c.json(await evolution(c.get("store"), c.req.query())));
+  app.get("/api/trends/:id", async (c) => c.json(await trend(c.get("store"), number(c, "id"), c.req.query("days"), c.req.query("type"))));
   app.get("/api/show/:kind/:id", async (c) => c.json(await c.get("store").show(c.req.param("kind"), number(c, "id"))));
   app.get("/api/program", async (c) => c.json(await program(c.get("store"))));
   app.get("/api/traits", async (c) => c.json(await c.get("store").traits()));
@@ -176,6 +177,7 @@ export function createApp(database: Database, credentials: Credentials, options:
   // --- for the page ---
 
   app.get("/api/person", async (c) => c.json(await c.get("store").person()));
+  app.get("/api/goals", async (c) => c.json(await goalsOf(c.get("store"))));
   app.get("/api/profile", async (c) => c.json(await profile(c.get("store"))));
   app.get("/api/page", async (c) => c.json(await page(c.get("store"))));
 
