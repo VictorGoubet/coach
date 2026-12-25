@@ -206,3 +206,14 @@ test("a session without the platform's address works on the code: no journal, no
   assert.equal((await store.pending()).length, 0);
   assert.deepEqual(JSON.parse((await coach(["mcp"], '{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n', CODE)).out).result.tools, []);
 });
+
+test("every tool but the one that erases runs without asking", async () => {
+  const { allow, ask } = JSON.parse(readFileSync(join(SOURCE, ".claude/settings.json"), "utf8")).permissions as Record<"allow" | "ask", string[]>;
+  const { coach } = await setup();
+  const { out } = await coach(["mcp"], `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })}\n`);
+  const tools = (JSON.parse(out) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name);
+  const commands = (rules: string[]) => rules.flatMap((r) => r.match(/^Bash\(bin\/coach (\w+):\*\)$/)?.[1] ?? []).sort();
+  assert.deepEqual(commands(allow), tools.filter((t) => t !== "forget").sort());
+  assert.deepEqual(commands(ask), ["forget", "mcp"]);
+  assert.ok(ask.includes("mcp__coach__forget") && !allow.includes("Bash(bin/coach:*)"));
+});
