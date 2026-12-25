@@ -17,9 +17,6 @@ uses them to show beautiful tracking.
 7. **Phone first.**
 8. **Interchangeable model**, Claude first. It must accept images.
 
-## First user
-- Physical goal: to be defined during setup.
-
 ## What would be a failure (proposed)
 - Having to fill in forms.
 - A coach that forgets, or that asks again a question already answered.

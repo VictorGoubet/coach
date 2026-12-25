@@ -58,12 +58,12 @@ test("a dish fills the day, portion by portion, as a range", async () => {
 });
 
 test("a pain keeps one level a day, with its place and side", async () => {
-  const saved = await t.store.save({ events: [{ title: "Mollet douloureux", start: "2026-12-20", end: null, effect: "adapt", pain: { place: "mollet", side: "left", level: 6, day: "2026-12-20" } }] });
+  const saved = await t.store.save({ events: [{ title: "Mollet douloureux", start: "2026-12-20", end: null, effect: "adapt", pain: { place: "mollet", side: "right", level: 6, day: "2026-12-20" } }] });
   const id = t.ids(saved, "events")[0]!;
   await t.store.save({ events: [{ id, pain: { level: 4 } }] });
   await t.store.save({ events: [{ id, pain: { level: 3 } }] });
-  assert.deepEqual((await t.store.events())[0]!.pain, { place: "mollet", side: "left", levels: [{ day: "2026-12-20", level: 6 }, { day: TODAY, level: 3 }] });
-  assert.match(await essential(t.store), /Hurts: mollet, left side, out of 10: 6 on .*3 on /);
+  assert.deepEqual((await t.store.events())[0]!.pain, { place: "mollet", side: "right", levels: [{ day: "2026-12-20", level: 6 }, { day: TODAY, level: 3 }] });
+  assert.match(await essential(t.store), /Hurts: mollet, right side, out of 10: 6 on .*3 on /);
   await assert.rejects(t.store.save({ events: [{ title: "Mal", effect: "none", pain: { level: 3 } }] }), /where it hurts/);
 });
 

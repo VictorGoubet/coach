@@ -5,7 +5,7 @@ import { addDays } from "../src/server/time.ts";
 import { fakeStore } from "./helpers.ts";
 
 const run = (start: string) => ({ title: "Run 10 km", type: "run", start, silence: "done" as const, content: "Easy pace" });
-const constraints = { kind: "constraints", title: "Constraints", body: "Fixed volume: 2 × 8 km and 1 × 1 h.", load: "always" as const };
+const constraints = { kind: "constraints", title: "Constraints", body: "Fixed volume: 4 × 2 km and 3 × 45 min.", load: "always" as const };
 
 test("a first start asks for the setup and knows the date", async () => {
   const text = await essential((await fakeStore()).store);
@@ -20,7 +20,7 @@ test("today, tomorrow and the constraints are there", async () => {
   assert.match(text, /Coach context for Alex/);
   assert.match(text, /## Today\n- \[planned 1\].*Run 10 km \(planned\)\nEasy pace/);
   assert.match(text, /## Tomorrow\n- \[planned 2\].*Strength B/);
-  assert.match(text, /Fixed volume: 2 × 8 km/);
+  assert.match(text, /Fixed volume: 4 × 2 km/);
   assert.doesNotMatch(text, /FIRST START|program ends/);
 });
 
@@ -80,7 +80,7 @@ test("five years of data still fit in a hook, with the essentials", async () => 
   const text = await essential(store);
   assert.ok(performance.now() - started < 1000, "context must stay fast");
   assert.ok(text.length <= HOOK_LIMIT, `${text.length} characters`);
-  assert.match(text, /Fixed volume: 2 × 8 km and 1 × 1 h\./);
+  assert.match(text, /Fixed volume: 4 × 2 km and 3 × 45 min\./);
   assert.match(text, /## Today\n- \[planned/);
   assert.match(text, /## Tomorrow\n- \[planned/);
   assert.match(text, /more: show document 2/);

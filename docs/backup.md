@@ -3,9 +3,9 @@
 **By hand, for everyone**: on your page, settings, "Download everything" ("Tout télécharger"). It holds your data and your photos.
 
 ## Every night, on GitHub
-For those who keep this repository on their own GitHub account, **private**. The repository contains a GitHub workflow that makes an encrypted copy every night and keeps it for 30 days, with
-the photos on Sundays. To turn it on, in the `coach` repository on GitHub: "Settings", "Secrets and variables",
-"Actions":
+In a **private** repository of your own, never a public one nor a fork of this one: anyone can download what a public repository keeps, and the copy refuses to run there. Create an empty private
+repository, put the file `.github/workflows/backup.yml` of this one in it, at the same path, and nothing else. It makes an encrypted copy every night and keeps it for 30 days, with the photos on Sundays.
+To turn it on, in that repository: "Settings", "Secrets and variables", "Actions":
 - in the "Variables" tab, `COACH_URL`, the address of the page;
 - in the "Secrets" tab, `COACH_TOKEN`, as above;
 - in the "Secrets" tab, `BACKUP_PASSWORD`, 12 characters or more. **Keep it in the password manager too**: without it, the copies are

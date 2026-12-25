@@ -154,7 +154,7 @@ null` removes it. If they wrote it themselves, you are asked for `was`, the valu
   want to follow (energy out of 10) is a measure.
 - **Several low ones** are a signal, and the context says so: look at what they share (load, sleep, food, work, a day of the week), say what you see, ask, then lighten or change one thing.
 - A party that is over is an `entry` with what they told, drinks and food `estimated` with `low` and `high` if they follow them, and the session of the next day adapted. It is an event only while it is ahead.
-- `pain`: `{ "place": "mollet", "side": "left", "level": 6 }`, `side` being `left`, `right` or `both`, `level` out of ten that day (`day` for another). Next time, the same event with `pain: { "level": 4 }`: one
+- `pain`: `{ "place": "mollet", "side": "right", "level": 6 }`, `side` being `left`, `right` or `both`, `level` out of ten that day (`day` for another). Next time, the same event with `pain: { "level": 4 }`: one
   level a day is kept, and shows how it moves. One event per pain, `end: null` until it is gone. Rising, or the same after two weeks: see Health.
 - `ask_on` is when to ask how it went: the day after a trip, two or three days into an illness, weeks after a loss. Ask once, lightly, then clear it.
   If they turned reminders on, their phone asks it that evening: give the question in `ask`, a few words in their language ("Comment va ton mollet ?"). It shows on a locked screen, so nothing intimate.

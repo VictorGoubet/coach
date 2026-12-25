@@ -1,6 +1,6 @@
 # Decisions
 
-## Decided by the owner
+## Decided
 - All the coaching logic goes through an LLM, with an interchangeable model (Claude to start with).
 - Generic schemas, no sport hard-coded.
 - The platform is the long-term memory and the tracking page; the coach is Claude.
@@ -9,14 +9,14 @@
 - Without information: session done, nutrition unknown. See [time.md](../time.md).
 - Nutrition module that can be turned on.
 - Daily use from the phone.
-- Design first, implementation next. Personal GitHub repository.
+- Design first, implementation next.
 - Spec v1 approved on 2026-12-24.
 - 100% free hosting, easy to deploy by anyone. The server at home as a fallback.
 - Connection to Garmin Connect.
 - Really any sport activity, not only running.
 - A page that is "both sexy and well designed, Apple style", easy to understand, not cluttered.
 - A single repository for the application and the coach. See section 4 of [spec-v1.md](spec-v1.md).
-- Commits are in his name only, without a co-author.
+- Commits are in the name of the person who makes them only, without a co-author.
 - Voice means dictation with the microphone, not voice conversation.
 - Everything in the repository is in English: code, comments, file names, documentation. The app and the coach
   speak the language chosen by the person, French by default, English available.
