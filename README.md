@@ -25,7 +25,7 @@ Coach turns the AI agent you already use, such as Claude Code or Codex, into a p
 - **It remembers for years.** It keeps learning about you and your habits, and nothing gets lost between conversations.
 - **It adapts to your life.** When something comes up, say it in your own words and the plan changes.
 - **It relies on science.** Its advice comes from [about 500 papers](knowledge/README.md), mostly meta-analyses. When it does not know, it looks for new ones.
-- **It does not guess your numbers.** Totals and trends are computed from your database.
+- **It checks that the plan works.** It compares your results with your goal, and changes the plan with you when you stop improving.
 - **It connects to your devices.** Garmin for now, and others can be added.
 
 ## Quick start
