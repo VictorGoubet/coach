@@ -177,11 +177,12 @@ test("the person is asked how it went once, at the end of the day, on the browse
   const app = createApp(t.database, { token: TOKEN, password: PASSWORD }, { clock: () => t.clock.now, sources: { fetch } });
   const login = await app.request("/api/login", { method: "POST", body: JSON.stringify({ password: PASSWORD }) });
   const person = { Cookie: login.headers.get("set-cookie")!.split(";")[0]!, "X-Coach": "1" };
-  const subscription = { endpoint: "https://push.example/abc", keys: { p256dh: browser.getPublicKey("base64url"), auth: auth.toString("base64url") } };
+  const subscription = { endpoint: "https://fcm.googleapis.com/fcm/send/abc", keys: { p256dh: browser.getPublicKey("base64url"), auth: auth.toString("base64url") } };
   const post = (headers: Record<string, string>, body: object = subscription) => app.request("/api/notifications", { method: "POST", headers, body: JSON.stringify(body) });
   assert.equal((await post({})).status, 401);
   assert.equal((await post({ Authorization: `Bearer ${TOKEN}` })).status, 401, "the coach cannot turn them on");
-  assert.equal((await post(person, { ...subscription, endpoint: "http://10.0.0.1/" })).status, 400);
+  for (const endpoint of ["http://fcm.googleapis.com/a", "https://10.0.0.1/", "https://fcm.googleapis.com:8443/", "https://a@fcm.googleapis.com/", "https://fcm.googleapis.com.evil.example/", "nothing"])
+    assert.equal((await post(person, { ...subscription, endpoint })).status, 400, endpoint);
   assert.equal((await post(person)).status, 200);
   assert.equal(received.length, 1);
 

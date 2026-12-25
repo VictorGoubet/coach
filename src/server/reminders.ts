@@ -15,8 +15,16 @@ export interface Sending {
   fetch: typeof fetch;
 }
 
+/** The services browsers use: the server writes to no other address. */
+const SERVICES = [/^(fcm|android)\.googleapis\.com$/, /^jmt17\.google\.com$/, /^([a-z0-9-]+\.)*push\.services\.mozilla\.com$/, /^([a-z0-9-]+\.)*push\.apple\.com$/, /^([a-z0-9-]+\.)+notify\.windows\.com$/];
+function isService(value: string): boolean {
+  if (!URL.canParse(value)) return false;
+  const { protocol, hostname, port, username, password } = new URL(value);
+  return protocol === "https:" && !port && !username && !password && SERVICES.some((s) => s.test(hostname));
+}
+
 const subscription = z.object({
-  endpoint: z.url({ protocol: /^https$/ }).max(2000),
+  endpoint: z.string().max(2000).refine(isService, "unknown notification service"),
   keys: z.object({ p256dh: z.string().regex(/^[\w-]{87}=?$/), auth: z.string().regex(/^[\w-]{22}(==)?$/) }),
 });
 
