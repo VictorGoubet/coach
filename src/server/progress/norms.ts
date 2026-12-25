@@ -150,10 +150,31 @@ const GRIP: Record<Sex, [number, number][]> = {
 };
 /** The strongest hands, close to 100 kg for men and 65 for women. */
 const GRIP_BEST: Record<Sex, number> = { male: 100, female: 65 };
-export function gripStanding(kilos: number, age: number, sex: Sex): Standing {
-  const [mean, spread] = GRIP[sex][decade(age, 5)]!;
-  return standing(kilos, [[mean - 3 * spread, 0], ...([[-1.645, 5], [-0.674, 25], [0, 50], [0.674, 75], [1.645, 95], [2.326, 99]] as const).map(([z, share]): [number, number] => [mean + z * spread, share])], GRIP_BEST[sex]);
+export const gripStanding = (kilos: number, age: number, sex: Sex) => bell(kilos, GRIP[sex][decade(age, 5)]!, GRIP_BEST[sex]);
+
+/** From a mean and a spread. */
+function bell(value: number, [mean, spread]: [number, number], best: number): Standing {
+  return standing(value, [[mean - 3 * spread, 0], ...([[-1.645, 5], [-0.674, 25], [0, 50], [0.674, 75], [1.645, 95], [2.326, 99]] as const).map(([z, share]): [number, number] => [mean + z * spread, share])], best);
 }
+
+/** The mean and the spread of two reaches, in centimetres, by decade from 20 to 64: 726 Norwegians, BMC Sports Sci Med Rehabil 8:37, 2016. */
+const REACH: Record<"toes" | "back", Record<Sex, [number, number][]>> = {
+  // Past the feet, which the paper puts at 23 cm.
+  toes: {
+    male: [[-2.2, 11], [-1.9, 12.2], [-2.8, 12.6], [-6.5, 11.8], [-6.2, 10.9]],
+    female: [[1.4, 14.8], [6, 14.3], [-0.7, 13.1], [0.8, 10.6], [-0.9, 13.1]],
+  },
+  // How far the fingers overlap behind the back, the mean of both sides.
+  back: {
+    male: [[-0.2, 8.9], [-3.1, 10], [-7.7, 10.2], [-11, 10], [-16.6, 10.9]],
+    female: [[1.1, 7.8], [1.8, 8], [-2.2, 8.7], [-5.2, 7.2], [-5.8, 8]],
+  },
+};
+/** No record is kept of these: folded flat with the forearms past the feet, and one hand well past the other. */
+const REACH_BEST = { toes: 50, back: 30 };
+/** From there on, more range does nothing for health: the page asks for no more. */
+export const REACH_ENOUGH = { toes: 10, back: 5 };
+export const reachStanding = (part: "toes" | "back", reach: number, age: number, sex: Sex) => bell(reach, REACH[part][sex][decade(age, 5)]!, REACH_BEST[part]);
 
 /**
  * The share of the speed of one hour kept over two, among 1,022 people who ran a marathon: worked out from how far each was from the time their shorter

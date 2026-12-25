@@ -224,7 +224,7 @@ function followed(measures: MeasureRow[]): string {
 /** The figures behind the check-up the person sees, so that what the coach writes agrees with them. */
 const PARTS: Record<PartKey, string> = {
   oxygen: "VO2 max", stamina: "speed kept over two hours next to one", heart: "resting heart", push: "pushing, as a bench press", pull: "pulling, as a barbell row", legs: "legs, as a squat",
-  grip: "grip", jump: "jump", lean: "lean mass over height squared", fat: "body fat",
+  grip: "grip", jump: "jump", toes: "reach past the toes", back: "hands behind the back", lean: "lean mass over height squared", fat: "body fat",
 };
 
 function checkUp({ person, age, minor, missing, body, rank, goals }: Profile, language: Person["language"]): string[] {

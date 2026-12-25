@@ -4,7 +4,7 @@ import type { Store } from "../data/store.ts";
 import { watchKey } from "../data/vocabulary.ts";
 import { bucketStart } from "../time.ts";
 import {
-  LEAN_INDEX, type LiftPart, SAID_IN, STAMINA_BEST, type Standing, fatFromBmi, fatFromTape, fatStanding, gripStanding, healthyFat, heartStanding, jumpStanding, leanStanding, staminaStanding,
+  LEAN_INDEX, type LiftPart, REACH_ENOUGH, SAID_IN, STAMINA_BEST, type Standing, fatFromBmi, fatFromTape, fatStanding, gripStanding, healthyFat, heartStanding, jumpStanding, leanStanding, reachStanding, staminaStanding,
   strengthStanding, vo2Standing,
 } from "./norms.ts";
 import { type Effort, staminaOf } from "./stamina.ts";
@@ -29,8 +29,8 @@ export interface Body {
   scale: { key: WatchKey; value: number; unit: string }[];
 }
 /** What the body can do and is today. Habits lead there, and have their place elsewhere. */
-export type AxisKey = "endurance" | "strength" | "power" | "body";
-export type PartKey = "oxygen" | "stamina" | "heart" | LiftPart | "grip" | "jump" | "lean" | "fat";
+export type AxisKey = "endurance" | "strength" | "power" | "mobility" | "body";
+export type PartKey = "oxygen" | "stamina" | "heart" | LiftPart | "grip" | "jump" | "toes" | "back" | "lean" | "fat";
 /** One thing measured, against the people it can be compared with. */
 export interface Part {
   key: PartKey;
@@ -106,6 +106,7 @@ const AXES: Record<AxisKey, Partial<Record<PartKey, number>>> = {
   endurance: { oxygen: 3, stamina: 2, heart: 1 },
   strength: { push: 2, pull: 2, legs: 2, grip: 1 },
   power: { jump: 2 },
+  mobility: { toes: 2, back: 2 },
   body: { lean: 2, fat: 2 },
 };
 /** What weighs less only refines: alone, it does not speak for the whole. */
@@ -226,6 +227,10 @@ async function rankOf(store: Store, sex: Person["sex"], age: number, body: Body 
   if (grip) add("grip", grip, "kg", (x) => gripStanding(x, age, sex), { by: 1, limit: Infinity });
   const jump = await latest("jump");
   if (jump) add("jump", jump, "cm", (x) => jumpStanding(x, age, sex), { by: 1, limit: Infinity });
+  for (const part of ["toes", "back"] as const) {
+    const reach = await latest(`${part}_reach`);
+    if (reach !== null) add(part, reach, "cm", (x) => reachStanding(part, x, age, sex), { by: 1, limit: Math.max(reach, REACH_ENOUGH[part]) });
+  }
   // Inside what is healthy, the page never asks for less fat.
   if (body) {
     const [low, high] = body.healthy;

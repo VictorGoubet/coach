@@ -7,7 +7,7 @@ import type { SaveInput } from "../src/server/data/schemas.ts";
 import { forget } from "../src/server/memory/forget.ts";
 import { save } from "../src/server/memory/save.ts";
 import { evolution } from "../src/server/progress/evolution.ts";
-import { fatFromBmi, fatFromTape, fatStanding, gripStanding, heartStanding, jumpStanding, leanStanding, staminaStanding, strengthStanding, vo2Standing } from "../src/server/progress/norms.ts";
+import { fatFromBmi, fatFromTape, fatStanding, gripStanding, heartStanding, jumpStanding, leanStanding, reachStanding, staminaStanding, strengthStanding, vo2Standing } from "../src/server/progress/norms.ts";
 import { type PartKey, type Profile, profile } from "../src/server/progress/profile.ts";
 import { addDays } from "../src/server/time.ts";
 import { fakeStore } from "./helpers.ts";
@@ -36,7 +36,7 @@ test("the norms give what their sources print", () => {
 });
 
 test("the same rarity gives the same points, and only the best in the world get them all", () => {
-  const middle = [fatStanding(26.1, 30, "male"), fatStanding(37.8, 30, "female"), leanStanding(18.9, "male"), leanStanding(15.4, "female"), heartStanding(65, "male"), jumpStanding(48, 25, "male"), jumpStanding(30.2, 35, "female"), gripStanding(58.8, 35, "male"), staminaStanding(92.4)];
+  const middle = [fatStanding(26.1, 30, "male"), fatStanding(37.8, 30, "female"), leanStanding(18.9, "male"), leanStanding(15.4, "female"), heartStanding(65, "male"), jumpStanding(48, 25, "male"), jumpStanding(30.2, 35, "female"), gripStanding(58.8, 35, "male"), staminaStanding(92.4), reachStanding("toes", -2.8, 45, "male"), reachStanding("back", 1.8, 35, "female")];
   assert.deepEqual(middle.map((s) => [s.ahead, Math.round(s.score)]), middle.map(() => [50, 30]));
   assert.deepEqual([leanStanding(32, "male"), leanStanding(26, "female"), heartStanding(38, "female")].map((s) => s.score), [100, 100, 100]);
   assert.ok(leanStanding(25, "male").score < 85, "very muscular is still far from Mr Olympia");
@@ -75,7 +75,7 @@ test("a rank needs enough to compare, and only counts what is known", async () =
   const [oxygen, heart] = rank.axes[0]!.parts;
   assert.ok(Math.abs(rank.axes[0]!.score - (oxygen!.score * 3 + heart!.score) / 4) <= 1, "the most telling part counts more");
   assert.ok(rank.grade >= 0 && rank.grade < rank.ladder.length && (rank.next!.missing > 0 || rank.unproven > 0));
-  assert.deepEqual(rank.unknown, [{ key: "strength", unknown: ["push", "pull", "legs", "grip"] }, { key: "power", unknown: ["jump"] }]);
+  assert.deepEqual(rank.unknown, [{ key: "strength", unknown: ["push", "pull", "legs", "grip"] }, { key: "power", unknown: ["jump"] }, { key: "mobility", unknown: ["toes", "back"] }]);
   assert.equal(LANGUAGES.fr.me.grades.length, rank.ladder.length);
   assert.equal(LANGUAGES.en.me.grades.length, rank.ladder.length);
 });
@@ -220,4 +220,12 @@ test("the build goes with the last photo it was read in", async () => {
   await save(store, { person: { shape: { shoulders: 1.1 } } });
   await forget(store, { photos: (await store.photos()).map((p) => p.id) });
   assert.equal((await store.person()).shape, null);
+});
+
+test("fingers that just reach the toes count, and nobody supple is asked for more", async () => {
+  const { store } = await fakeStore();
+  const reach: SaveInput["measures"] = ["toucher ses pieds", "mains dans le dos"].map((name) => ({ name, unit: "cm", daily: "max" }));
+  await save(store, { person, measures: [...measures!, ...reach], entries: [said("2026-12-20", ["poids", 80], ["masse grasse", 15], ["VO2 max", 50], ["toucher ses pieds", 0], ["mains dans le dos", 8])] });
+  const { parts } = (await profile(store)).rank!.axes.find((a) => a.key === "mobility")!;
+  assert.deepEqual(parts.map((x) => [x.key, x.value, x.step === null]), [["toes", 0, false], ["back", 8, true]]);
 });
