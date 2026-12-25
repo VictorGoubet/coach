@@ -4,7 +4,7 @@ import type { Store } from "../data/store.ts";
 import { watchKey } from "../data/vocabulary.ts";
 import { bucketStart } from "../time.ts";
 import {
-  ANKLES_ENOUGH, HEALTHY_WAIST, LEAN_INDEX, type LiftPart, REACH_ENOUGH, SAID_IN, STAMINA_BEST, type Standing, anklesStanding, chairStanding, fatFromBmi, fatFromTape, fatStanding, gripStanding, healthyFat, heartStanding, jumpStanding, leanStanding, longJumpStanding, reachStanding, staminaStanding,
+  ANKLES_ENOUGH, HEALTHY_WAIST, LEAN_INDEX, type LiftPart, REACH_ENOUGH, SAID_IN, STAMINA_BEST, type Standing, anklesStanding, chairStanding, fatFromBmi, fatFromTape, fatStanding, gripStanding, healthyFat, heartStanding, jumpStanding, leanStanding, longJumpStanding, reachStanding, sprintStanding, staminaStanding,
   strengthStanding, vo2Standing, waistStanding,
 } from "./norms.ts";
 import { type Effort, staminaOf } from "./stamina.ts";
@@ -30,7 +30,7 @@ export interface Body {
 }
 /** What the body can do and is today. Habits lead there, and have their place elsewhere. */
 export type AxisKey = "endurance" | "strength" | "power" | "mobility" | "body";
-export type PartKey = "oxygen" | "stamina" | "heart" | LiftPart | "grip" | "jump" | "long_jump" | "chair" | "toes" | "back" | "ankles" | "hips" | "lean" | "fat" | "waist";
+export type PartKey = "oxygen" | "stamina" | "heart" | LiftPart | "grip" | "jump" | "long_jump" | "sprint" | "chair" | "toes" | "back" | "ankles" | "hips" | "wrists" | "lean" | "fat" | "waist";
 /** One thing measured, against the people it can be compared with. */
 export interface Part {
   key: PartKey;
@@ -105,8 +105,8 @@ const TIERS = 3;
 const AXES: Record<AxisKey, Partial<Record<PartKey, number>>> = {
   endurance: { oxygen: 3, stamina: 2, heart: 1 },
   strength: { push: 2, pull: 2, legs: 2, grip: 1 },
-  power: { jump: 2, long_jump: 2, chair: 1 },
-  mobility: { toes: 2, back: 2, ankles: 2, hips: 0 },
+  power: { jump: 2, long_jump: 2, sprint: 2, chair: 1 },
+  mobility: { toes: 2, back: 2, ankles: 2, hips: 0, wrists: 0 },
   body: { lean: 2, fat: 2, waist: 1 },
 };
 /** What weighs less only refines: alone, it does not speak for the whole. */
@@ -229,12 +229,16 @@ async function rankOf(store: Store, { sex, height }: Person, age: number, body: 
   if (jump) add("jump", jump, "cm", (x) => jumpStanding(x, age, sex), { by: 1, limit: Infinity });
   const long = await latest("long_jump");
   if (long) add("long_jump", long, "cm", (x) => longJumpStanding(x, age, sex), { by: 5, limit: Infinity });
+  const sprint = await latest("sprint");
+  if (sprint) add("sprint", sprint, "s", (x) => sprintStanding(x, age, sex), { by: -0.1, limit: 0, rough: true });
   const chair = await latest("chair_rises");
   if (chair && height) add("chair", chair, "s", (x) => chairStanding(x, height, age, sex), { by: -0.1, limit: Math.min(chair, 4) });
   const ankles = await latest("ankle_reach");
   if (ankles !== null) add("ankles", ankles, "cm", (x) => anklesStanding(x, age, sex), { by: 0.5, limit: Math.max(ankles, ANKLES_ENOUGH) });
-  const hips = await latest("hip_opening");
-  if (hips !== null) found.set("hips", { key: "hips", score: 0, ahead: 0, value: hundredth(hips), unit: "cm", rough: false, ask: [], step: null });
+  for (const [key, measure, unit] of [["hips", "hip_opening", "cm"], ["wrists", "wrist_bend", "°"]] as const) {
+    const value = await latest(measure);
+    if (value !== null) found.set(key, { key, score: 0, ahead: 0, value: hundredth(value), unit, rough: false, ask: [], step: null });
+  }
   const waist = body && height && (await latest("waist"));
   if (waist) {
     const share = (100 * waist) / height;

@@ -7,7 +7,7 @@ import type { SaveInput } from "../src/server/data/schemas.ts";
 import { forget } from "../src/server/memory/forget.ts";
 import { save } from "../src/server/memory/save.ts";
 import { evolution } from "../src/server/progress/evolution.ts";
-import { anklesStanding, chairStanding, fatFromBmi, fatFromTape, fatStanding, gripStanding, heartStanding, jumpStanding, leanStanding, longJumpStanding, reachStanding, staminaStanding, strengthStanding, vo2Standing, waistStanding } from "../src/server/progress/norms.ts";
+import { anklesStanding, chairStanding, fatFromBmi, fatFromTape, fatStanding, gripStanding, heartStanding, jumpStanding, leanStanding, longJumpStanding, reachStanding, sprintStanding, staminaStanding, strengthStanding, vo2Standing, waistStanding } from "../src/server/progress/norms.ts";
 import { type PartKey, type Profile, profile } from "../src/server/progress/profile.ts";
 import { addDays } from "../src/server/time.ts";
 import { fakeStore } from "./helpers.ts";
@@ -38,6 +38,8 @@ test("the norms give what their sources print", () => {
 test("the same rarity gives the same points, and only the best in the world get them all", () => {
   const middle = [fatStanding(26.1, 30, "male"), fatStanding(37.8, 30, "female"), leanStanding(18.9, "male"), leanStanding(15.4, "female"), heartStanding(65, "male"), jumpStanding(48, 25, "male"), jumpStanding(30.2, 35, "female"), gripStanding(58.8, 35, "male"), staminaStanding(92.4), reachStanding("toes", -2.8, 45, "male"), reachStanding("back", 1.8, 35, "female"), longJumpStanding(216.9, 32, "male"), anklesStanding(11.4, 35, "female"), waistStanding(56.9, 35, "male")];
   assert.deepEqual(middle.map((s) => [s.ahead, Math.round(s.score)]), middle.map(() => [50, 30]));
+  assert.equal(sprintStanding(7.42, 20, "male").ahead, 50);
+  assert.ok(sprintStanding(8, 45, "male").ahead > sprintStanding(8, 25, "male").ahead, "the same time is worth more later in life");
   assert.equal(chairStanding(6.55, 178, 25, "male").ahead, 50);
   assert.equal(waistStanding(38, 30, "male").score, 100, "a waist below what is healthy gains nothing");
   assert.deepEqual([leanStanding(32, "male"), leanStanding(26, "female"), heartStanding(38, "female")].map((s) => s.score), [100, 100, 100]);
@@ -77,7 +79,7 @@ test("a rank needs enough to compare, and only counts what is known", async () =
   const [oxygen, heart] = rank.axes[0]!.parts;
   assert.ok(Math.abs(rank.axes[0]!.score - (oxygen!.score * 3 + heart!.score) / 4) <= 1, "the most telling part counts more");
   assert.ok(rank.grade >= 0 && rank.grade < rank.ladder.length && (rank.next!.missing > 0 || rank.unproven > 0));
-  assert.deepEqual(rank.unknown, [{ key: "strength", unknown: ["push", "pull", "legs", "grip"] }, { key: "power", unknown: ["jump", "long_jump", "chair"] }, { key: "mobility", unknown: ["toes", "back", "ankles", "hips"] }]);
+  assert.deepEqual(rank.unknown, [{ key: "strength", unknown: ["push", "pull", "legs", "grip"] }, { key: "power", unknown: ["jump", "long_jump", "sprint", "chair"] }, { key: "mobility", unknown: ["toes", "back", "ankles", "hips", "wrists"] }]);
   assert.equal(LANGUAGES.fr.me.grades.length, rank.ladder.length);
   assert.equal(LANGUAGES.en.me.grades.length, rank.ladder.length);
 });

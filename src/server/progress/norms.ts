@@ -214,6 +214,18 @@ const SEAT = 0.45;
 export const chairStanding = (seconds: number, height: number, age: number, sex: Sex) =>
   bell((0.9 * 9.81 * (height / 200 - SEAT)) / (seconds * 0.1), CHAIR[sex][decade(age, 7)]!, CHAIR_BEST);
 
+/** The mean and the spread of the speed over 50 m from standing at 18 and 19, in metres per second: Japan Sports Agency, 3,700 people, 2025. */
+const SPRINT: Record<Sex, [number, number]> = { male: [6.74, 0.55], female: [5.47, 0.49] };
+/** What is left of it by five years from 20 to 64, men and women together: 7,402 Koreans, PMC7835041. No study gives both the sex and the age. */
+const SPRINT_LEFT = [1, 0.96, 0.92, 0.9, 0.87, 0.84, 0.81, 0.77, 0.69];
+/** Over the first 50 m of the fastest 100 m. */
+const SPRINT_BEST: Record<Sex, number> = { male: 9.1, female: 8.4 };
+export const sprintStanding = (seconds: number, age: number, sex: Sex) => {
+  const left = SPRINT_LEFT[Math.min(8, Math.max(0, Math.floor(age / 5) - 4))]!;
+  const [mean, spread] = SPRINT[sex];
+  return bell(50 / seconds, [mean * left, spread * left], SPRINT_BEST[sex]);
+};
+
 /** From the toes to the wall the knee still touches, in centimetres, at the 5th, 25th, 50th, 75th and 95th percentiles, by decade from 20 to 80 and more: McBride et al., 2026, as fitnessnorms.pages.dev prints it. */
 const ANKLES: Record<Sex, number[][]> = {
   male: [[4.7, 8, 11, 13.2, 22.1], [4.3, 8.8, 11.2, 14, 20.5], [6.1, 8, 11, 14, 18], [4.9, 7.5, 10.4, 13.8, 17.8], [4.2, 7, 9.5, 10.6, 17.2], [2, 5.8, 7.4, 9.9, 11], [3.2, 5, 6.6, 8, 11.8]],
