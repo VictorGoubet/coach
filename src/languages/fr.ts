@@ -131,6 +131,7 @@ export const fr: Texts = {
   delete_document: (title) => `Supprimer définitivement « ${title} » et ses anciennes versions ?`,
   kinds: {
     assessment: "bilan",
+    look_back: "regard en arrière",
     constraints: "contraintes",
     goal: "objectif",
     strategy: "stratégie",
@@ -664,6 +665,9 @@ export const fr: Texts = {
     per_week: "par semaine",
     chosen: "À suivre en ce moment",
     rest: "Le reste",
+    by: { day: "Par jour", week: "Par semaine", month: "Par mois" },
+    since_start: "depuis le début",
+    to_come: "Ton coach écrira ici ce qui a bougé sur cette période, à votre prochaine conversation.",
     period: { 28: "4 sem.", 90: "3 mois", 365: "1 an", 3650: "Tout" } as Record<number, string>,
     average: "en moyenne",
     total: "au total",

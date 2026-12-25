@@ -1,7 +1,9 @@
+import type { Doc } from "../data/model.ts";
 import type { Store } from "../data/store.ts";
 import { label, normal, watchKey } from "../data/vocabulary.ts";
 import { type ShownView, views } from "../page/views.ts";
 import { addDays, bucketStart, weekStart } from "../time.ts";
+import { lookBacks } from "./lookback.ts";
 import { HEALTH, OF_THE_BODY, discretion } from "./profile.ts";
 import { type Trend, period, trends } from "./trends.ts";
 
@@ -11,6 +13,8 @@ export interface Evolution {
   health: boolean;
   /** Over the period. Null for health, which has no session. */
   totals: { sessions: number; per_week: number } | null;
+  /** What the coach says of the period, and whether it still has to. Only when nothing is filtered. */
+  look_back: { doc: Doc | null; due: boolean } | null;
   /** The figures the coach chose, first and only when nothing is filtered. */
   views: ShownView[];
   trends: Trend[];
@@ -53,16 +57,18 @@ export async function evolution(store: Store, { days, type, health }: { days?: s
   const common = { types, health: [...isHealth].some((id) => !hidden.has(id)) };
   if (health !== undefined) {
     const found = await trends(store, days, { wanted: (m) => isHealth.has(m.id) && !hidden.has(m.id) });
-    return { ...common, totals: null, views: [], plan: null, trends: found.sort((a, b) => HEALTH.indexOf(a.key) - HEALTH.indexOf(b.key)) };
+    return { ...common, totals: null, look_back: null, views: [], plan: null, trends: found.sort((a, b) => HEALTH.indexOf(a.key) - HEALTH.indexOf(b.key)) };
   }
-  if (type !== undefined) return { ...common, totals: await store.totals(from, type), views: [], plan: null, trends: await trends(store, days, { type, wanted: (m) => !isHealth.has(m.id) && !hidden.has(m.id) }) };
+  if (type !== undefined) return { ...common, totals: await store.totals(from, type), look_back: null, views: [], plan: null, trends: await trends(store, days, { type, wanted: (m) => !isHealth.has(m.id) && !hidden.has(m.id) }) };
   const homes = await store.homes();
-  const chosen = await views(store, true);
+  const chosen = await views(store, true, period(days));
+  const { doc, due } = (await lookBacks(store)).find((x) => x.days === period(days))!;
   const shown = new Set(chosen.flatMap((v) => ("stats" in v ? [v.stats.measure] : [])));
   const elsewhere = (id: number) => names.size > 1 && names.has(homes.get(id) ?? "");
   return {
     ...common,
     totals: names.size ? await store.totals(from) : null,
+    look_back: { doc, due },
     views: chosen,
     plan: await planAndDone(store, from, period(days)),
     trends: await trends(store, days, {

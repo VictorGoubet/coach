@@ -8,6 +8,7 @@ import { Chart } from "../parts/Chart.tsx";
 import { Views } from "../parts/Views.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Waiting } from "../ui/State.tsx";
+import { Correctable } from "./Known.tsx";
 import { History } from "./History.tsx";
 
 const PERIODS = [28, 90, 365, 3650];
@@ -38,7 +39,7 @@ function Evolution({ top, filter, setFilter }: { top: ReactNode; filter: string;
   const [days, setDays] = useState(90);
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<Trend | null>(null);
-  const { data, error } = useApi<Found>(`evolution?${new URLSearchParams({ days: String(days), ...(filter === HEALTH ? { health: "" } : filter ? { type: filter } : {}) })}`);
+  const { data, error, reload } = useApi<Found>(`evolution?${new URLSearchParams({ days: String(days), ...(filter === HEALTH ? { health: "" } : filter ? { type: filter } : {}) })}`);
   const periods = (
     <div className="segments slim" role="group">
       {PERIODS.map((p) => <button key={p} aria-pressed={p === days} onClick={() => setDays(p)}>{t.trends.period[p]}</button>)}
@@ -63,6 +64,12 @@ function Evolution({ top, filter, setFilter }: { top: ReactNode; filter: string;
             <section className="chosen">
               <p><b>{amount(data.totals.sessions)}</b><span>{t.trends.sessions(data.totals.sessions)}</span></p>
               <p><b>{amount(data.totals.per_week)}</b><span>{t.trends.per_week}</span></p>
+            </section>
+          )}
+          {data.look_back && (data.look_back.doc || data.look_back.due) && (
+            <section className="word">
+              <h3>{t.me.word}</h3>
+              {data.look_back.doc ? <Correctable key={data.look_back.doc.id} doc={data.look_back.doc} onChange={reload} brief /> : <p className="note">{t.trends.to_come}</p>}
             </section>
           )}
           {data.plan && <Planned key={days} plan={data.plan} />}

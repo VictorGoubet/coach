@@ -16,8 +16,9 @@ export function Known() {
   const order = { always: 0, session: 1, search: 2 };
   // The goal is in Program, where they are in Me, what they eat in Nutrition.
   const elsewhere = new Set(["goal", "assessment", "nutrition"].map((kind) => data?.findLast((d) => d.active && d.kind.toLowerCase() === kind)?.id));
-  const shown = (data ?? []).filter((d) => !elsewhere.has(d.id)).filter((d) => archives || !isArchive(d)).sort((a, b) => order[a.load] - order[b.load] || a.id - b.id);
-  const hidden = (data ?? []).filter(isArchive).length;
+  const listed = (data ?? []).filter((d) => !elsewhere.has(d.id) && d.kind.toLowerCase() !== "look_back");
+  const shown = listed.filter((d) => archives || !isArchive(d)).sort((a, b) => order[a.load] - order[b.load] || a.id - b.id);
+  const hidden = listed.filter(isArchive).length;
   return (
     <>
       <a className="back" href="#me"><Icon name="back" />{t.tabs.me}</a>

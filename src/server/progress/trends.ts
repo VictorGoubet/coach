@@ -26,7 +26,9 @@ export interface Trend {
   points: { start: string; value: number }[];
 }
 
-const PERIODS = [28, 90, 365, 3650] as const;
+export const PERIODS = [28, 90, 365, 3650] as const;
+/** The steps a chart can take over a period, from the finest. */
+export const stepsOf = (days: number): Trend["by"][] => (days <= 28 ? ["day", "week"] : days <= 90 ? ["week"] : days <= 365 ? ["week", "month"] : ["month"]);
 /** Enough in a list: the other details of an exercise are read in the activity. */
 const LISTED: (WatchKey | null)[] = ["muscle_sets", "exercise_load"];
 /** Said by the day, even when the watch missed some. */

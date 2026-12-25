@@ -30,7 +30,7 @@ function ViewBody({ view }: { view: ResolvedView }) {
   switch (view.type) {
     case "line":
     case "bars":
-      return <Chart type={view.type} by={view.by} stats={view.stats} />;
+      return <>{view.regrouped && <p className="note">{t.trends.by[view.by]}</p>}<Chart key={view.by + view.stats.from} type={view.type} by={view.by} stats={view.stats} /></>;
     case "number": {
       const { value, unit, supposed } = view.stats;
       const change = value !== null && view.previous !== null ? value - view.previous : null;
@@ -38,7 +38,7 @@ function ViewBody({ view }: { view: ResolvedView }) {
         <>
           <p className="figure">{value === null ? "–" : amount(value)} <small>{unit}</small></p>
           <p className="note">
-            {t.last_days(view.days)}
+            {view.days >= 3650 ? t.trends.since_start : t.last_days(view.days)}
             {(supposed ?? 0) > 0 && `, ${t.of_which_supposed(`${amount(supposed!)} ${unit}`.trimEnd())}`}
             {change !== null && `, ${change === 0 ? t.same_as_before : t.versus_before(`${change > 0 ? "+" : "−"}${amount(Math.abs(change))}`)}`}
           </p>

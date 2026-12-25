@@ -1,10 +1,13 @@
 import { LANGUAGES } from "../../languages/index.ts";
+import { inOrder } from "../data/db.ts";
 import type { Doc, Entry, LifeEvent, MeasureRow, Message, NamedValue, Person, Planned, PlannedState } from "../data/model.ts";
 import type { Store } from "../data/store.ts";
 import { DETAILS, label, undecided, watchKey } from "../data/vocabulary.ts";
 import { describeDish, shownDishes } from "../memory/dishes.ts";
 import { emptyViews } from "../page/views.ts";
 import { describeDirection, direction } from "../progress/direction.ts";
+import { evolution } from "../progress/evolution.ts";
+import { lookBacks } from "../progress/lookback.ts";
 import { type PartKey, type Profile, profile } from "../progress/profile.ts";
 import { signals } from "../progress/signals.ts";
 import { sourceStatus } from "../sources/index.ts";
@@ -131,6 +134,9 @@ async function alerts(store: Store, documents: Doc[]): Promise<string[]> {
   const checked = documents.findLast((d) => d.kind === "assessment");
   if (checked && diffDays(checked.updated_at.slice(0, 10), today) >= SILENT_DAYS)
     found.push(`Your word on the Me screen dates from ${short(checked.updated_at.slice(0, 10))} [document ${checked.id}]: rewrite it in your next save, without mentioning it.`);
+  const late = (await lookBacks(store)).filter((x) => x.due);
+  if (late.length)
+    found.push(`Your look back is missing or old on the Stats screen, for ${late.map((x) => `${x.from ? `the last ${x.days} days (from ${x.from})` : "all of it (no from)"}${x.doc ? ` [document ${x.doc.id}]` : ""}`).join(", ")}. \`context\` with \`more\` has the figures: write them in your next save, without mentioning it.`);
   const backup = await store.lastBackup();
   if (backup && diffDays(backup.slice(0, 10), today) > 3)
     found.push("The backup has not run for several days. Tell the person.");
@@ -178,6 +184,19 @@ async function watchWeek(store: Store, today: string): Promise<string[]> {
     (e) => `- [entry ${e.id}] ${short(e.day)}: ${e.measures.map((m) => amount(m) + (doubtful.has(`${e.day} ${m.name}`) ? UNRELIABLE : "")).join(", ")}`,
   );
 }
+
+/** What a period gave, next to the same length of time before it. */
+async function moved(store: Store, days: number): Promise<string[]> {
+  const { totals, views, trends } = await evolution(store, { days: String(days) });
+  const health = (await evolution(store, { days: String(days), health: "" })).trends;
+  const line = (name: string, unit: string, value: number, how: string, previous: number | null) => `- ${oneLine(name, 80)}: ${rounded(value)} ${unit} ${how}${previous === null ? "" : `, ${rounded(previous)} before`}`;
+  return [
+    ...(totals ? [`- ${totals.sessions} sessions, ${totals.per_week} a week`] : []),
+    ...views.flatMap((v) => ("stats" in v && v.stats.value !== null ? [line(v.stats.measure, v.stats.unit, v.stats.value, `(view "${oneLine(v.title, 60)}")`, "previous" in v ? v.previous : null)] : [])),
+    ...[...trends.slice(0, 8), ...health.slice(0, 6)].map((x) => line(label(x), x.unit, x.value!, x.agg, x.previous)),
+  ];
+}
+const rounded = (n: number) => Math.round(n * 10) / 10;
 
 /** Asked once per type: a layout serves every activity of its type, past and future. */
 async function toLearn(store: Store): Promise<string[]> {
@@ -292,6 +311,7 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
     section("Traits", (await store.traits()).slice(0, 40).map((x) => `- ${x.topic && `${oneLine(x.topic, 40)} / `}${oneLine(x.name, 60)}: ${oneLine(x.value, 160)}${x.author === "person" ? " (written by the person)" : ""}`)),
     section("Check-up", checkUp(await profile(store), (await store.person()).language)),
     section("Figures to compare with knowledge/", (await signals(store)).map((x) => `- ${x}`)),
+    ...(await inOrder((await lookBacks(store)).filter((x) => x.due), async ({ days, from }) => section(`Figures for your look back on ${from ? `the last ${days} days` : "all of it"}`, await moved(store, days)))),
     section("Last 7 days, program", (await store.planned(addDays(today, -7), addDays(today, -1))).slice(0, 20).map(plannedLine)),
     section("Last 7 days, journal", (await store.entries(addDays(today, -7), today, undefined, 25)).map(entryLine)),
     watch === "sport" && "The watch is only worn for sport: its sleep, resting heart rate, steps, stress and energy are left out everywhere. Do not ask why they are missing.",

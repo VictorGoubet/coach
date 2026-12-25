@@ -122,6 +122,7 @@ export const en = {
   /** The kinds of document named in COACH.md. Any other shows as the coach wrote it. */
   kinds: {
     assessment: "check-up",
+    look_back: "look back",
     constraints: "constraints",
     goal: "goal",
     strategy: "strategy",
@@ -651,6 +652,9 @@ export const en = {
     per_week: "a week",
     chosen: "To follow right now",
     rest: "Everything else",
+    by: { day: "By day", week: "By week", month: "By month" },
+    since_start: "since the start",
+    to_come: "Your coach will write here what moved over this period, in your next conversation.",
     period: { 28: "4 weeks", 90: "3 months", 365: "1 year", 3650: "All" } as Record<number, string>,
     average: "on average",
     total: "in total",
