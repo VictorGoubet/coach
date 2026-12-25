@@ -2,8 +2,8 @@ import { z } from "zod";
 import { type ErrorCode, LANGUAGE_CODES } from "../languages/index.ts";
 import { isDay, isTimeZone } from "./time.ts";
 
-export const BODY_PARTS = ["shoulders", "chest", "belly", "hips", "arms", "legs"] as const;
-export type BodyPart = (typeof BODY_PARTS)[number];
+const BODY_PARTS = ["shoulders", "chest", "belly", "hips", "arms", "legs"] as const;
+type BodyPart = (typeof BODY_PARTS)[number];
 export type BodyShape = Partial<Record<BodyPart, number>>;
 
 const day = z.string().refine(isDay, "expected a date written YYYY-MM-DD");
@@ -226,7 +226,7 @@ const chart = {
   days: z.number().int().min(1).max(3660),
 };
 
-export const viewSpec = z.discriminatedUnion("type", [
+const viewSpec = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("line"), ...chart }),
   z.strictObject({ type: z.literal("bars"), ...chart }),
   z.strictObject({
@@ -254,7 +254,7 @@ const layoutItem = z.union([
 ], "expected the name of a measure, or { title, divide, by, times?, unit }");
 const layoutItems = z.array(layoutItem).min(1).max(12);
 
-export const layoutSpec = z.strictObject({
+const layoutSpec = z.strictObject({
   card: z.array(layoutItem).min(1).max(4).optional(),
   blocks: z
     .array(
@@ -347,7 +347,7 @@ export type ProgramInput = z.output<typeof programInput>;
 type Given<T> = { [K in keyof T]: NonNullable<T[K]> | Extract<undefined, T[K]> };
 export type ProgramSpec = Given<z.output<z.ZodObject<typeof programFields>>>;
 
-export const saveSchema = z.strictObject({
+const saveSchema = z.strictObject({
   messages: z.array(id).default([]),
   nothing: z.array(id).default([]),
   person: z

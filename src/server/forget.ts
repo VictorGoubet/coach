@@ -5,7 +5,7 @@ import { type ForgetInput, forgetSchema, parse } from "./schemas.ts";
 import type { LinkKind, Store } from "./store.ts";
 import { normal, unwanted } from "./vocabulary.ts";
 
-export interface Forgotten {
+interface Forgotten {
   documents_to_rewrite: { id: number; kind: string; title: string }[];
   from_the_same_words: { kind: string; id: number; title: string }[];
   /** Their entry is gone: silence would count them as done again. */
@@ -14,7 +14,7 @@ export interface Forgotten {
 }
 
 /** A layout must not go on naming a measure, or a type of activity, that was erased. */
-export async function forgetInLayouts(store: Store, types: Set<string>): Promise<void> {
+async function forgetInLayouts(store: Store, types: Set<string>): Promise<void> {
   const drop = (type: string) => store.db.all("DELETE FROM layout WHERE person_id = ? AND type = ?", store.personId, type);
   if (types.size) {
     const left = new Set((await store.db.all<{ type: string }>("SELECT DISTINCT type FROM entry WHERE person_id = ?", store.personId)).map((r) => normal(r.type)));

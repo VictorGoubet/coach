@@ -44,7 +44,7 @@ export async function show(store: Store, kind: string, id: number, brief = false
   throw new UserError("Unknown kind. Use entry, planned, document, message or event.");
 }
 
-export async function comparedWith(store: Store, plannedId: number, measures: NamedValue[]): Promise<Compared[]> {
+async function comparedWith(store: Store, plannedId: number, measures: NamedValue[]): Promise<Compared[]> {
   const exercises = await store.exercisesFor(plannedId);
   return exercises.length ? (await compare(store, exercises, measures)).compared : [];
 }

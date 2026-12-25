@@ -43,7 +43,7 @@ type Env = {
   Bindings: { incoming?: { socket: { remoteAddress?: string } } };
 };
 
-export interface AppOptions {
+interface AppOptions {
   clock?: () => Date;
   webDir?: string | undefined;
   /** Behind a proxy every request has the same address: the header, set by the host, that carries the real one. */

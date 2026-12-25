@@ -9,7 +9,7 @@ import type { Store } from "./store.ts";
 import { watchKey } from "./vocabulary.ts";
 
 /** Whether the work was done, and whether it did anything: one does not go without the other. */
-export type Verdict =
+type Verdict =
   | "forward"
   | "holding"
   /** The work is there and nothing moves: the plan is in question, not the person. */
@@ -55,8 +55,8 @@ export interface Direction {
   unsure: string[];
 }
 
-export const WORK_DAYS = 28;
-export const RESULT_DAYS = 56;
+const WORK_DAYS = 28;
+const RESULT_DAYS = 56;
 /** Under these, a share or a slope says nothing. */
 const FEWEST_SESSIONS = 4;
 const FEWEST_POINTS = 4;
