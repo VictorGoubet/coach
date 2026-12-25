@@ -3,7 +3,7 @@ import type { Evolution as Found } from "../server/evolution.ts";
 import type { StatsResult } from "../server/stats.ts";
 import type { Trend } from "../server/trends.ts";
 import { Chart } from "./Chart.tsx";
-import { amount, capital, measureName, quantity, rounded, useApi } from "./client.ts";
+import { amount, capital, measureName, quantity, rounded, spoken, subjectName, useApi } from "./client.ts";
 import { History } from "./History.tsx";
 import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
@@ -11,6 +11,9 @@ import { Views } from "./Views.tsx";
 
 const PERIODS = [28, 90, 365, 3650];
 const SHOWN = 12;
+/** From how many subjects a measure becomes a list. */
+const FAMILY = 3;
+const LISTED = 6;
 /** Not the name of an activity. */
 const HEALTH = "#health";
 
@@ -42,7 +45,11 @@ function Evolution({ top, filter, setFilter }: { top: ReactNode; filter: string;
   );
   if (open) return <Detail trend={open} type={filter === HEALTH ? "" : filter} days={days} periods={periods} back={t.tabs.trends} onClose={() => setOpen(null)} />;
   const chips = [["", t.all], ...(data?.health ? [[HEALTH, t.trends.health]] : []), ...(data && data.types.length > 1 ? data.types.map((x) => [x.type, capital(x.type)]) : [])] as [string, string][];
-  const shown = all ? data?.trends : data?.trends.slice(0, SHOWN);
+  // One name for many subjects reads as one list: the muscles of a gym, the strokes of a swimmer.
+  const families = [...Map.groupBy(data?.trends ?? [], (x) => x.name)].map(([, found]) => found).filter((found) => found.length >= FAMILY);
+  const alone = (data?.trends ?? []).filter((x) => !families.some((found) => found.includes(x)));
+  const shown = all ? alone : alone.slice(0, SHOWN);
+  const show = (trend: Trend) => (setOpen(trend), scrollTo(0, 0));
   return (
     <>
       {top}
@@ -60,12 +67,33 @@ function Evolution({ top, filter, setFilter }: { top: ReactNode; filter: string;
           )}
           {data.views.length > 0 && <><h2 className="group">{t.trends.chosen}</h2><Views views={data.views} /></>}
           {data.views.length > 0 && data.trends.length > 0 && <h2 className="group">{t.trends.rest}</h2>}
-          <Cards trends={shown!} type={filter} onOpen={(trend) => (setOpen(trend), scrollTo(0, 0))} />
-          {data.trends.length > SHOWN && !all && <button className="wide" onClick={() => setAll(true)}>{t.trends.more(data.trends.length - SHOWN)}</button>}
+          <Cards trends={shown} type={filter} onOpen={show} />
+          {alone.length > SHOWN && !all && <button className="wide" onClick={() => setAll(true)}>{t.trends.more(alone.length - SHOWN)}</button>}
+          {families.map((found) => <Family key={found[0]!.name} trends={found} onOpen={show} />)}
           {!data.trends.length && !data.views.length && <p className="empty">{t.trends.empty}</p>}
         </>
       )}
     </>
+  );
+}
+
+/** The subjects of one measure, side by side. */
+function Family({ trends, onOpen }: { trends: Trend[]; onOpen: (trend: Trend) => void }) {
+  const [all, setAll] = useState(false);
+  const sorted = trends.toSorted((a, b) => b.value! - a.value!);
+  const top = sorted[0]!;
+  return (
+    <section className="family">
+      <h3>{measureName({ ...top, subject: null })}</h3>
+      {(all ? sorted : sorted.slice(0, LISTED)).map((x) => (
+        <button key={x.id} onClick={() => onOpen(x)}>
+          <span>{x.subject === null ? t.all : capital(subjectName(x))}</span>
+          <b>{spoken({ value: x.value!, unit: x.unit })}</b>
+          <progress max={Math.max(top.value!, 1e-9)} value={x.value!} aria-hidden="true" />
+        </button>
+      ))}
+      {!all && sorted.length > LISTED && <button className="inline" onClick={() => setAll(true)}>{t.trends.more(sorted.length - LISTED)}</button>}
+    </section>
   );
 }
 

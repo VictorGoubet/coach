@@ -27,13 +27,19 @@ export interface Axis {
   value: number;
   unit: string;
   rough: boolean;
+  /** A step within reach, and the points it adds to the whole. Null when there is nothing healthy to push. */
+  step: { value: number; points: number } | null;
 }
 export interface Rank {
-  /** From 0 to 7: E, D, C, B, A, S, SS, SS+. */
+  /** The place in `ladder`, from 0. */
   grade: number;
   score: number;
-  /** Points left before the next grade. */
+  /** Points left before the next grade, null at the very top. */
   missing: number | null;
+  /** How many more axes must be known before the next grade, whatever the points. */
+  unproven: number;
+  ladder: { from: number; axes: number }[];
+  unknown: AxisKey[];
   axes: Axis[];
 }
 export interface Goal {
@@ -65,7 +71,11 @@ export interface Profile {
   assessment: Doc | null;
 }
 
-const GRADES = [0, 20, 35, 50, 65, 78, 88, 95];
+/** From how many points, and with how many axes known: the top asks for proof. The last needs a perfect score, which endurance alone, capped at 99, forbids. */
+const LADDER: Rank["ladder"] = [[0, 3], [20, 3], [35, 3], [50, 3], [62, 3], [74, 4], [84, 5], [91, 5], [96, 7], [100, 7]].map(([from, axes]) => ({ from: from!, axes: axes! }));
+const AXES: AxisKey[] = ["endurance", "activity", "regularity", "composition", "muscle", "sleep", "heart"];
+/** How many points of an axis make a step: a season of work, not a dream. */
+const STEP = 10;
 /** Below this, a rank would say more about what is missing than about the person. */
 const FEWEST_AXES = 3;
 export const HEALTH: (WatchKey | null)[] = ["weight", "body_fat", "muscle_mass", "waist", "vo2_max", "resting_heart_rate", "hrv", "sleep", "sleep_score", "body_battery", "stress", "steps", "pushes", "energy"];
@@ -133,31 +143,56 @@ async function bodyOf(store: Store, { sex, height }: Person, age: number, measur
 async function rankOf(store: Store, sex: Person["sex"], age: number, body: Body | null, measures: Map<WatchKey, MeasureRow>, health: Trend[]): Promise<Rank | null> {
   const today = await store.today();
   const axes: Axis[] = [];
-  const add = (key: AxisKey, score: number, value: number, unit: string, rough = false) => axes.push({ key, score: Math.round(score), value: round(value), unit, rough });
+  const steps = new Map<AxisKey, { value: number; raise: number }>();
+  /** `by` is the size and the way of a move, `limit` where it stops being wise. */
+  const add = (key: AxisKey, value: number, unit: string, score: (x: number) => number, { by, limit, rough = false }: { by: number; limit: number; rough?: boolean }) => {
+    const now = score(value);
+    let to = Math.ceil(value / by) * by;
+    const left = () => (by > 0 ? to < limit : to > limit);
+    while (left() && score(to) < Math.min(100, now + STEP)) to += by;
+    to = by > 0 ? Math.min(to, limit) : Math.max(to, limit);
+    if (score(to) > now) steps.set(key, { value: round(to), raise: score(to) - now });
+    axes.push({ key, score: Math.round(now), value: round(value), unit, rough, step: null });
+  };
   const vo2 = measures.get("vo2_max");
   const oxygen = vo2 && (await currentValue(store, vo2, null));
-  if (sex && oxygen) add("endurance", vo2Percentile(oxygen, age, sex), oxygen, vo2!.unit);
+  if (sex && oxygen) add("endurance", oxygen, vo2!.unit, (x) => vo2Percentile(x, age, sex), { by: 0.5, limit: 80 });
   const duration = measures.get("duration");
   const minutes = duration?.unit === "min" ? await currentValue(store, duration, "week") : null;
-  if (minutes !== null) add("activity", activityScore(minutes), minutes, "min");
+  if (minutes !== null) add("activity", minutes, "min", activityScore, { by: 15, limit: 600 });
   const first = addDays(weekStart(today), -84);
   const days = await store.activeDays(first, addDays(weekStart(today), -1));
   if (days.length) {
     const full = [...Map.groupBy(days, weekStart).values()].filter((d) => d.length >= 2).length;
-    add("regularity", (full / 12) * 100, full, "/12");
+    add("regularity", full, "/12", (x) => (x / 12) * 100, { by: 1, limit: 12 });
   }
-  if (body) add("composition", fatScore(body.fat, body.healthy), body.fat, "%", body.from !== "measured");
+  // Inside what is healthy, the page never asks for less fat.
+  if (body) {
+    const [low, high] = body.healthy;
+    const limit = body.fat > high ? high : Math.max(low, body.fat);
+    add("composition", body.fat, "%", (x) => fatScore(x, body.healthy), { by: body.fat > high ? -0.5 : 0.5, limit, rough: body.from !== "measured" });
+  }
   // From the weight alone, muscle and fat are the same guess twice.
-  if (body && sex && body.from !== "formula") add("muscle", leanScore(body.lean_index, sex), body.lean_index, "kg/m²", body.from !== "measured");
+  if (body && sex && body.from !== "formula") add("muscle", body.lean_index, "kg/m²", (x) => leanScore(x, sex), { by: 0.1, limit: Math.max(body.lean_index, LEAN_INDEX[sex] * 1.2), rough: body.from !== "measured" });
   const recent = (key: WatchKey, least: number) => health.find((h) => h.key === key && h.agg === "mean" && h.days >= least && !h.unreliable);
   const sleep = recent("sleep", 7);
-  if (sleep?.unit === "h") add("sleep", sleepScore(sleep.value!), sleep.value!, "h");
+  if (sleep?.unit === "h") add("sleep", sleep.value!, "h", sleepScore, sleep.value! > 9 ? { by: -0.25, limit: 9 } : { by: 0.25, limit: Math.max(sleep.value!, 7.5) });
   const heart = recent("resting_heart_rate", 7);
-  if (heart) add("heart", heartScore(heart.value!), heart.value!, heart.unit);
+  if (heart) add("heart", heart.value!, heart.unit, heartScore, { by: -1, limit: Math.min(heart.value!, 50) });
   if (axes.length < FEWEST_AXES) return null;
   const score = axes.reduce((a, x) => a + x.score, 0) / axes.length;
-  const grade = GRADES.findLastIndex((least) => score >= least);
-  return { grade, score: Math.round(score), missing: grade + 1 < GRADES.length ? Math.ceil(GRADES[grade + 1]! - score) : null, axes };
+  for (const a of axes) {
+    const step = steps.get(a.key);
+    if (step) a.step = { value: step.value, points: round(step.raise / axes.length) };
+  }
+  const grade = LADDER.findLastIndex((x) => score >= x.from && axes.length >= x.axes);
+  const next = LADDER[grade + 1];
+  return {
+    grade, score: Math.floor(score), axes, ladder: LADDER,
+    missing: next ? Math.max(0, Math.ceil(next.from - score)) : null,
+    unproven: next ? Math.max(0, next.axes - axes.length) : 0,
+    unknown: AXES.filter((key) => !axes.some((a) => a.key === key)),
+  };
 }
 
 /** A growing body has other norms, and is nobody's business to grade. Anyone else may turn it off. */

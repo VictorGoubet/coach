@@ -40,7 +40,7 @@ question per screen: what now, where you are going, what happened, and who you a
   measures it needs.
 - **Talk freely**: your habits, your body, your odd program, in any order. The coach sorts it, and what fits no box gets its
   own.
-- **Where you are**: a silhouette in 3D shaped by your figures, a rank for your age and sex from Peasant to Æthernal, your
+- **Where you are**: a silhouette in 3D shaped by your figures, a rank for your age and sex from Mortal to Zeus, your
   goals, and what the coach makes of it.
 - **Nothing to fill in**: a planned session you say nothing about is done, and food you say nothing about is unknown.
 - **Your watch comes along**: Garmin connects in two minutes, with every past activity, sleep and recovery. Other

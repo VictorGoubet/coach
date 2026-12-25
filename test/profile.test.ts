@@ -6,6 +6,8 @@ import { fatFromBmi, fatFromTape, fatScore, healthyFat, vo2Percentile } from "..
 import { evolution } from "../src/server/evolution.ts";
 import { profile } from "../src/server/profile.ts";
 import type { SaveInput } from "../src/server/schemas.ts";
+import { LANGUAGES } from "../src/languages/index.ts";
+import { addDays } from "../src/server/time.ts";
 import { fakeStore } from "./helpers.ts";
 
 const measures: SaveInput["measures"] = [
@@ -53,7 +55,24 @@ test("a rank needs enough to compare, and only counts what is known", async () =
   await store.save({ entries: [said("2026-12-21", ["VO2 max", 54]), run("2026-12-15"), run("2026-12-17"), run("2026-12-18")] });
   const { rank } = await profile(store);
   assert.deepEqual(rank?.axes.map((a) => [a.key, a.value]), [["endurance", 54], ["activity", 45], ["regularity", 1], ["composition", 20.1]]);
-  assert.ok(rank.grade >= 0 && rank.grade < 8 && rank.missing! > 0);
+  assert.ok(rank.grade >= 0 && rank.grade < rank.ladder.length && rank.missing! > 0);
+  assert.deepEqual(rank.unknown, ["muscle", "sleep", "heart"]);
+  const steps = Object.fromEntries(rank.axes.map((a) => [a.key, a.step?.value]));
+  assert.deepEqual([steps.activity, steps.regularity], [75, 3]);
+  assert.equal(LANGUAGES.fr.me.grades.length, rank.ladder.length);
+  assert.equal(LANGUAGES.en.me.grades.length, rank.ladder.length);
+});
+
+test("the top asks for proof, and nobody healthy is told to lose fat", async () => {
+  const { store } = await fakeStore();
+  const weeks = Array.from({ length: 13 }, (_, w) => addDays("2026-12-22", -7 * w)).flatMap((day) => [0, 1].map((d) => ({ ...run(addDays(day, d)), measures: [{ name: "durée", value: 300 }] })));
+  await store.save({ person, measures, entries: [said("2026-12-20", ["poids", 80], ["masse grasse", 18], ["VO2 max", 70]), ...weeks] });
+  const { rank } = await profile(store);
+  assert.ok(rank!.score < 100 && rank!.grade < 8, "seven axes are asked for at the top");
+  assert.equal(rank!.axes.find((a) => a.key === "composition")!.step, null);
+  await store.save({ entries: [said("2026-12-21", ["masse grasse", 30])] });
+  const heavy = (await profile(store)).rank!.axes.find((a) => a.key === "composition")!;
+  assert.ok(heavy.step!.value < heavy.value && heavy.step!.value >= 20);
 });
 
 test("a target remembers where it started, and moves with the measure", async () => {

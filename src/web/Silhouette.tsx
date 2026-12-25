@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import type { Body, Profile } from "../server/profile.ts";
 import type { BodyShape } from "../server/schemas.ts";
 
 export interface Shape {
@@ -125,13 +126,20 @@ export function bellyOf(waist: number | null, { weight, fat, height, lean, build
   return Math.min(2, Math.max(0.4, radius / (BELLY * fatLayer({ weight, fat, height }))));
 }
 
+/** The body of today, the way it is drawn. */
+export function shapeOf(body: Body, person: Profile["person"]): Shape {
+  const now = { weight: body.weight, fat: body.fat, height: person.height!, lean: body.lean_index / body.lean_median, build: person.shape ?? {} };
+  return { ...now, sex: person.sex!, belly: bellyOf(body.waist, now) };
+}
+
 type Values = number[];
 const values = (s: Shape): Values => [
   trunk(s.lean) ** 1.2, trunk(s.lean), fatLayer(s), BELLY * s.belly, s.sex === "female" ? 1 : 0,
   ...(["shoulders", "chest", "hips", "arms", "legs"] as const).map((part) => s.build[part] ?? 1),
 ];
 
-function painter(canvas: HTMLCanvasElement): ((v: Values, angle: number) => void) | null {
+type Size = [width: number, height: number];
+function painter(canvas: HTMLCanvasElement): ((v: Values, angle: number, size?: Size) => void) | null {
   const gl = canvas.getContext("webgl", { antialias: false, premultipliedAlpha: true });
   if (!gl) return null;
   const program = gl.createProgram();
@@ -150,9 +158,9 @@ function painter(canvas: HTMLCanvasElement): ((v: Values, angle: number) => void
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   const at = (name: string) => gl.getUniformLocation(program, name);
   const [shape, build, limbs, female, turn, pixel] = [at("shape"), at("build"), at("limbs"), at("female"), at("angle"), at("pixel")];
-  return (v, angle) => {
+  return (v, angle, size) => {
     const scale = Math.min(2, devicePixelRatio);
-    const [width, height] = [Math.round(canvas.clientWidth * scale), Math.round(canvas.clientHeight * scale)];
+    const [width, height] = size ?? [Math.round(canvas.clientWidth * scale), Math.round(canvas.clientHeight * scale)];
     if (canvas.width !== width || canvas.height !== height) [canvas.width, canvas.height] = [width, height];
     gl.viewport(0, 0, width, height);
     gl.uniform4fv(shape, v.slice(0, 4));
@@ -165,6 +173,15 @@ function painter(canvas: HTMLCanvasElement): ((v: Values, angle: number) => void
   };
 }
 
+/** Still, for an image. To be copied right away: the browser clears it afterwards. */
+export function portrait(shape: Shape, height: number): HTMLCanvasElement | null {
+  const canvas = document.createElement("canvas");
+  const paint = painter(canvas);
+  paint?.(values(shape), RESTING, [Math.round(height * 0.45), height]);
+  return paint && canvas;
+}
+
+const RESTING = 0.45;
 const ease = (x: number) => 1 - (1 - x) ** 3;
 
 /** Turns under the finger, and is only drawn when something moves. */
@@ -192,9 +209,9 @@ export function Silhouette({ shape, label }: { shape: Shape; label: string }) {
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (scene.current) go(next, scene.current.angle, still ? 0 : 600);
     else {
-      scene.current = { paint: painter(canvas.current!), now: next, angle: still ? 0.45 : -0.8, frame: 0 };
+      scene.current = { paint: painter(canvas.current!), now: next, angle: still ? RESTING : -0.8, frame: 0 };
       if (!scene.current.paint) canvas.current!.hidden = true;
-      go(next, 0.45, still ? 0 : 1400);
+      go(next, RESTING, still ? 0 : 1400);
     }
   }, [wanted]);
   useEffect(() => {

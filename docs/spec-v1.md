@@ -153,8 +153,9 @@ Each screen answers one question, and each thing has one place.
   - Progress, over 4 weeks, 3 months, 1 year or everything: the coach's views with figures, then what activities have in
     common. A measure that only one activity gives is under that activity, and the body and sleep are under Health.
   - Journal: every activity and note, with search and period.
-- **Me**, who they are: a silhouette in 3D that turns under the finger, today or at the goal, a rank from E to SS+ for their age
-  and sex, and the coach's text. The silhouette and the rank can be turned off, and do not exist under 18.
+- **Me**, who they are: a silhouette in 3D that turns under the finger, today or at the goal, a rank out of ten for their age
+  and sex, and the coach's text. The ranks open as a pyramid with what would bring the next one closer, and the last ones are out
+  of reach on purpose. An image for a story can be shared, made on the device, without weight or fat written on it. The silhouette and the rank can be turned off, and do not exist under 18.
 - **What the coach knows**, opened from Me: the facts it learnt and its notes, with correction and deletion.
 - **Photos**, opened from Me next to the silhouette: add from the phone, gallery by date. Also a fallback if the photos of
   the discussion cannot be retrieved.
