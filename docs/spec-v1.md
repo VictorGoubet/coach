@@ -123,6 +123,8 @@ The instructions given to Claude are in English, and the coach speaks the person
 - Nutrition: ranges, never false precision. Active only if the person wants it.
 - Photos: describe visible trends, not a body fat rate to the nearest percent.
 - Every strategy keeps its why, its review date and its result.
+- Advice starts from `knowledge/`: a playbook of decisions and the findings behind it, with their certainty, limits and papers. What works for the
+  person, seen in their own figures, wins over it. The platform works out the figures to compare (`src/server/signals.ts`).
 - Health: in case of pain, feeling faint, fast weight loss or a difficult relationship with food, slow down and
   refer to a professional.
 
