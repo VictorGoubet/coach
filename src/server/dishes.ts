@@ -1,7 +1,7 @@
-import type { DishData, DishInput, MeasureValueInput } from "./schemas.ts";
-import { UserError } from "./schemas.ts";
+import { type DishData, type DishInput, type MeasureValueInput, UserError } from "./schemas.ts";
+import { named } from "./stats.ts";
 import type { Store } from "./store.ts";
-import { normal } from "./vocabulary.ts";
+import { label, normal, withoutNulls } from "./vocabulary.ts";
 
 /** What a dish they often eat is worth, for one portion. */
 type Dish = DishData & { name: string };
@@ -23,7 +23,7 @@ export async function saveDish(store: Store, { name, rename, remove, ...change }
   const taken = rename && dishOf(all, rename);
   if (taken && taken !== old) throw new UserError(`Another dish is already called "${rename}".`);
   for (const m of change.measures ?? []) await store.findMeasure(m.name, m.subject);
-  const dish = { ...Object.fromEntries(Object.entries({ ...old, ...change }).filter(([, v]) => v !== null && v !== undefined)), name: rename ?? old?.name ?? name } as Dish;
+  const dish = { ...withoutNulls({ ...old, ...change }), name: rename ?? old?.name ?? name } as Dish;
   if (old) await write(store, old.name, dish);
   else await store.db.all("INSERT INTO dish (person_id, name, data) VALUES (?, ?, ?)", store.personId, dish.name, JSON.stringify({ ...dish, name: undefined }));
 }
@@ -39,7 +39,7 @@ export async function eaten(store: Store, served: { name: string; portions: numb
     if (!dish) throw new UserError(`No dish is called "${name}". There are: ${all.map((d) => d.name).join(", ") || "none"}. Create it in \`dishes\`, in the same save.`);
     for (const m of dish.measures ?? []) {
       const measure = await store.findMeasure(m.name, m.subject);
-      const sum = totals.get(measure.id) ?? { name: measure.name, ...(measure.subject === null ? {} : { subject: measure.subject }), value: 0, low: 0, high: 0 };
+      const sum = totals.get(measure.id) ?? { ...named(measure), value: 0, low: 0, high: 0 };
       totals.set(measure.id, { ...sum, value: sum.value + m.value * portions, low: sum.low + (m.low ?? m.value) * portions, high: sum.high + (m.high ?? m.value) * portions });
     }
   }
@@ -72,4 +72,4 @@ export async function shownDishes(store: Store): Promise<ShownDish[]> {
 }
 
 export const describeDish = ({ name, portion, figures, note }: ShownDish) =>
-  `- ${name}${portion ? ` (${portion})` : ""}: ${figures.map((m) => `${m.subject ? `${m.name} / ${m.subject}` : m.name} ${m.low < m.high ? `${m.low} to ${m.high}` : m.value} ${m.unit}`.trim()).join(", ") || "no figure yet"}${note ? `. ${note}` : ""}`;
+  `- ${name}${portion ? ` (${portion})` : ""}: ${figures.map((m) => `${label(m)} ${m.low < m.high ? `${m.low} to ${m.high}` : m.value} ${m.unit}`.trim()).join(", ") || "no figure yet"}${note ? `. ${note}` : ""}`;

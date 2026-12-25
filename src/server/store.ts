@@ -5,13 +5,15 @@ import { card, renamed } from "./layout.ts";
 import type { AgreedSession, Carded, Doc, Entry, Journal, LifeEvent, MeasureRow, Message, Person, Photo, Planned, PlannedState, SearchHit, Target, Trait, WatchToday } from "./model.ts";
 import { type Exercise, type LayoutSpec, type MeasureValueInput, type MessageInput, type Save, type SearchInput, type ViewSpec, UserError, messageSchema, parse, searchSchema } from "./schemas.ts";
 import { addDays, diffDays, localDay } from "./time.ts";
-import { ALL_DAY, NIGHT, indexable, label, normal, sessionNamed, watchKey } from "./vocabulary.ts";
+import { ALL_DAY, indexable, label, NIGHT, normal, sessionNamed, undecided, watchKey } from "./vocabulary.ts";
 
 export type LinkKind = "entry" | "planned" | "document" | "event";
 type SearchKind = LinkKind | "message";
 
 /** A condition on values `v`: what a watch recognised of the exercises only counts for those who trust it. */
 export const BELIEVED = "(NOT coalesce(v.guessed, false) OR (SELECT watch_exercises FROM person LIMIT 1))";
+/** An entry neither replaced, nor from a watch and still to be filed. */
+export const COUNTS = "e.replaced_by IS NULL AND e.auto IS DISTINCT FROM 'waiting'";
 
 /** The figures attached to a row, in one query whatever the number of rows. */
 const valuesOf = (owner: "entry_id" | "planned_id", row: string) => `
@@ -42,7 +44,7 @@ export class Store {
   readonly personId = 1;
   private readonly clock: () => Date;
   /** Read on almost every call, so kept until something here changes them. */
-  private known: { person?: Person; measures?: MeasureRow[]; events?: LifeEvent[] } = {};
+  private known: { person?: Person; measures?: MeasureRow[]; events?: LifeEvent[]; sessions?: AgreedSession[] } = {};
 
   constructor(db: Db, clock: () => Date = () => new Date()) {
     this.db = db;
@@ -230,7 +232,7 @@ export class Store {
 
   /** The sessions agreed, without the rest: each planned item of the same name shows theirs until it has its own content. */
   async agreedSessions(): Promise<AgreedSession[]> {
-    return (await this.db.get<{ sessions: AgreedSession[] | null }>("SELECT spec->'sessions' AS sessions FROM program WHERE person_id = ? ORDER BY id DESC LIMIT 1", this.personId))?.sessions ?? [];
+    return (this.known.sessions ??= (await this.db.get<{ sessions: AgreedSession[] | null }>("SELECT spec->'sessions' AS sessions FROM program WHERE person_id = ? ORDER BY id DESC LIMIT 1", this.personId))?.sessions ?? []);
   }
 
   private async toPlanned(rows: PlannedRow[]): Promise<Planned[]> {
@@ -242,7 +244,7 @@ export class Store {
       const own = row.content !== "" || row.exercises.length > 0;
       const asAgreed = !own || (row.content === (agreed?.content ?? "") && isDeepStrictEqual(row.exercises, agreed?.exercises ?? []));
       // Those of the program say nothing of a session that differs, or that still depends on how they are.
-      const open = row.choices.length > 0 && row.chosen === null;
+      const open = undecided(row);
       const follows = asAgreed && !open;
       const pause = row.silence === "unknown" ? undefined : pausing(events, row);
       const state = said ?? (told_on ? "confirmed" : pause ? "paused" : row.end >= today ? "planned" : row.silence === "done" && !open ? "supposed" : "unknown");
@@ -406,7 +408,7 @@ export class Store {
 
   /** What was done: an activity a source saw, a session told, or one planned and not denied. */
   private readonly ACTIVITIES = `
-    SELECT e.day, e.type FROM entry e WHERE e.person_id = ? AND e.replaced_by IS NULL AND e.auto IS DISTINCT FROM 'day' AND e.auto IS DISTINCT FROM 'waiting'
+    SELECT e.day, e.type FROM entry e WHERE e.person_id = ? AND ${COUNTS} AND e.auto IS DISTINCT FROM 'day'
       AND EXISTS (SELECT 1 FROM measure_value v JOIN measure m ON m.id = v.measure_id WHERE v.entry_id = e.id AND m.unit IN ('min', 'h', 'km', 'm'))`;
 
   async activeDays(from: string, to: string): Promise<string[]> {
@@ -537,6 +539,10 @@ export class Store {
       await this.db.all("DELETE FROM backup_run");
       await this.db.all("INSERT INTO backup_run (at) VALUES (?)", this.now().toISOString());
     });
+  }
+
+  async lastBackup(): Promise<string | null> {
+    return (await this.db.get<{ at: string | null }>("SELECT max(at) AS at FROM backup_run"))?.at ?? null;
   }
 
   // --- photos --------------------------------------------------------------

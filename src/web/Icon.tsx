@@ -18,5 +18,5 @@ const PATHS = {
 };
 
 export function Icon({ name }: { name: keyof typeof PATHS }) {
-  return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name]} /></svg>;
+  return <svg className={name === "next" ? "icon chevron" : "icon"} viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name]} /></svg>;
 }

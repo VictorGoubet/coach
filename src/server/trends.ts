@@ -1,9 +1,9 @@
 import { type WatchKey } from "../languages/index.ts";
-import { type Bucket, type Reduction, UserError } from "./schemas.ts";
-import { type StatsResult, stats } from "./stats.ts";
-import { addDays, weekStart } from "./time.ts";
 import type { MeasureRow } from "./model.ts";
+import { type Bucket, type Reduction, UserError } from "./schemas.ts";
+import { named, stats, type StatsResult } from "./stats.ts";
 import type { Store } from "./store.ts";
+import { addDays, bucketStart, diffDays } from "./time.ts";
 import { DETAILS, watchKey } from "./vocabulary.ts";
 
 /** A measure over a period, summed up the way its own data allows. */
@@ -54,11 +54,11 @@ async function compute(store: Store, m: MeasureRow, days: number, type?: string)
   const by = bucketOf(days);
   const first = addDays(today, 1 - days);
   // Whole weeks and months only: a cut first bucket would look like a drop.
-  const from = by === "week" ? weekStart(first) : by === "month" ? `${first.slice(0, 7)}-01` : first;
-  const q = { name: m.name, ...(m.subject === null ? {} : { subject: m.subject }), ...(type === undefined ? {} : { type }) };
+  const from = bucketStart(first, by);
+  const q = { ...named(m), ...(type === undefined ? {} : { type }) };
   const count = await stats(store, { ...q, agg: "mean", by, from });
   const start = count.buckets[0]?.start ?? from;
-  const agg = howToSum(m, count.days, Math.max(7, Math.min(days, (Date.parse(today) - Date.parse(start)) / 86_400_000 + 1)));
+  const agg = howToSum(m, count.days, Math.max(7, Math.min(days, diffDays(start, today) + 1)));
   const result = agg === "mean" ? count : await stats(store, { ...q, agg, by, from });
   const before = days === PERIODS.at(-1) ? null : await stats(store, { ...q, agg, from: addDays(from, -days), to: addDays(from, -1) });
   return {

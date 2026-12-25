@@ -13,7 +13,7 @@ const read = (file: string) => readFileSync(join(ROOT ?? ".", file), "utf8");
 const text = (value: string) => [{ type: "text" as const, text: value }];
 
 /** One entry with `strength#deload`, a whole file with `playbook`, the list of what exists otherwise. */
-export function knowledge(topic = "playbook"): string {
+export function knowledge(topic: string): string {
   const files = readdirSync(join(ROOT ?? ".", "knowledge")).map((file) => file.replace(/\.md$/, ""));
   const [file = "", entry] = topic.trim().split("#");
   if (!files.includes(file)) throw new Refused(`Unknown file. There are: ${files.join(", ")}. Then \`file#entry\` for one entry.`);
@@ -32,14 +32,13 @@ You run in an app, with these tools and nothing else: no files, no hooks, no com
 - Nothing reminds you to save: do it before you finish each answer.`;
 
 function offered(link: Link): Record<string, Tool> {
-  const { context, ...tools } = toolsOf(link);
   return {
     start: {
       description: "Who you are, what you know about this person and what waits. Call it once, before your first answer in a conversation.",
       inputSchema: { type: "object", properties: {} },
       run: async () => text([HERE, read("COACH.md"), await link.get("context"), await link.get("context?level=more")].join("\n\n")),
     },
-    ...Object.fromEntries(Object.entries({ context: context!, ...tools }).filter(([name]) => !LOCAL.has(name))),
+    ...Object.fromEntries(Object.entries(toolsOf(link)).filter(([name]) => !LOCAL.has(name))),
     knowledge: {
       description: "What the studies say, and the playbook. `playbook`, or `file#entry` for one entry, such as `strength#deload`. `README` says what is where.",
       inputSchema: { type: "object", properties: { topic: { type: "string" } }, required: ["topic"] },

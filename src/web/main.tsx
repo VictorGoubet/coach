@@ -1,26 +1,26 @@
-import { type FormEvent, StrictMode, useEffect, useReducer, useState } from "react";
+import { StrictMode, useEffect, useReducer, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { api, useApi } from "./client.ts";
+import type { Person } from "../server/model.ts";
+import { useApi } from "./client.ts";
 import { Icon } from "./Icon.tsx";
-import { setLanguage, t } from "./language.ts";
 import { Known } from "./Known.tsx";
+import { setLanguage, t } from "./language.ts";
 import { Me } from "./Me.tsx";
-import { Program } from "./Program.tsx";
 import { Photos } from "./Photos.tsx";
+import { Program } from "./Program.tsx";
 import { Ranks } from "./Rank.tsx";
 import { type Back, Session } from "./Session.tsx";
 import { Settings } from "./Settings.tsx";
 import { Share } from "./Share.tsx";
-import { ChoosePassword } from "./Start.tsx";
+import { ChoosePassword, Login } from "./Start.tsx";
 import "./style.css";
 import { Today } from "./Today.tsx";
 import { Stats } from "./Trends.tsx";
-import type { Person } from "../server/model.ts";
 
 const TABS = ["today", "program", "trends", "me"] as const;
 /** These open from a tab, without one of their own. */
-const UNDER = { next: "program", agreed: "program", history: "trends", photos: "me", known: "me", rank: "me", share: "me", settings: "me", session: "program", planned: "today" } as const;
-const SCREENS = [...TABS, "next", "agreed", "history", "photos", "known", "rank", "share", "settings", "session", "planned"] as const;
+const UNDER = { next: "program", agreed: "program", history: "trends", photos: "me", known: "me", rank: "me", share: "me", settings: "me" } as const;
+const SCREENS = [...TABS, ...(Object.keys(UNDER) as (keyof typeof UNDER)[]), "session", "planned"] as const;
 /** "#session-2" opens the second session of the program, "#planned-12" one planned item. */
 const currentScreen = () => {
   const [name, id = ""] = location.hash.slice(1).split("-");
@@ -86,25 +86,6 @@ function Pages({ onSignOut }: { onSignOut: () => void }) {
         ))}
       </nav>
     </>
-  );
-}
-
-function Login({ onDone }: { onDone: () => void }) {
-  const [error, setError] = useState("");
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const password = new FormData(event.currentTarget).get("password");
-    api("login", { method: "POST", body: { password } }).then(onDone, (e: Error) => setError(e.message));
-  };
-  return (
-    <form className="login" onSubmit={submit}>
-      <img src="/icon.svg" alt="" width="72" height="72" />
-      <h1>Coach</h1>
-      <input type="text" name="username" autoComplete="username" value="coach" readOnly hidden />
-      <input type="password" name="password" placeholder={t.password} aria-label={t.password} autoComplete="current-password" required autoFocus />
-      {error && <p className="alert" role="alert">{error}</p>}
-      <button className="primary">{t.enter}</button>
-    </form>
   );
 }
 

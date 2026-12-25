@@ -1,8 +1,8 @@
 import { type PointerEvent, useLayoutEffect, useRef, useState } from "react";
 import type { StatsResult } from "../server/stats.ts";
 import { addDays, diffDays } from "../server/time.ts";
-import { covers } from "./Events.tsx";
 import { amount, monthName, quantity, rounded, shortDay } from "./client.ts";
+import { covers } from "./Events.tsx";
 import { t } from "./language.ts";
 
 type By = "day" | "week" | "month";
@@ -20,9 +20,9 @@ function ticks(min: number, max: number): number[] {
   const step = [1, 2, 2.5, 5, 10].map((m) => m * power).find((s) => s >= raw)!;
   const first = Math.floor(min / step) * step;
   const found: number[] = [];
-  for (let t = first; ; t += step) {
-    found.push(Number(t.toFixed(6)));
-    if (t >= max - step * 1e-6) return found;
+  for (let mark = first; ; mark += step) {
+    found.push(Number(mark.toFixed(6)));
+    if (mark >= max - step * 1e-6) return found;
   }
 }
 
@@ -33,14 +33,8 @@ function inHours(stats: StatsResult): StatsResult {
   return { ...stats, unit: "h", buckets };
 }
 
-/** What was meant, drawn as a line over the bars of what was done. */
-export interface Aim {
-  points: { start: string; value: number }[];
-  names: { done: string; aim: string };
-  say: (value: number) => string;
-}
-
-export function Chart({ type, by, stats: given, aim }: { type: "line" | "bars"; by: By; stats: StatsResult; aim?: Aim }) {
+/** `aim` is what was meant, drawn as a line over the bars of what was done. */
+export function Chart({ type, by, stats: given, aim }: { type: "line" | "bars"; by: By; stats: StatsResult; aim?: { start: string; value: number }[] }) {
   const stats = inHours(given);
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(320);
@@ -60,7 +54,7 @@ export function Chart({ type, by, stats: given, aim }: { type: "line" | "bars"; 
   });
   if (!points.length) return <div ref={box} className="empty">{t.no_data}</div>;
 
-  const aims = aim ? slots.map((start, slot) => ({ start, slot, value: aim.points.find((p) => p.start === start)?.value ?? 0 })) : [];
+  const aims = aim ? slots.map((start, slot) => ({ start, slot, value: aim.find((p) => p.start === start)?.value ?? 0 })) : [];
   const values = [...points, ...aims].map((p) => p.value);
   const scale = type === "bars" ? ticks(Math.min(0, ...values), Math.max(...values, 0)) : ticks(Math.min(...values), Math.max(...values));
   const [low, high] = [scale[0]!, scale.at(-1)!];
@@ -94,7 +88,7 @@ export function Chart({ type, by, stats: given, aim }: { type: "line" | "bars"; 
         <strong>{say(shown.value).text} <small>{say(shown.value).unit}</small></strong>
         <span>
           {bucketName(shown.start, by)}
-          {aims.filter((a) => a.start === shown.start).map((a) => `, ${aim!.say(a.value)}`)}
+          {aims.filter((a) => a.start === shown.start).map((a) => `, ${t.trends.plan_of(a.value)}`)}
           {shown.low !== undefined && shown.high !== undefined && `, ${t.between(say(shown.low).text, say(shown.high).text)}`}
           {(shown.supposed ?? 0) > 0 && `, ${aim ? t.direction.supposed(shown.supposed!) : t.of_which_supposed(say(shown.supposed!).text)}`}
           {during.length > 0 && <i>{during.slice(0, 3).join(", ")}</i>}
@@ -156,9 +150,12 @@ export function Chart({ type, by, stats: given, aim }: { type: "line" | "bars"; 
         )}
         {aims.length > 0 && <polyline className="aim" points={aims.map((p) => `${x(p.slot)},${y(p.value)}`).join(" ")} />}
       </svg>
-      {aim && <p className="legend"><span><i className="key told" /> {aim.names.done}</span><span><i className="key aim" /> {aim.names.aim}</span>{hasSupposed && <span><i className="key supposed" /> {t.supposed}</span>}</p>}
-      {!aim && type === "bars" && hasSupposed && (
-        <p className="legend"><span><i className="key told" /> {t.told}</span><span><i className="key supposed" /> {t.supposed}</span></p>
+      {(aim || (type === "bars" && hasSupposed)) && (
+        <p className="legend">
+          <span><i className="key told" /> {aim ? t.trends.plan_lines.done : t.told}</span>
+          {aim && <span><i className="key aim" /> {t.trends.plan_lines.planned}</span>}
+          {hasSupposed && <span><i className="key supposed" /> {t.supposed}</span>}
+        </p>
       )}
       {bands.length > 0 && <p className="legend"><span><i className="key life" /> {t.events.meanwhile}</span></p>}
       <Basis stats={stats} />

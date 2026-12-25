@@ -1,9 +1,9 @@
-import { type ShownView, views } from "./page.ts";
 import { HEALTH, OF_THE_BODY, discretion } from "./profile.ts";
-import { addDays, weekStart } from "./time.ts";
-import { type Trend, period, trends } from "./trends.ts";
 import type { Store } from "./store.ts";
-import { normal, watchKey } from "./vocabulary.ts";
+import { addDays, bucketStart, weekStart } from "./time.ts";
+import { type Trend, period, trends } from "./trends.ts";
+import { type ShownView, views } from "./views.ts";
+import { label, normal, watchKey } from "./vocabulary.ts";
 
 export interface Evolution {
   /** Every type of activity ever done, and whether there is anything about health. */
@@ -29,9 +29,9 @@ const FEWEST_POINTS = 3;
 async function planAndDone(store: Store, from: string, days: number): Promise<Plan | null> {
   const today = await store.today();
   const by = days > 365 ? "month" : "week";
-  const bucket = (day: string) => (by === "month" ? `${day.slice(0, 7)}-01` : weekStart(day));
-  const items = (await store.planned(bucket(from), today)).filter((p) => p.end >= bucket(from) && (p.end < today || p.state === "confirmed") && p.state !== "paused" && (p.silence === "done" || (p.silence === "optional" && p.state === "confirmed")));
-  const points = [...Map.groupBy(items, (p) => bucket(p.end))].map(([start, found]) => {
+  const first = bucketStart(from, by);
+  const items = (await store.planned(first, today)).filter((p) => p.end >= first && (p.end < today || p.state === "confirmed") && p.state !== "paused" && (p.silence === "done" || (p.silence === "optional" && p.state === "confirmed")));
+  const points = [...Map.groupBy(items, (p) => bucketStart(p.end, by))].map(([start, found]) => {
     const live = found.filter((p) => p.state !== "cancelled");
     const lost = found.filter((p) => p.state === "cancelled" && !live.some((x) => normal(x.title) === normal(p.title) && weekStart(x.end) === weekStart(p.end)));
     const supposed = live.filter((p) => p.state === "supposed").length;
@@ -55,7 +55,7 @@ export async function evolution(store: Store, { days, type, health }: { days?: s
     const found = await trends(store, days, { wanted: (m) => isHealth.has(m.id) && !hidden.has(m.id) });
     return { ...common, totals: null, views: [], plan: null, trends: found.sort((a, b) => HEALTH.indexOf(a.key) - HEALTH.indexOf(b.key)) };
   }
-  if (type !== undefined) return { ...common, totals: await store.totals(from, type), views: [], plan: null, trends: await trends(store, days, { type, wanted: (m) => !isHealth.has(m.id) }) };
+  if (type !== undefined) return { ...common, totals: await store.totals(from, type), views: [], plan: null, trends: await trends(store, days, { type, wanted: (m) => !isHealth.has(m.id) && !hidden.has(m.id) }) };
   const homes = await store.homes();
   const chosen = await views(store, true);
   const shown = new Set(chosen.flatMap((v) => ("stats" in v ? [v.stats.measure] : [])));
@@ -66,7 +66,7 @@ export async function evolution(store: Store, { days, type, health }: { days?: s
     views: chosen,
     plan: await planAndDone(store, from, period(days)),
     trends: await trends(store, days, {
-      wanted: (m) => !isHealth.has(m.id) && !hidden.has(m.id) && !elsewhere(m.id) && !shown.has(m.subject ? `${m.name} / ${m.subject}` : m.name),
+      wanted: (m) => !isHealth.has(m.id) && !hidden.has(m.id) && !elsewhere(m.id) && !shown.has(label(m)),
     }),
   };
 }

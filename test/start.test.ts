@@ -8,8 +8,8 @@ import { after, test } from "node:test";
 import { serve } from "@hono/node-server";
 import { createApp } from "../src/server/api.ts";
 import { essential } from "../src/server/context.ts";
-import { TOKEN, fakeStore } from "./helpers.ts";
 import { save } from "../src/server/save.ts";
+import { TOKEN, fakeStore } from "./helpers.ts";
 
 const SOURCE = join(import.meta.dirname, "..");
 const COACH = { Authorization: `Bearer ${TOKEN}` };

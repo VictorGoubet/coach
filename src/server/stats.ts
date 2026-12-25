@@ -1,7 +1,8 @@
+import type { LifeEvent, MeasureRow, Target } from "./model.ts";
 import { type Reduction, type StatsInput, parse, statsSchema } from "./schemas.ts";
-import { diffDays, weekStart } from "./time.ts";
-import type { LifeEvent } from "./model.ts";
-import type { Store } from "./store.ts";
+import { type Store, COUNTS } from "./store.ts";
+import { addDays, bucketStart, diffDays } from "./time.ts";
+import { label } from "./vocabulary.ts";
 
 interface Contribution {
   day: string;
@@ -11,7 +12,7 @@ interface Contribution {
   supposed: boolean;
   estimated: boolean;
 }
-export interface Figure {
+interface Figure {
   value: number | null;
   /** Present only when some of the values are ranges. */
   low?: number;
@@ -67,7 +68,7 @@ async function contributions(store: Store, measureId: number, from: string, to: 
   type Row = { day: string; value: number; low: number | null; high: number | null; estimated?: boolean };
   const told = await store.db.all<Row>(
     `SELECT e.day, v.value, v.low, v.high, e.estimated OR coalesce(v.guessed, false) AS estimated FROM measure_value v JOIN entry e ON e.id = v.entry_id
-     WHERE v.measure_id = ? AND e.replaced_by IS NULL AND e.auto IS DISTINCT FROM 'waiting' AND ${await store.trusted()} AND e.day BETWEEN ? AND ? ${type === undefined ? "" : "AND e.type = ?"} ${checked ? "AND NOT coalesce(v.guessed, false)" : ""} ORDER BY e.day, e.time NULLS FIRST, e.id, v.id`,
+     WHERE v.measure_id = ? AND ${COUNTS} AND ${await store.trusted()} AND e.day BETWEEN ? AND ? ${type === undefined ? "" : "AND e.type = ?"} ${checked ? "AND NOT coalesce(v.guessed, false)" : ""} ORDER BY e.day, e.time NULLS FIRST, e.id, v.id`,
     measureId, from, to, ...(type === undefined ? [] : [type]),
   );
   const contribution = (r: Row, supposed: boolean): Contribution => ({
@@ -123,17 +124,15 @@ export async function stats(store: Store, input: StatsInput, checked = false): P
       days: group.length,
     };
   };
-  const start = (day: string) =>
-    q.by === "week" ? weekStart(day) : q.by === "month" ? `${day.slice(0, 7)}-01` : day;
 
   const during = q.by === "total" || !from ? [] : (await store.events()).filter((e) => !e.feeling && e.start <= to && (e.end ?? to) >= from);
   return {
-    measure: measure.subject ? `${measure.name} / ${measure.subject}` : measure.name,
+    measure: label(measure),
     unit: measure.unit,
     from,
     to,
     ...figure(days),
-    buckets: q.by === "total" ? [] : [...Map.groupBy(days, (d) => start(d.day))].map(([s, g]) => ({ start: s, ...figure(g) })),
+    buckets: q.by === "total" ? [] : [...Map.groupBy(days, (d) => bucketStart(d.day, q.by))].map(([s, g]) => ({ start: s, ...figure(g) })),
     trend_per_week: trend(days),
     days_supposed: days.filter((d) => d.supposed).length,
     days_incomplete: incomplete,
@@ -143,11 +142,32 @@ export async function stats(store: Store, input: StatsInput, checked = false): P
   };
 }
 
-/** Least-squares slope over the days with data. */
+/** The least-squares line through the points: its slope, and where it stands at any x. */
+export function lineThrough(xs: number[], ys: number[]): { slope: number; at: (x: number) => number } {
+  const [mx, my] = [reduce(xs, "mean"), reduce(ys, "mean")];
+  const slope = xs.reduce((a, x, i) => a + (x - mx) * (ys[i]! - my), 0) / xs.reduce((a, x) => a + (x - mx) ** 2, 0);
+  return { slope, at: (x) => my + slope * (x - mx) };
+}
+
+/** What it gains or loses in a week. */
 function trend(days: { day: string; value: number }[]): number | null {
-  if (days.length < 3) return null;
-  const xs = days.map((d) => diffDays(days[0]!.day, d.day));
-  const [mx, my] = [reduce(xs, "mean"), reduce(days.map((d) => d.value), "mean")];
-  const spread = xs.reduce((a, x) => a + (x - mx) ** 2, 0);
-  return round((7 * xs.reduce((a, x, i) => a + (x - mx) * (days[i]!.value - my), 0)) / spread);
+  return days.length < 3 ? null : round(7 * lineThrough(days.map((d) => diffDays(days[0]!.day, d.day)), days.map((d) => d.value)).slope);
+}
+
+const tenth = (n: number) => Math.round(n * 10) / 10;
+
+/** How `stats` is asked for a measure. */
+export const named = (m: MeasureRow) => ({ name: m.name, ...(m.subject === null ? {} : { subject: m.subject }) });
+
+/** Where a measure is now, said the way its target is: by week or month, the best of late, or the latest days. */
+export async function currentValue(store: Store, m: MeasureRow, per: Target["per"], checked = false): Promise<number | null> {
+  const today = await store.today();
+  if (per) {
+    const total = await stats(store, { ...named(m), agg: m.daily === "sum" && per !== "day" ? "sum" : "mean", from: addDays(today, -27) });
+    return total.value === null ? null : m.daily === "sum" && per !== "day" ? tenth(per === "week" ? total.value / 4 : (total.value / 28) * 30.4) : tenth(total.value);
+  }
+  if (m.daily === "sum" || m.daily === "max" || m.daily === "min")
+    return (await stats(store, { ...named(m), agg: m.daily === "min" ? "min" : "max", from: addDays(today, -89) }, checked)).value;
+  const last = (await stats(store, { ...named(m), agg: "last", by: "day", from: addDays(today, -364) }, checked)).buckets.at(-1)?.start;
+  return last ? (await stats(store, { ...named(m), agg: "mean", from: addDays(last, -6), to: last }, checked)).value : null;
 }

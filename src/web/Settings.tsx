@@ -1,24 +1,27 @@
 import { type FormEvent, useState } from "react";
 import { LANGUAGES, LANGUAGE_CODES, type Language } from "../languages/index.ts";
+import type { Person } from "../server/model.ts";
 import type { PageData } from "../server/page.ts";
-import { api, shortDay, useApi } from "./client.ts";
+import { api, localToday, shortDay, useApi } from "./client.ts";
 import { Icon } from "./Icon.tsx";
 import { language, setLanguage, t } from "./language.ts";
 import { Reminders } from "./Reminders.tsx";
 import { Sources } from "./Sources.tsx";
 import { Talk } from "./Start.tsx";
-import type { Person } from "../server/model.ts";
+import { Alert } from "./State.tsx";
+import { Toggle } from "./Toggle.tsx";
 
 export function Settings({ onSignOut }: { onSignOut: () => void }) {
   const page = useApi<PageData>("page").data;
   const { data: person, reload } = useApi<Person>("person");
   const [error, setError] = useState("");
-  const change = (next: Partial<Person>) => api("save", { method: "POST", body: { person: next } }).then(() => (setError(""), reload()), (e: Error) => setError(e.message));
+  const change = (next: Partial<Person>) =>
+    api("save", { method: "POST", body: { person: next } }).then(() => (setError(""), next.language && setLanguage(next.language), reload()), (e: Error) => setError(e.message));
   return (
     <>
       <a className="back" href="#me"><Icon name="back" />{t.tabs.me}</a>
       <header><h1>{t.settings}</h1></header>
-      {error && <p className="alert">{error}</p>}
+      <Alert>{error}</Alert>
       <Talk />
       <Sources />
       <Reminders />
@@ -26,24 +29,15 @@ export function Settings({ onSignOut }: { onSignOut: () => void }) {
       {person && (
         <>
           <section><AboutYou person={person} onSaved={reload} /></section>
-          <section className="documents">
-            <label className="line">{t.about_you.show_body}<input type="checkbox" checked={person.body} onChange={(e) => change({ body: e.target.checked })} /></label>
-          </section>
-          <p className="note">{t.about_you.show_body_note}</p>
-          <section className="documents">
-            <label className="line">{t.about_you.watch}<input type="checkbox" checked={person.watch === "sport"} onChange={(e) => change({ watch: e.target.checked ? "sport" : "always" })} /></label>
-          </section>
-          <p className="note">{t.about_you.watch_note}</p>
-          <section className="documents">
-            <label className="line">{t.about_you.watch_exercises}<input type="checkbox" checked={person.watch_exercises} onChange={(e) => change({ watch_exercises: e.target.checked })} /></label>
-          </section>
-          <p className="note">{t.about_you.watch_exercises_note}</p>
+          <Toggle label={t.about_you.show_body} note={t.about_you.show_body_note} checked={person.body} onChange={(body) => change({ body })} />
+          <Toggle label={t.about_you.watch} note={t.about_you.watch_note} checked={person.watch === "sport"} onChange={(sport) => change({ watch: sport ? "sport" : "always" })} />
+          <Toggle label={t.about_you.watch_exercises} note={t.about_you.watch_exercises_note} checked={person.watch_exercises} onChange={(watch_exercises) => change({ watch_exercises })} />
         </>
       )}
       <section className="documents">
         <label className="line">
           {t.language}
-          <select value={language} onChange={(e) => { const next = e.target.value as Language; change({ language: next }).then(() => setLanguage(next)); }}>
+          <select value={language} onChange={(e) => change({ language: e.target.value as Language })}>
             {LANGUAGE_CODES.map((code) => <option key={code} value={code} lang={code}>{LANGUAGES[code].name}</option>)}
           </select>
         </label>
@@ -72,7 +66,7 @@ export function AboutYou({ person, onSaved }: { person: Pick<Person, "born" | "s
   };
   return (
     <form className="about" onSubmit={submit} onChange={() => setState({})}>
-      <label>{t.about_you.born}<input type="date" name="born" min="1900-01-01" max={new Date().toISOString().slice(0, 10)} defaultValue={person.born ?? ""} /></label>
+      <label>{t.about_you.born}<input type="date" name="born" min="1900-01-01" max={localToday()} defaultValue={person.born ?? ""} /></label>
       <label>
         {t.about_you.sex}
         <select name="sex" defaultValue={person.sex ?? ""}>
@@ -82,7 +76,7 @@ export function AboutYou({ person, onSaved }: { person: Pick<Person, "born" | "s
         </select>
       </label>
       <label>{t.about_you.height}<input type="number" name="height" inputMode="decimal" min="80" max="250" step="0.5" defaultValue={person.height ?? ""} /></label>
-      {state.error && <p className="alert">{state.error}</p>}
+      <Alert>{state.error}</Alert>
       <div className="actions"><button className="primary">{state.saved ? t.about_you.saved : t.save}</button></div>
     </form>
   );

@@ -1,11 +1,11 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 import type { Database, Db } from "../db.ts";
 import { UserError } from "../schemas.ts";
+import { Store } from "../store.ts";
 import { addDays } from "../time.ts";
+import { saveActivities, saveDays } from "../watch.ts";
 import { garmin } from "./garmin.ts";
 import { type Connector, type Reader, RefusedKey, SourceError, collect } from "./source.ts";
-import { Store } from "../store.ts";
-import { saveActivities, saveDays } from "../watch.ts";
 
 const CONNECTORS: Connector[] = [garmin];
 

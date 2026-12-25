@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
-import { INSTRUCTIONS, Refused, SLOW_MS, toolsOf } from "./tools.js";
+import { INSTRUCTIONS, Refused, toolsOf } from "./tools.js";
 
 const WORK = path.join(import.meta.dirname, "..", ".coach");
 /** Where the platform is, and its key: from the environment, or left here by `setup` and `connect`. */

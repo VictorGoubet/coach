@@ -14,7 +14,7 @@ export function Dishes() {
           <div key={d.name}>
             <p>
               <b>{capital(d.name)}</b>
-              <span className="note">{[d.portion, ...d.figures.map((m) => `${m.subject ? `${m.name}, ${subjectName(m)}` : m.name} : ${m.low < m.high ? `${t.between(spoken({ value: m.low, unit: "" }), spoken({ value: m.high, unit: m.unit }))}` : spoken({ value: m.value, unit: m.unit })}`)].filter(Boolean).join(" · ")}</span>
+              <span className="note">{[d.portion, ...d.figures.map((m) => `${m.subject ? `${m.name}, ${subjectName(m)}` : m.name} ${m.low < m.high ? t.between(spoken({ value: m.low, unit: "" }), spoken({ value: m.high, unit: m.unit })) : spoken(m)}`)].filter(Boolean).join(" · ")}</span>
             </p>
           </div>
         ))}

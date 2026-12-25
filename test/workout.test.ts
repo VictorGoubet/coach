@@ -3,13 +3,13 @@ import { test } from "node:test";
 import { allCards, picturesFor } from "../src/server/cards.ts";
 import { essential, more } from "../src/server/context.ts";
 import { FIGURES } from "../src/server/names.ts";
-import { closePictures, pictureOf, readPicture } from "../src/server/pictures.ts";
 import { page } from "../src/server/page.ts";
-import { sessionPage, week } from "../src/server/session.ts";
-import { fakeStore } from "./helpers.ts";
+import { closePictures, pictureOf, readPicture } from "../src/server/pictures.ts";
 import { save } from "../src/server/save.ts";
+import { sessionPage, week } from "../src/server/session.ts";
 import { show } from "../src/server/show.ts";
 import { saveActivities } from "../src/server/watch.ts";
+import { fakeStore } from "./helpers.ts";
 
 
 const PUSH = [
@@ -81,6 +81,29 @@ test("one exercise changes for a day, or in the program and the sessions to come
   assert.equal((await names(now))[0], "pompes", "what was particular to the day stays");
   await assert.rejects(save(store, { adjust: [{ session: "Haut", was: "vélo", is: null, why: "x" }] }), /There are: développé couché/);
   await assert.rejects(save(store, { adjust: [{ session: "Haut", planned_id: now, was: "x", is: null }] }), /Invalid request/);
+});
+
+test("an alternative changes alone, and keeps the exercise it stands for", async () => {
+  const { store, now } = await setup();
+  const press = async () => (await store.plannedById([now]))[0]!.exercises.at(-1)!;
+  await save(store, { adjust: [{ planned_id: now, was: "leg curl", is: { load: 85 } }, { planned_id: now, was: "squat", is: { name: "fentes", load: 16 } }] });
+  assert.deepEqual([(await press()).load, (await press()).or], [140, [{ name: "leg curl", load: 85 }, { name: "fentes", load: 16 }]]);
+  await save(store, { adjust: [{ planned_id: now, was: "fentes", is: null }] });
+  assert.deepEqual([(await press()).name, (await press()).or], ["presse à cuisses", [{ name: "leg curl", load: 85 }]]);
+});
+
+test("two cards never share a name", async () => {
+  const { store } = await fakeStore();
+  await save(store, { exercise_cards: [{ name: "leg press", load: 140 }, { name: "hack squat", load: 80 }] });
+  await assert.rejects(save(store, { exercise_cards: [{ name: "hack squat", rename: "leg press" }] }), /already called "leg press"/);
+});
+
+test("sets of different loads are noted line by line", async () => {
+  const { store } = await fakeStore();
+  const pyramid = [[12, 60], [10, 70], [8, 80]].map(([reps, load]) => ({ name: "développé couché", sets: 1, reps: reps!, load: load! }));
+  await save(store, { program: { title: "Force", sessions: [{ title: "Haut", exercises: pyramid }] } });
+  const saved = await save(store, { entries: [{ type: "musculation", title: "Haut", as_planned: true }] });
+  assert.match(JSON.stringify(saved.noted_as_planned), /3 sets, 30 reps in all, 80 kg/);
 });
 
 test("a session that took place keeps the content it had", async () => {

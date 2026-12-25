@@ -56,6 +56,12 @@ export function weekStart(day: string): string {
   return addDays(day, -((new Date(toUtc(day)).getUTCDay() + 6) % 7));
 }
 
+/** The first day of the bucket holding `day`. */
+export const bucketStart = (day: string, by: string) => (by === "week" ? weekStart(day) : by === "month" ? `${day.slice(0, 7)}-01` : day);
+
+/** From 1, Monday. */
+export const dayNumber = (day: string) => diffDays(weekStart(day), day) + 1;
+
 /** For the coach. The page writes its own dates, in the person's language. */
 export function longDay(day: string, year = true): string {
   return new Intl.DateTimeFormat("en-GB", {

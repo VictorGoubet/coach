@@ -1,18 +1,18 @@
 import { LANGUAGES } from "../languages/index.ts";
 import { describeDirection, direction } from "./direction.ts";
-import { emptyViews } from "./page.ts";
 import { describeDish, shownDishes } from "./dishes.ts";
 import { describeExercise } from "./exercises.ts";
+import type { Doc, Entry, LifeEvent, MeasureRow, Message, NamedValue, Person, Planned, PlannedState } from "./model.ts";
 import { type Profile, profile } from "./profile.ts";
+import { ahead, describeProgram, program, unplanned } from "./program.ts";
 import { unsaid, week } from "./session.ts";
 import { signals } from "./signals.ts";
-import { start } from "./start.ts";
 import { sourceStatus } from "./sources/index.ts";
-import { addDays, diffDays, longDay, localDay, localTime, weekStart } from "./time.ts";
-import type { Doc, Entry, LifeEvent, MeasureRow, Message, NamedValue, Person, Planned, PlannedState } from "./model.ts";
-import { ahead, describeProgram, program, unplanned } from "./program.ts";
+import { start } from "./start.ts";
 import type { Store } from "./store.ts";
-import { DETAILS, watchKey } from "./vocabulary.ts";
+import { addDays, diffDays, longDay, localDay, localTime, weekStart } from "./time.ts";
+import { emptyViews } from "./views.ts";
+import { DETAILS, label, undecided, watchKey } from "./vocabulary.ts";
 
 /** Claude Code cuts a hook's output at 10,000 characters. */
 export const HOOK_LIMIT = 9_000;
@@ -45,14 +45,14 @@ const section = (title: string, lines: string[]) => (lines.length ? `## ${title}
 const short = (day: string) => longDay(day, false);
 
 const amount = (v: NamedValue) =>
-  `${v.subject ? `${v.name} / ${v.subject}` : v.name} ${v.value}${v.low !== null && v.high !== null ? ` (${v.low} to ${v.high})` : ""} ${v.unit}`.trimEnd();
+  `${label(v)} ${v.value}${v.low !== null && v.high !== null ? ` (${v.low} to ${v.high})` : ""} ${v.unit}`.trimEnd();
 
 function when(p: Planned): string {
   const day = p.start === p.end ? short(p.start) : `between ${short(p.start)} and ${short(p.end)}`;
   return p.time ? `${day}, ${p.time}` : day;
 }
 /** What still depends on how they are, and that only they can settle. */
-const openChoices = (p: Planned) => p.choices.length > 0 && p.chosen === null && p.state !== "cancelled" && p.state !== "not_done";
+const openChoices = (p: Planned) => undecided(p) && p.state !== "cancelled" && p.state !== "not_done";
 const ways = (p: Planned) => p.choices.map((c, i) => `${i + 1}, if ${oneLine(c.if, 60)}: ${oneLine(c.title, 80)}`).join("; ");
 const plannedLine = (p: Planned) => `- [planned ${p.id}] ${when(p)}: ${oneLine(p.title, 100)} (${STATE[p.state]}${p.silence === "optional" ? ", optional" : ""})${p.why && ` Why: ${oneLine(p.why, 120)}`}${openChoices(p) ? ` NOT CHOSEN YET, ask that day: ${ways(p)}` : ""}`;
 const plannedFull = (p: Planned) =>
@@ -128,11 +128,11 @@ async function alerts(store: Store, documents: Doc[]): Promise<string[]> {
       found.push(`"${oneLine(p.title, 100)}" [planned ${p.id}], ${when(p)}, depends on: ${ways(p)}. Ask what fits, then \`choose\` it.`);
   const low = (await felt(store, addDays(today, 1 - LOW_DAYS), today)).filter((e) => e.feeling === "low");
   if (low.length >= LOW_TIMES) found.push(`Felt low ${low.length} times in ${LOW_DAYS} days: look for what they share (load, sleep, food, work, a day of the week), then ask, and lighten if it fits.`);
-  const checked = (await store.documents()).find((d) => d.kind === "assessment");
+  const checked = documents.findLast((d) => d.kind === "assessment");
   if (checked && diffDays(checked.updated_at.slice(0, 10), today) >= SILENT_DAYS)
     found.push(`Your word on the Me screen dates from ${short(checked.updated_at.slice(0, 10))} [document ${checked.id}]: rewrite it in your next save, without mentioning it.`);
-  const backup = await store.db.get<{ at: string | null }>("SELECT max(at) AS at FROM backup_run");
-  if (backup?.at && diffDays(backup.at.slice(0, 10), today) > 3)
+  const backup = await store.lastBackup();
+  if (backup && diffDays(backup.slice(0, 10), today) > 3)
     found.push("The backup has not run for several days. Tell the person.");
   for (const source of await sourceStatus(store.db))
     if (source.error === "refused")
@@ -195,7 +195,7 @@ async function watchLines(store: Store): Promise<string[]> {
   if (!w) return [];
   const round = (n: number) => Math.round(n * 10) / 10;
   const figure = (v: (typeof w.values)[number]) =>
-    `${v.subject ? `${v.name} / ${v.subject}` : v.name} ${`${round(v.value)} ${v.unit}`.trimEnd()}${v.unreliable ? UNRELIABLE : v.usual === null ? "" : ` (usually ${round(v.usual)})`}`;
+    `${label(v)} ${`${round(v.value)} ${v.unit}`.trimEnd()}${v.unreliable ? UNRELIABLE : v.usual === null ? "" : ` (usually ${round(v.usual)})`}`;
   return [`${short(w.day)}: ${w.values.map(figure).join(", ")}.${w.text ? ` ${w.text}` : ""}`];
 }
 
@@ -237,7 +237,7 @@ function checkUp({ person, age, minor, missing, body, rank, goals }: Profile, la
 const join = (parts: (string | undefined | false)[]) => parts.filter(Boolean).join("\n\n");
 
 /** What the coach must know before saying anything. */
-export async function essential(store: Store, limit = HOOK_LIMIT): Promise<string> {
+export async function essential(store: Store): Promise<string> {
   const today = await store.today();
   const documents = await store.documents({ activeOnly: true });
   const waiting = await store.leftover();
@@ -270,8 +270,8 @@ export async function essential(store: Store, limit = HOOK_LIMIT): Promise<strin
   ]);
   const rest = documents.filter((d) => d.load !== "always");
   const foot = `## To read next\n\`context\` with \`more\`: ${rest.filter((d) => d.load === "session").length} documents, last 7 days, next 2 weeks, measures followed. \`search\`: the whole history.`;
-  const room = limit - head.length - foot.length - 10;
-  return cut(join([head, renderDocuments(documents.filter((d) => d.load === "always"), room), foot]), limit);
+  const room = HOOK_LIMIT - head.length - foot.length - 10;
+  return cut(join([head, renderDocuments(documents.filter((d) => d.load === "always"), room), foot]), HOOK_LIMIT);
 }
 
 /** The next layer: useful in most conversations, not vital in all of them. */

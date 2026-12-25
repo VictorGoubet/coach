@@ -17,7 +17,7 @@ test("every language says everything the page needs", () => {
 });
 
 /** The same in every language. */
-const NAMES = /Garmin Connect|>Coach</g;
+const NAMES = /Garmin Connect|>Coach<|>kg</g;
 
 test("the words of the page are only in the dictionaries", () => {
   const web = join(import.meta.dirname, "../src/web");

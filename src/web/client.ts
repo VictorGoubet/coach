@@ -1,14 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { type ErrorCode, LANGUAGES, type WatchKey } from "../languages/index.ts";
 import { t } from "./language.ts";
-
-export class ApiError extends Error {
-  readonly status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
 
 export async function api<T>(path: string, init?: { method: string; body?: unknown }): Promise<T> {
   const body = init?.body;
@@ -20,21 +12,24 @@ export async function api<T>(path: string, init?: { method: string; body?: unkno
       body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError(0, t.errors.offline);
+    throw new Error(t.errors.offline);
   }
   if (response.ok) return response.json() as Promise<T>;
   const error = await response.json().catch(() => ({}));
   if (response.status === 401 && !["login", "start", "key"].includes(path)) window.dispatchEvent(new Event("signed-out"));
-  throw new ApiError(response.status, t.errors[(error as { code?: ErrorCode }).code ?? "unknown"]);
+  throw new Error(t.errors[(error as { code?: ErrorCode }).code ?? "unknown"]);
 }
 
-/** Loads on mount and again each time the person comes back to the page. */
+/** Loads on mount and again each time the person comes back to the page. An answer that comes after the path changed is dropped. */
 export function useApi<T>(path: string) {
   const [state, setState] = useState<{ path?: string; data?: T; error?: string }>({});
+  const wanted = useRef(path);
+  wanted.current = path;
   const reload = useCallback(() => {
+    const answer = (next: (old: typeof state) => typeof state) => wanted.current === path && setState(next);
     api<T>(path).then(
-      (data) => setState({ path, data }),
-      (error: Error) => setState((old) => ({ ...(old.path === path ? old : { path }), error: error.message })),
+      (data) => answer(() => ({ path, data })),
+      (error: Error) => answer((old) => ({ ...(old.path === path ? old : { path }), error: error.message })),
     );
   }, [path]);
   useEffect(() => {
@@ -45,6 +40,9 @@ export function useApi<T>(path: string) {
   }, [reload]);
   return { ...state, reload };
 }
+
+/** Where the person is, not in UTC. */
+export const localToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 
 const formatDay = (options: Intl.DateTimeFormatOptions) => {
   const formats = new Map<string, Intl.DateTimeFormat>();

@@ -8,12 +8,12 @@ import { saveEvent, sessionsDuring } from "./events.ts";
 import { correctExercises, toConfirm } from "./exercises.ts";
 import { renamed } from "./layout.ts";
 import type { Author, Person } from "./model.ts";
-import { emptyViews } from "./page.ts";
 import { refuseContradictions, saidMissed, savePlanned, spread } from "./planned.ts";
-import { currentValue } from "./profile.ts";
 import { adjust, program, saveProgram, unplanned } from "./program.ts";
 import { type Save, type SaveInput, UserError, parseSave } from "./schemas.ts";
+import { currentValue } from "./stats.ts";
 import type { LinkKind, Store } from "./store.ts";
+import { emptyViews } from "./views.ts";
 import { normal, watchKey } from "./vocabulary.ts";
 import { setLanguage } from "./watch.ts";
 

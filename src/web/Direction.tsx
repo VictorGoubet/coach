@@ -37,7 +37,7 @@ export function Direction() {
   const { verdict, position, work, results, goals, beside, unsure } = data;
   const said = t.direction.verdicts[verdict];
   return (
-    <details className={`direction ${verdict}`}>
+    <details className="direction">
       <summary>
         <span className="note">{goals[0] ? t.direction.toward(goals[0].title) : t.direction.title}<Icon name="next" /></span>
         <b>{said.title}</b>

@@ -1,10 +1,10 @@
 import type { WatchKey } from "../languages/index.ts";
-import { LEAN_INDEX, activityScore, fatFromBmi, fatFromTape, fatScore, healthyFat, heartScore, leanScore, sleepScore, vo2Percentile } from "./norms.ts";
-import { stats } from "./stats.ts";
-import { addDays, weekStart } from "./time.ts";
-import { type Trend, trends } from "./trends.ts";
 import type { Doc, MeasureRow, Person, Target } from "./model.ts";
+import { LEAN_INDEX, activityScore, fatFromBmi, fatFromTape, fatScore, healthyFat, heartScore, leanScore, sleepScore, vo2Percentile } from "./norms.ts";
+import { currentValue, named, stats } from "./stats.ts";
 import type { Store } from "./store.ts";
+import { addDays, bucketStart, weekStart } from "./time.ts";
+import { type Trend, trends } from "./trends.ts";
 import { watchKey } from "./vocabulary.ts";
 
 export interface Body {
@@ -15,7 +15,6 @@ export interface Body {
   /** What the share of fat rests on, from the surest to the roughest. */
   from: "measured" | "tape" | "coach" | "formula";
   healthy: [number, number];
-  bmi: number;
   /** Everything but fat, over height squared, next to the median of the same sex. */
   lean_index: number;
   lean_median: number;
@@ -98,27 +97,12 @@ function ageOn(born: string, today: string): number {
   return Number(today.slice(0, 4)) - Number(born.slice(0, 4)) - (today.slice(5) < born.slice(5) ? 1 : 0);
 }
 
-const named = (m: MeasureRow) => ({ name: m.name, ...(m.subject === null ? {} : { subject: m.subject }) });
-
-/** Where a measure is now, said the way its target is: by week or month, the best of late, or the latest days. */
-export async function currentValue(store: Store, m: MeasureRow, per: Target["per"], checked = false): Promise<number | null> {
-  const today = await store.today();
-  if (per) {
-    const total = await stats(store, { ...named(m), agg: m.daily === "sum" && per !== "day" ? "sum" : "mean", from: addDays(today, -27) });
-    return total.value === null ? null : m.daily === "sum" && per !== "day" ? round(per === "week" ? total.value / 4 : (total.value / 28) * 30.4) : round(total.value);
-  }
-  if (m.daily === "sum" || m.daily === "max" || m.daily === "min")
-    return (await stats(store, { ...named(m), agg: m.daily === "min" ? "min" : "max", from: addDays(today, -89) }, checked)).value;
-  const last = (await stats(store, { ...named(m), agg: "last", by: "day", from: addDays(today, -364) })).buckets.at(-1)?.start;
-  return last ? (await stats(store, { ...named(m), agg: "mean", from: addDays(last, -6), to: last })).value : null;
-}
-
 async function goals(store: Store): Promise<Goal[]> {
   const found: Goal[] = [];
   const today = await store.today();
   for (const { measure: m, value, max, per, by, start_value: start } of await store.targets()) {
     const now = await currentValue(store, m, per);
-    const since = per === "week" ? weekStart(today) : `${today.slice(0, 7)}-01`;
+    const since = bucketStart(today, per ?? "day");
     const so_far = m.daily === "sum" && per && per !== "day" ? ((await stats(store, { ...named(m), agg: "sum", from: since })).value ?? 0) : null;
     const progress = per || max !== null || start === null || now === null ? null : start === value ? 1 : Math.min(1, Math.max(0, (now - start) / (value - start)));
     found.push({ key: watchKey(m), name: m.name, subject: m.subject, unit: m.unit, start, now, value, max, per, so_far, by, progress });
@@ -150,7 +134,7 @@ async function bodyOf(store: Store, { sex, height }: Person, age: number, measur
   const kept = Math.min(60, Math.max(3, fat));
   return {
     weight, fat: round(kept), low: round(row?.low ?? Math.max(3, kept - MARGIN)), high: round(row?.high ?? kept + MARGIN), from, healthy: healthyFat(age, sex),
-    bmi: round(bmi), lean_index: round(bmi * (1 - kept / 100)), lean_median: LEAN_INDEX[sex], waist: waist ?? null, scale,
+    lean_index: round(bmi * (1 - kept / 100)), lean_median: LEAN_INDEX[sex], waist: waist ?? null, scale,
   };
 }
 

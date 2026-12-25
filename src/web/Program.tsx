@@ -1,31 +1,22 @@
 import { type ReactNode, useState } from "react";
-import { addDays } from "../server/time.ts";
+import type { Program as Agreed } from "../server/program.ts";
 import type { Week, WeekItem } from "../server/session.ts";
-import { capital, shortDay, shortWeekday, useApi, weekday } from "./client.ts";
+import { addDays } from "../server/time.ts";
+import { capital, localToday, shortDay, shortWeekday, useApi } from "./client.ts";
 import { Coming } from "./Events.tsx";
 import { Goals } from "./Goals.tsx";
 import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
-import { Tick, useSaid } from "./Session.tsx";
-import { Text } from "./Text.tsx";
-import type { Program as Agreed } from "../server/program.ts";
-
+import { type Say, Tick, tickable, useSaid } from "./Session.tsx";
+import { Alert, Waiting } from "./State.tsx";
+import { Grid, Text } from "./Text.tsx";
+import { change, dayAt, daysIn, isDone, isOff, linkTo } from "./week.ts";
 
 type Session = NonNullable<Agreed["sessions"]>[number];
 type Phase = NonNullable<Agreed["phases"]>[number];
 
-const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
-/** Any Monday, to name the days of a week without a date. */
-const MONDAY = "2024-01-01";
 /** Past this many sessions in a week, choosing a sport helps. */
 const MANY = 8;
-const dayAt = (n: number) => addDays(MONDAY, n - 1);
-
-/** The usual days, then the words that days do not say. */
-export function daysOf({ when, days = [], or_days: others = [] }: Pick<Session, "when" | "days" | "or_days">): string {
-  const named = days.length === 7 ? t.program.every_day : others.length ? days.concat(others).map((d) => weekday(dayAt(d))).join(t.program.or) : days.map((d) => weekday(dayAt(d))).join(", ");
-  return [capital(named), when].filter(Boolean).join(" · ");
-}
 
 const SCREENS = ["program", "next", "agreed"] as const;
 
@@ -49,8 +40,7 @@ function Base() {
   const groups = [...Map.groupBy((data?.sessions ?? []).map((agreed, i) => ({ agreed, number: i + 1 })), (x) => x.agreed.group ?? "")];
   return (
     <>
-      {error && <p className="alert">{error}</p>}
-      {data === undefined && !error && <p className="empty">{t.loading}</p>}
+      <Waiting data={data} error={error} />
       {data && <p className="lead">{[t.week.base, phase && [phase.title, phase.to && t.program.span(undefined, shortDay(phase.to))].filter(Boolean).join(", ")].filter(Boolean).join(" ")}</p>}
       {groups.map(([name, found]) => (
         <section key={name} className="sessions">
@@ -81,14 +71,7 @@ function Base() {
               <Fold key={i} title={b.title}>
                 {b.type === "text" && <Text>{b.body}</Text>}
                 {b.type === "list" && <ul className="plain">{b.items.map((x, n) => <li key={n}>{x}</li>)}</ul>}
-                {b.type === "table" && (
-                  <div className="scroll">
-                    <table>
-                      <thead><tr>{b.columns.map((c, n) => <th key={n}>{c}</th>)}</tr></thead>
-                      <tbody>{b.rows.map((r, n) => <tr key={n}>{r.map((c, m) => <td key={m}>{c}</td>)}</tr>)}</tbody>
-                    </table>
-                  </div>
-                )}
+                {b.type === "table" && <Grid columns={b.columns} rows={b.rows} />}
               </Fold>
             ))}
             {data.changes.length > 0 && (
@@ -113,10 +96,10 @@ function Fold({ title, note, children }: { title?: string; note?: string; childr
   );
 }
 
-const currentPhase = (phases: Phase[]) => phases.findLastIndex((p) => p.from !== undefined && p.from <= today() && (!p.to || p.to >= today()));
+const currentPhase = (phases: Phase[]) => phases.findLastIndex((p) => p.from !== undefined && p.from <= localToday() && (!p.to || p.to >= localToday()));
 
 function Phases({ phases }: { phases: Phase[] }) {
-  const day = today();
+  const day = localToday();
   const current = currentPhase(phases);
   const [chosen, setChosen] = useState<number | null>(null);
   const shown = chosen ?? (current < 0 ? 0 : current);
@@ -134,14 +117,17 @@ function Phases({ phases }: { phases: Phase[] }) {
   );
 }
 
+/** What can be done any day comes last. */
+const firstDay = (x: WeekItem) => daysIn(x)[0] ?? 8;
+
 /** Everything there is to do that week, whatever the day, and what is not as usual. */
 function Sessions({ next }: { next: boolean }) {
   const { data, error: failed, reload } = useApi<Week>(next ? "week?next=1" : "week");
   const { say, error } = useSaid(reload);
   const [chosen, setChosen] = useState("");
-  if (!data) return <p className="empty">{failed ?? t.loading}</p>;
+  if (!data) return <Waiting data={data} error={failed} />;
   const types = [...Map.groupBy(data.items.filter((x) => x.type), (x) => x.type.toLowerCase())];
-  const items = data.items.filter((x) => !chosen || x.type.toLowerCase() === chosen).toSorted((a, b) => place(a) - place(b));
+  const items = data.items.filter((x) => !chosen || x.type.toLowerCase() === chosen).toSorted((a, b) => firstDay(a) - firstDay(b));
   const groups = [...Map.groupBy(items, (x) => x.agreed?.group ?? "")];
   const changed = data.items.filter((x) => change(x)).length;
   return (
@@ -149,10 +135,10 @@ function Sessions({ next }: { next: boolean }) {
       <p className="lead">{[t.range(shortDay(data.from), shortDay(addDays(data.from, 6))), data.program && t.week.changed(changed)].filter(Boolean).join(" · ")}</p>
       {types.length > 1 && data.items.length > MANY && (
         <div className="chips">
-          {[["", data.items] as const, ...types].map(([type, found]) => <button key={type} aria-pressed={chosen === type} onClick={() => setChosen(type)}>{type ? capital(found[0]!.type) : t.session.all} <small>{found.length}</small></button>)}
+          {[["", data.items] as const, ...types].map(([type, found]) => <button key={type} aria-pressed={chosen === type} onClick={() => setChosen(type)}>{type ? capital(found[0]!.type) : t.all} <small>{found.length}</small></button>)}
         </div>
       )}
-      {(error || failed) && <p className="alert">{error || failed}</p>}
+      <Alert>{error || failed}</Alert>
       {!items.length && <section><p className="note">{t.nothing_planned}</p></section>}
       {groups.map(([name, found]) => (
         <section key={name} className="sessions">
@@ -165,31 +151,21 @@ function Sessions({ next }: { next: boolean }) {
   );
 }
 
-export const dayNumber = (day: string) => (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7 + 1;
-export const daysIn = (x: WeekItem) => (x.start === x.end ? [dayNumber(x.start)] : [...(x.agreed?.days ?? []), ...(x.agreed?.or_days ?? [])]);
-export const place = (x: WeekItem) => daysIn(x)[0] ?? 8;
-export const linkTo = (x: WeekItem) => (x.id === null ? `#session-${x.number}` : `#planned-${x.id}`);
-
-/** What makes it differ from the program, in a few words. */
-export const change = (x: WeekItem): string | false =>
-  x.state === "cancelled" || x.state === "paused" ? capital(t.states[x.state]) : x.usual ? t.week.instead(weekday(x.usual)) : x.adapted && x.state === "planned" && t.week.adapted;
-
 /** A title often names its sport already, in full or not. */
 const says = (title: string, type: string) => title.toLowerCase().includes(type.toLowerCase().slice(0, 4));
 const about = (s: Pick<Session, "title" | "type" | "optional" | "when" | "duration" | "times">, size: number) =>
   [s.optional && t.program.optional, s.type && !says(s.title, s.type) && capital(s.type), !s.optional && s.when, s.duration, size > 3 && t.session.size(size), s.times && s.times > 1 && t.program.times(s.times)].filter(Boolean).join(" · ");
 
-export function DayMark({ days }: { days: number[] }) {
+function DayMark({ days }: { days: number[] }) {
   return <i className="day" aria-hidden="true">{(days.length && days.length < 4 ? days : [0]).map((d) => <span key={d}>{d ? shortWeekday(dayAt(d)).replace(".", "") : days.length ? `${days.length}×` : "–"}</span>)}</i>;
 }
 
-function Row({ item, today, say }: { item: WeekItem; today: string; say: ReturnType<typeof useSaid>["say"] }) {
+function Row({ item, today, say }: { item: WeekItem; today: string; say: Say }) {
   const { title, type, agreed, state } = item;
-  const done = state === "confirmed" || state === "supposed";
+  const [done, off] = [isDone(item), isOff(item)];
   const optional = !done && item.silence === "optional";
   const said = change(item) || (state === "supposed" || state === "not_done" ? capital(t.states[state]) : "");
-  const off = state === "cancelled" || state === "paused";
-  const tick = item.start <= today && !item.told && !off && !(item.id === null && state === "unknown");
+  const tick = tickable(item, today) && !off && !(item.id === null && state === "unknown");
   return (
     <div className={done ? "done" : off ? "off" : undefined}>
       <a href={linkTo(item)}>

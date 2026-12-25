@@ -1,8 +1,8 @@
-export type Sex = "female" | "male";
+type Sex = "female" | "male";
 type Points = readonly (readonly [number, number])[];
 
 /** A straight line between known points, flat beyond the first and the last. */
-export function between(points: Points, x: number): number {
+function between(points: Points, x: number): number {
   if (x <= points[0]![0]) return points[0]![1];
   for (let i = 1; i < points.length; i++) {
     const [[x0, y0], [x1, y1]] = [points[i - 1]!, points[i]!];

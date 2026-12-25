@@ -1,6 +1,6 @@
-import { createGunzip, createGzip } from "node:zlib";
 import { Readable } from "node:stream";
 import { buffer } from "node:stream/consumers";
+import { createGunzip, createGzip } from "node:zlib";
 import type { Database, Value } from "./db.ts";
 import { cleanImage } from "./image.ts";
 import { indexable } from "./vocabulary.ts";

@@ -6,9 +6,8 @@ import type { Entry } from "./model.ts";
 import { asLately, done } from "./program.ts";
 import { type Save, UserError } from "./schemas.ts";
 import type { Store } from "./store.ts";
-import { DETAILS, sessionNamed, watchKey } from "./vocabulary.ts";
-import { addDetails } from "./watch.ts";
-import type { Detail } from "./watch.ts";
+import { DETAILS, sessionNamed, undecided, watchKey } from "./vocabulary.ts";
+import { addDetails, type Detail } from "./watch.ts";
 
 /** Two conversations, or a retry worded differently, must not record the same words twice. */
 export async function refuseTwice(store: Store, messages: number[]): Promise<void> {
@@ -61,7 +60,7 @@ export async function noteAsPlanned(store: Store, id: number, { as_planned, exce
   if (!as_planned) return undefined;
   const { planned_id, day } = (await store.db.get<{ planned_id: number | null; day: string }>("SELECT planned_id, day FROM entry WHERE id = ?", id))!;
   const [planned] = planned_id === null ? [] : await store.plannedById([planned_id]);
-  if (planned?.choices.length && planned.chosen === null) throw new UserError(`"${planned.title}" has several ways to go: say which one it was with \`choose\`, in the planned item.`);
+  if (planned && undecided(planned)) throw new UserError(`"${planned.title}" has several ways to go: say which one it was with \`choose\`, in the planned item.`);
   const agreed = sessionNamed(await store.agreedSessions(), planned?.title ?? title);
   const session = planned ?? agreed;
   if (!session) throw new UserError(`"${title}": nothing planned to go by. Give its planned_id, or the title of a session of the program.`);

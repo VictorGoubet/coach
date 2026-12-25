@@ -4,6 +4,7 @@ import { api, monthName, useApi } from "./client.ts";
 import { Confirm } from "./Confirm.tsx";
 import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
+import { Alert } from "./State.tsx";
 
 function ago(instant: string): string {
   const minutes = Math.round((Date.now() - Date.parse(instant)) / 60_000);
@@ -40,7 +41,7 @@ function Source({ source, onChange }: { source: SourceStatus; onChange: () => vo
   };
   return (
     <>
-      {source.error === "refused" && <p className="alert">{t.sources.key_expired(label)}</p>}
+      {source.error === "refused" && <Alert>{t.sources.key_expired(label)}</Alert>}
       <section className="documents">
         {connected && <p className="line">{label} <span>{source.last_ok ? ago(source.last_ok) : t.watch.waiting}</span></p>}
         <details open={source.error === "refused" || undefined}>
@@ -52,7 +53,7 @@ function Source({ source, onChange }: { source: SourceStatus; onChange: () => vo
             </ol>
           )}
           <input type="password" autoComplete="off" aria-label={t.sources.key} placeholder={t.sources.key} value={key} onChange={(e) => setKey(e.target.value)} />
-          {error && <p className="alert">{error}</p>}
+          <Alert>{error}</Alert>
           <div className="actions"><button className="primary" disabled={!key.trim() || busy} onClick={connect}>{busy ? t.sources.connecting : t.sources.connect}</button></div>
           <p className="note">{t.sources.key_note}</p>
         </details>
