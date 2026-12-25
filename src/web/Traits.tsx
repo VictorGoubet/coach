@@ -12,7 +12,6 @@ export function Traits() {
   const topics = [...Map.groupBy(data, (x) => x.topic)].sort(([a], [b]) => Number(b === "") - Number(a === ""));
   return (
     <>
-      <h2 className="group">{t.traits.title}</h2>
       {topics.map(([topic, traits]) => (
         <section key={topic} className="documents traits">
           {topic && <h3>{capital(topic)}</h3>}

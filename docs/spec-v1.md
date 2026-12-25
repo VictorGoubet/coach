@@ -140,18 +140,22 @@ In the language the person chooses in the settings, French by default. Designed 
     │ ● confirmed ◌ assumed ○ planned  │
     │ Weight, 12 weeks        ╲__╱╲_   │
     ├──────────────────────────────────┤
-    │ Today·Program·Stats·History·Me   │
+    │   Today · Program · Stats · Me   │
     └──────────────────────────────────┘
 
-- **Today**: any day of the week with what was planned, done and measured, tomorrow, then the views chosen by the
-  coach.
-- **Program**: what the person and the coach agreed on, and nothing still being discussed: phases, sessions with their days
-  and content, free blocks, and what changed with the reason.
-- **Stats**: every measure there is, over 4 weeks, 3 months, 1 year or everything.
-- **History**: the journal, with search and filters by type and period.
-- **Me**: the check-up. A silhouette in 3D that turns under the finger, today or at the goal, a rank from E to SS+ for
-  their age and sex, the coach's text, goals, health figures and the years of sport. Then the facts the coach
-  learnt and its notes, with correction and deletion. The silhouette and the rank can be turned off, and do not exist under 18.
+Each screen answers one question, and each thing has one place.
+
+- **Today**, what now: any day of the week with what was planned, done and measured, tomorrow, then the coach's views without
+  figures.
+- **Program**, where they are going: goals in words and as figures, then what the person and the coach agreed on, and nothing
+  still being discussed: phases, sessions with their days and content, free blocks, and what changed with the reason.
+- **Stats**, what happened, with one filter by type of activity:
+  - Progress, over 4 weeks, 3 months, 1 year or everything: the coach's views with figures, then what activities have in
+    common. A measure that only one activity gives is under that activity, and the body and sleep are under Health.
+  - Journal: every activity and note, with search and period.
+- **Me**, who they are: a silhouette in 3D that turns under the finger, today or at the goal, a rank from E to SS+ for their age
+  and sex, and the coach's text. The silhouette and the rank can be turned off, and do not exist under 18.
+- **What the coach knows**, opened from Me: the facts it learnt and its notes, with correction and deletion.
 - **Photos**, opened from Me next to the silhouette: add from the phone, gallery by date. Also a fallback if the photos of
   the discussion cannot be retrieved.
 - **Settings**, opened from Me: sources, birth date, sex and height, language, export.

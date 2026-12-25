@@ -201,6 +201,7 @@ const TOOLS = {
       {
         name: string("Name of the measure"),
         subject: string("Subject of the measure, if it has one"),
+        type: string("Only what this type of activity gave"),
         agg: { type: "string", enum: ["sum", "mean", "min", "max", "last"] },
         by: { type: "string", enum: ["total", "day", "week", "month"] },
         from: string("YYYY-MM-DD"),
@@ -282,7 +283,7 @@ const RPC = {
   initialize: ({ protocolVersion }) => ({
     protocolVersion,
     capabilities: { tools: {} },
-    serverInfo: { name: "coach", version: "1.7.0" },
+    serverInfo: { name: "coach", version: "1.8.0" },
   }),
   ping: () => ({}),
   "tools/list": () => ({

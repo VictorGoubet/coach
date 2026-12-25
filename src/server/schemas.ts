@@ -280,6 +280,8 @@ export const messageSchema = z.strictObject({
 
 export const statsSchema = z.strictObject({
   ...measureKey,
+  /** Only what this type of activity gave. */
+  type: label.optional(),
   agg: reduction.default("sum"),
   by: bucket.default("total"),
   from: day.optional(),

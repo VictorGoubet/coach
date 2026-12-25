@@ -25,16 +25,16 @@
 
 <p align="center">
   <img src="assets/today.png" alt="Today: the session planned, the week and the watch" width="200" />
-  <img src="assets/program.png" alt="Program: what you and the coach agreed on" width="200" />
-  <img src="assets/trends.png" alt="Stats: every measure and how it moves" width="200" />
+  <img src="assets/program.png" alt="Program: your goals and what you and the coach agreed on" width="200" />
+  <img src="assets/trends.png" alt="Stats: how every figure moves, by activity, and the journal" width="200" />
   <img src="assets/me.png" alt="Me: the silhouette, the rank and the coach's check-up" width="200" />
 </p>
 
 <p align="center"><sub>Made-up data</sub></p>
 
 The coach is Claude, in Claude Code. You talk to it from your phone, typing or dictating, with photos if you like.
-It plans, adapts, and files what you say in a memory made to last for years. A web page puts it in order: the program
-you agreed on, the day, the figures and the whole history.
+It plans, adapts, and files what you say in a memory made to last for years. A web page puts it in order, one
+question per screen: what now, where you are going, what happened, and who you are.
 
 - **Any sport**: none is written in the code. Bouldering, swimming, judo or wheelchair racing, the coach creates the
   measures it needs.

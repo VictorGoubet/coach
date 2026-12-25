@@ -60,12 +60,12 @@ const combine = (items: Pick<Contribution, "value" | "low" | "high" | "estimated
   estimated: how === "last" ? items.at(-1)!.estimated : items.some((c) => c.estimated),
 });
 
-async function contributions(store: Store, measureId: number, from: string, to: string): Promise<Contribution[]> {
+async function contributions(store: Store, measureId: number, from: string, to: string, type?: string): Promise<Contribution[]> {
   type Row = { day: string; value: number; low: number | null; high: number | null; estimated?: boolean };
   const told = await store.db.all<Row>(
     `SELECT e.day, v.value, v.low, v.high, e.estimated FROM measure_value v JOIN entry e ON e.id = v.entry_id
-     WHERE v.measure_id = ? AND e.replaced_by IS NULL AND e.auto IS DISTINCT FROM 'waiting' AND ${await store.trusted()} AND e.day BETWEEN ? AND ? ORDER BY e.day, e.time NULLS FIRST, e.id, v.id`,
-    measureId, from, to,
+     WHERE v.measure_id = ? AND e.replaced_by IS NULL AND e.auto IS DISTINCT FROM 'waiting' AND ${await store.trusted()} AND e.day BETWEEN ? AND ? ${type === undefined ? "" : "AND e.type = ?"} ORDER BY e.day, e.time NULLS FIRST, e.id, v.id`,
+    measureId, from, to, ...(type === undefined ? [] : [type]),
   );
   const contribution = (r: Row, supposed: boolean): Contribution => ({
     day: r.day, value: r.value, low: r.low ?? r.value, high: r.high ?? r.value, supposed, estimated: r.estimated ?? false,
@@ -74,7 +74,7 @@ async function contributions(store: Store, measureId: number, from: string, to: 
   const today = await store.today();
   // "Done, legs were heavy" says nothing of the distance: the planned one fills the gap.
   for (const p of await store.plannedWith(measureId, from, to)) {
-    if (p.state !== "confirmed" && p.state !== "supposed") continue;
+    if ((p.state !== "confirmed" && p.state !== "supposed") || (type !== undefined && p.type !== type)) continue;
     const day = p.told_on ?? (p.start <= today && today < p.end ? today : p.end);
     for (const v of p.measures)
       if (v.measure_id === measureId) found.push(contribution({ ...v, day }, p.state === "supposed" || p.told_on !== null));
@@ -86,7 +86,7 @@ export async function stats(store: Store, input: StatsInput): Promise<StatsResul
   const q = parse(statsSchema, input);
   const measure = await store.findMeasure(q.name, q.subject);
   const to = q.to ?? (await store.today());
-  const all = await contributions(store, measure.id, q.from ?? "0000-01-01", to);
+  const all = await contributions(store, measure.id, q.from ?? "0000-01-01", to, q.type);
 
   const byDay = Map.groupBy(all, (c) => c.day);
   const from = q.from ?? all[0]?.day ?? null;

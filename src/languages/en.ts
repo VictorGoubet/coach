@@ -7,7 +7,7 @@ export const en = {
   name: "English",
   english_name: "English",
 
-  tabs: { today: "Today", program: "Program", trends: "Stats", history: "History", me: "Me" },
+  tabs: { today: "Today", program: "Program", trends: "Stats", me: "Me" },
   loading: "Loading…",
   delete: "Delete",
   keep: "Keep",
@@ -80,6 +80,7 @@ export const en = {
   delete_photo: "Delete this photo for good?",
 
   coach_knows: "Your coach's notes",
+  coach_knows_note: "To read and correct",
   you_can_correct: "You can correct everything. Your version wins over your coach's.",
   see_archives: (count: number) => `See the archives (${count})`,
   settings: "Settings",
@@ -109,6 +110,7 @@ export const en = {
   },
 
   program: {
+    agreed: "Your program",
     empty_title: "Your program will show here",
     empty: "Tell your coach what you do today, just as it comes. Once you both agree, what you decided will appear here.",
     span: (from: string | null | undefined, to: string | null | undefined) => (from && to ? `From ${from} to ${to}` : from ? `Since ${from}` : `Until ${to}`),
@@ -145,16 +147,17 @@ export const en = {
     show_body_note: "Without them, Me shows no weight, no body fat and no rank.",
   },
 
+  goals: {
+    title: "Your goals",
+    lately: (value: string) => `${value} on average over 4 weeks`,
+    so_far: { day: () => "", week: (value: string) => `This week: ${value}`, month: (value: string) => `This month: ${value}` },
+    started: (value: string) => `Start: ${value}`,
+    by: (day: string) => `By ${day}`,
+    per: { day: "a day", week: "a week", month: "a month" },
+  },
   me: {
     assessment: "Where you are",
-    goals: "Your goals",
     goal: "Goal",
-    health: "Your health",
-    four_weeks: "4 weeks",
-    path: "Your path",
-    sessions: "sessions",
-    hours: "of sport",
-    since: (month: string, types: string) => `Since ${month}. Mostly: ${types}.`,
     weight: "Weight",
     fat: "Body fat",
     lean: "Muscles, bones, organs",
@@ -196,11 +199,6 @@ export const en = {
     how: "How it is worked out",
     explain:
       "The average of what is known of you, next to people of your age and sex or to published health guidelines. What is missing does not count against you. Regularity counts the weeks with two active days or more, over the last 12. It is a game, not medical advice.",
-    lately: (value: string) => `${value} on average over 4 weeks`,
-    so_far: { day: () => "", week: (value: string) => `This week: ${value}`, month: (value: string) => `This month: ${value}` },
-    started: (value: string) => `Start: ${value}`,
-    by: (day: string) => `By ${day}`,
-    per: { day: "a day", week: "a week", month: "a month" },
   },
 
   watch: {
@@ -347,12 +345,18 @@ export const en = {
   },
 
   trends: {
+    evolution: "Progress",
+    journal: "Journal",
+    health: "Health",
+    sessions: (n: number): string => (n === 1 ? "session" : "sessions"),
+    per_week: "a week",
+    chosen: "To follow right now",
+    rest: "Everything else",
     period: { 28: "4 weeks", 90: "3 months", 365: "1 year", 3650: "All" } as Record<number, string>,
     average: "on average",
     total: "in total",
     best: "at best",
     empty: "Nothing to compare over this period.",
-    explain: "Everything your coach and your sources measure. Tap a card for the details.",
     more: (n: number) => `See ${n} more`,
   },
 

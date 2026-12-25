@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Program as Agreed } from "../server/program.ts";
 import { addDays } from "../server/time.ts";
 import { capital, shortDay, useApi, weekday, weekdayDay, weekdayLetter } from "./client.ts";
+import { Goals } from "./Goals.tsx";
 import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
 import { Plan } from "./Plan.tsx";
@@ -30,15 +31,17 @@ export function Program() {
   return (
     <>
       <header>
-        {data && (data.from || data.to) && <p>{t.program.span(data.from && shortDay(data.from), data.to && shortDay(data.to))}</p>}
         <h1>{t.tabs.program}</h1>
       </header>
       {error && <p className="alert">{error}</p>}
       {data === undefined && !error && <p className="empty">{t.loading}</p>}
+      {data !== undefined && <Goals />}
       {data === null && <section><h3>{t.program.empty_title}</h3><p>{t.program.empty}</p></section>}
       {data && (
         <>
+          <h2 className="group">{t.program.agreed}</h2>
           <section className="hero">
+            {(data.from || data.to) && <p className="note">{t.program.span(data.from && shortDay(data.from), data.to && shortDay(data.to))}</p>}
             <h2>{data.title}</h2>
             {data.summary && <Text>{data.summary}</Text>}
             {data.phases && <Phases phases={data.phases} />}

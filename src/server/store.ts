@@ -27,7 +27,7 @@ import {
 } from "./schemas.ts";
 import { currentValue } from "./profile.ts";
 import { saveProgram, unplanned } from "./program.ts";
-import { addDays, localDay } from "./time.ts";
+import { diffDays, addDays, localDay } from "./time.ts";
 
 export type Author = "coach" | "person";
 export type PlannedState = "planned" | "confirmed" | "supposed" | "unknown" | "not_done" | "cancelled";
@@ -564,20 +564,28 @@ export class Store {
     return [...new Set([...told.map((r) => r.day), ...planned.map((p) => p.end)])].filter((d) => d <= to);
   }
 
-  async totals(): Promise<{ sessions: number; hours: number; since: string; types: { type: string; count: number }[] } | null> {
-    const types = await this.db.all<{ type: string; count: number; since: string }>(
-      `SELECT type, count(*)::int AS count, min(day) AS since FROM (${this.ACTIVITIES}) AS done GROUP BY type ORDER BY count DESC, type`, this.personId,
-    );
-    if (!types.length) return null;
-    const duration = (await this.measures()).filter((m) => watchKey(m) === "duration" && m.unit === "min").map((m) => m.id);
-    const { minutes } = (await this.db.get<{ minutes: number }>(
-      `SELECT coalesce(sum(v.value), 0)::float AS minutes FROM measure_value v JOIN entry e ON e.id = v.entry_id
-       WHERE v.measure_id IN (${[0, ...duration].join(", ")}) AND e.replaced_by IS NULL AND e.auto IS DISTINCT FROM 'waiting'`,
+/** What was done, the most frequent first. */
+  async activityTypes(): Promise<{ type: string; count: number }[]> {
+    return this.db.all(`SELECT type, count(*)::int AS count FROM (${this.ACTIVITIES}) AS done GROUP BY type ORDER BY count DESC, type`, this.personId);
+  }
+
+  /** How many, and how many a week since the first one of the period. */
+  async totals(from: string, type?: string): Promise<{ sessions: number; per_week: number }> {
+    const { sessions, first } = (await this.db.get<{ sessions: number; first: string | null }>(
+      `SELECT count(*)::int AS sessions, (SELECT min(day) FROM (${this.ACTIVITIES}) AS ever) AS first FROM (${this.ACTIVITIES}) AS done WHERE day >= ? ${type === undefined ? "" : "AND type = ?"}`,
+      this.personId, this.personId, from, ...(type === undefined ? [] : [type]),
     ))!;
-    return {
-      sessions: types.reduce((a, x) => a + x.count, 0), hours: Math.round(minutes / 60), since: types.map((x) => x.since).sort()[0]!,
-      types: types.slice(0, 4).map(({ type, count }) => ({ type, count })),
-    };
+    const since = first && first > from ? first : from;
+    return { sessions, per_week: Math.round((sessions / Math.max(1, (diffDays(since, await this.today()) + 1) / 7)) * 10) / 10 };
+  }
+
+  /** The only type of activity that gives a measure, when there is one. */
+  async homes(): Promise<Map<number, string>> {
+    const rows = await this.db.all<{ measure_id: number; type: string }>(
+      `SELECT v.measure_id, min(e.type) AS type FROM measure_value v JOIN entry e ON e.id = v.entry_id
+       WHERE e.person_id = ? AND e.replaced_by IS NULL GROUP BY v.measure_id HAVING count(DISTINCT e.type) = 1`, this.personId,
+    );
+    return new Map(rows.map((r) => [r.measure_id, r.type]));
   }
 
   async targets(): Promise<Target[]> {

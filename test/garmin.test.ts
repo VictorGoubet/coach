@@ -464,13 +464,14 @@ test("trends show every measure there is, summed up as it should be", async () =
     if (i % 4 === 0) g.activities.push(activity(i + 1, "something_new", `${day}T10:00`, { distance: 5000 }));
   }
   await connect();
-  const found = (await send("GET", "trends?days=28", undefined, "person")).json;
+  const found = (await send("GET", "evolution?days=28", undefined, "person")).json.trends;
   const of = (name: string) => found.find((x: { name: string }) => x.name === name);
-  assert.deepEqual([of("sommeil").agg, of("sommeil").value], ["mean", 8]);
+  const [night] = (await send("GET", "evolution?days=28&health=", undefined, "person")).json.trends;
+  assert.deepEqual([night.name, night.agg, night.value, of("sommeil")], ["sommeil", "mean", 8, undefined], "health has its own place");
   assert.deepEqual([of("distance").subject, of("distance").agg, of("distance").value], ["something new", "sum", 35]);
   const one = (await send("GET", `trends/${of("distance").id}?days=90`, undefined, "person")).json;
   assert.equal(one.stats.value, 50);
-  assert.equal((await send("GET", "trends?days=12")).status, 400);
+  assert.equal((await send("GET", "evolution?days=12")).status, 400);
 });
 
 test("a database from before keeps its connection and what was erased", async () => {

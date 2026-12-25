@@ -1,47 +1,83 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
+import type { Evolution as Found } from "../server/evolution.ts";
 import type { StatsResult } from "../server/stats.ts";
 import type { Trend } from "../server/trends.ts";
 import { Chart } from "./Chart.tsx";
 import { amount, capital, measureName, quantity, rounded, useApi } from "./client.ts";
+import { History } from "./History.tsx";
 import { Icon } from "./Icon.tsx";
 import { t } from "./language.ts";
+import { Views } from "./Views.tsx";
 
 const PERIODS = [28, 90, 365, 3650];
 const SHOWN = 12;
+/** Not the name of an activity. */
+const HEALTH = "#health";
+
+/** What happened: how it moves, and one by one. The same filter serves both. */
+export function Stats({ journal }: { journal: boolean }) {
+  const [filter, setFilter] = useState("");
+  const top = (
+    <>
+      <header><h1>{t.tabs.trends}</h1></header>
+      <div className="segments" role="group">
+        <a href="#trends" aria-current={!journal}>{t.trends.evolution}</a>
+        <a href="#history" aria-current={journal}>{t.trends.journal}</a>
+      </div>
+    </>
+  );
+  return journal ? <History top={top} type={filter === HEALTH ? "" : filter} setType={setFilter} /> : <Evolution top={top} filter={filter} setFilter={setFilter} />;
+}
 
 /** Every figure there is, whoever gave it: nothing here knows a sport or a source. */
-export function Trends() {
+function Evolution({ top, filter, setFilter }: { top: ReactNode; filter: string; setFilter: (filter: string) => void }) {
   const [days, setDays] = useState(90);
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<Trend | null>(null);
-  const { data, error } = useApi<Trend[]>(`trends?days=${days}`);
+  const { data, error } = useApi<Found>(`evolution?${new URLSearchParams({ days: String(days), ...(filter === HEALTH ? { health: "" } : filter ? { type: filter } : {}) })}`);
   const periods = (
-    <div className="segments" role="group">
+    <div className="segments slim" role="group">
       {PERIODS.map((p) => <button key={p} aria-pressed={p === days} onClick={() => setDays(p)}>{t.trends.period[p]}</button>)}
     </div>
   );
-  if (open) return <Detail trend={open} days={days} periods={periods} back={t.tabs.trends} onClose={() => setOpen(null)} />;
-  const shown = all ? data : data?.slice(0, SHOWN);
+  if (open) return <Detail trend={open} type={filter === HEALTH ? "" : filter} days={days} periods={periods} back={t.tabs.trends} onClose={() => setOpen(null)} />;
+  const chips = [["", t.all], ...(data?.health ? [[HEALTH, t.trends.health]] : []), ...(data && data.types.length > 1 ? data.types.map((x) => [x.type, capital(x.type)]) : [])] as [string, string][];
+  const shown = all ? data?.trends : data?.trends.slice(0, SHOWN);
   return (
     <>
-      <header><h1>{t.tabs.trends}</h1></header>
+      {top}
+      {chips.length > 1 && <div className="chips">{chips.map(([id, name]) => <button key={id} aria-pressed={id === filter} onClick={() => (setFilter(id), setAll(false))}>{name}</button>)}</div>}
       {periods}
       {error && <p className="alert">{error}</p>}
       {!data && !error && <p className="empty">{t.loading}</p>}
-      {data?.length === 0 && <p className="empty">{t.trends.empty}</p>}
-      {shown && <Cards trends={shown} onOpen={(trend) => (setOpen(trend), scrollTo(0, 0))} />}
-      {data && data.length > SHOWN && !all && <button className="wide" onClick={() => setAll(true)}>{t.trends.more(data.length - SHOWN)}</button>}
-      {data && data.length > 0 && <p className="note">{t.trends.explain}</p>}
+      {data && (
+        <>
+          {data.totals && data.totals.sessions > 0 && (
+            <section className="chosen">
+              <p><b>{amount(data.totals.sessions)}</b><span>{t.trends.sessions(data.totals.sessions)}</span></p>
+              <p><b>{amount(data.totals.per_week)}</b><span>{t.trends.per_week}</span></p>
+            </section>
+          )}
+          {data.views.length > 0 && <><h2 className="group">{t.trends.chosen}</h2><Views views={data.views} /></>}
+          {data.views.length > 0 && data.trends.length > 0 && <h2 className="group">{t.trends.rest}</h2>}
+          <Cards trends={shown!} type={filter} onOpen={(trend) => (setOpen(trend), scrollTo(0, 0))} />
+          {data.trends.length > SHOWN && !all && <button className="wide" onClick={() => setAll(true)}>{t.trends.more(data.trends.length - SHOWN)}</button>}
+          {!data.trends.length && !data.views.length && <p className="empty">{t.trends.empty}</p>}
+        </>
+      )}
     </>
   );
 }
 
-export function Cards({ trends, onOpen }: { trends: Trend[]; onOpen: (trend: Trend) => void }) {
+/** Among runs, a distance needs no reminder that it is about running. */
+const within = (trend: Trend, type: string): Trend => (type && trend.subject?.toLowerCase() === type.toLowerCase() ? { ...trend, subject: null } : trend);
+
+function Cards({ trends, type, onOpen }: { trends: Trend[]; type: string; onOpen: (trend: Trend) => void }) {
   return (
     <div className="cards">
       {trends.map((trend) => (
         <button key={trend.id} onClick={() => onOpen(trend)}>
-          <span className="name">{measureName(trend, true)}</span>
+          <span className="name">{measureName(within(trend, type), true)}</span>
           <Figure trend={trend} />
           <Spark trend={trend} />
         </button>
@@ -82,12 +118,12 @@ function Spark({ trend: { points, agg } }: { trend: Trend }) {
   );
 }
 
-export function Detail({ trend, days, periods, back, onClose }: { trend: Trend; days: number; periods?: React.ReactNode; back: string; onClose: () => void }) {
-  const { data, error } = useApi<Trend & { stats: StatsResult }>(`trends/${trend.id}?days=${days}`);
+function Detail({ trend, type, days, periods, back, onClose }: { trend: Trend; type: string; days: number; periods: ReactNode; back: string; onClose: () => void }) {
+  const { data, error } = useApi<Trend & { stats: StatsResult }>(`trends/${trend.id}?${new URLSearchParams({ days: String(days), ...(type ? { type } : {}) })}`);
   return (
     <>
       <button className="back" onClick={onClose}><Icon name="back" />{back}</button>
-      <header><h1>{capital(measureName(trend))}</h1></header>
+      <header><h1>{capital(measureName(within(trend, type)))}</h1></header>
       {periods}
       {error && <p className="alert">{error}</p>}
       {!data && !error && <p className="empty">{t.loading}</p>}

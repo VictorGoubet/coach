@@ -2,21 +2,21 @@ import { type FormEvent, StrictMode, useEffect, useReducer, useState } from "rea
 import { createRoot } from "react-dom/client";
 import type { Person } from "../server/store.ts";
 import { api, useApi } from "./client.ts";
-import { History } from "./History.tsx";
 import { Icon } from "./Icon.tsx";
 import { setLanguage, t } from "./language.ts";
+import { Known } from "./Known.tsx";
 import { Me } from "./Me.tsx";
 import { Program } from "./Program.tsx";
 import { Photos } from "./Photos.tsx";
 import { Settings } from "./Settings.tsx";
 import "./style.css";
 import { Today } from "./Today.tsx";
-import { Trends } from "./Trends.tsx";
+import { Stats } from "./Trends.tsx";
 
-const TABS = ["today", "program", "trends", "history", "me"] as const;
-/** These open from Me, without a tab of their own. */
-const UNDER_ME = ["photos", "settings"] as const;
-const SCREENS = [...TABS, ...UNDER_ME] as const;
+const TABS = ["today", "program", "trends", "me"] as const;
+/** These open from a tab, without one of their own. */
+const UNDER = { history: "trends", photos: "me", known: "me", settings: "me" } as const;
+const SCREENS = [...TABS, "history", "photos", "known", "settings"] as const;
 const currentScreen = () => SCREENS.find((name) => name === location.hash.slice(1)) ?? "today";
 
 function App() {
@@ -45,20 +45,21 @@ function Pages({ onSignOut }: { onSignOut: () => void }) {
     addEventListener("hashchange", onTab);
     return () => removeEventListener("hashchange", onTab);
   }, []);
+  const under = tab in UNDER ? UNDER[tab as keyof typeof UNDER] : tab;
   return (
     <>
-      <main key={tab}>
+      <main key={under === "trends" ? under : tab}>
         {tab === "today" && <Today />}
         {tab === "program" && <Program />}
-        {tab === "trends" && <Trends />}
-        {tab === "history" && <History />}
+        {under === "trends" && <Stats journal={tab === "history"} />}
+        {tab === "known" && <Known />}
         {tab === "photos" && <Photos />}
         {tab === "me" && <Me />}
         {tab === "settings" && <Settings onSignOut={onSignOut} />}
       </main>
       <nav>
         {TABS.map((name) => (
-          <a key={name} href={`#${name}`} aria-current={name === (UNDER_ME.some((u) => u === tab) ? "me" : tab) ? "page" : undefined}><Icon name={name} />{t.tabs[name]}</a>
+          <a key={name} href={`#${name}`} aria-current={name === under ? "page" : undefined}><Icon name={name} />{t.tabs[name]}</a>
         ))}
       </nav>
     </>
