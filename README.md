@@ -12,7 +12,7 @@
   <a href="https://github.com/VictorGoubet/coach/actions/workflows/ci.yml"><img src="https://github.com/VictorGoubet/coach/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
 </p>
 
-Coach is an app connected to the AI agent you already use, such as Claude Code or Codex. It follows your training and your nutrition, and adapts to your daily life. You talk to it as you would to a human coach, and see your plan and your progress on a private web page.
+Coach turns the AI agent you already use, such as Claude Code or Codex, into a personal coach. It follows your training and your nutrition, and adapts to your daily life. You talk to it as you would to a human coach, and see your plan and your progress on a private web page.
 
 <p align="center">
   <img src="docs/images/today.png" alt="Today's session, and how the goal is going" width="32%" />
@@ -45,6 +45,11 @@ git clone https://github.com/VictorGoubet/coach && cd coach && bin/coach setup
 Then choose a password on the page that opens, start a **new** conversation in that folder, and say hello.
 
 ## How it works
+
+Coach has two parts, connected through MCP:
+
+- **The coach**: [instructions](COACH.md) that tell your agent how to behave, and a [knowledge base](knowledge/README.md) of scientific findings in Markdown.
+- **The app**: a server, a database and a web page. They give your agent a memory, exact figures and your watch data.
 
 <p align="center">
   <img src="docs/images/how-it-works.svg" alt="You talk to the coach. It checks its advice against the knowledge base and keeps everything in its memory, fed by your watch. Your page shows it." width="860" />
