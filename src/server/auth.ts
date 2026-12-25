@@ -41,17 +41,17 @@ export class Auth {
 
   async login(password: string, client = ""): Promise<{ session: string; maxAge: number }> {
     const expected = this.credentials.password ?? "";
-    if (expected.length < 12) throw new UserError("COACH_PASSWORD manque ou fait moins de 12 caractères.", 401);
+    if (expected.length < 12) throw new UserError("COACH_PASSWORD is missing or shorter than 12 characters.", 401, "no_password_set");
     const now = this.clock().getTime();
     await this.db.all("DELETE FROM login_failure WHERE at < ?", new Date(now - FAILURE_WINDOW_MS).toISOString());
     const failures = (await this.db.get<{ mine: number; total: number }>(
       "SELECT count(*) FILTER (WHERE client = ?)::int AS mine, count(*)::int AS total FROM login_failure", client,
     ))!;
     if (failures.mine >= MAX_FAILURES || failures.total >= MAX_FAILURES_TOTAL)
-      throw new UserError("Trop d'essais. Réessaie dans 15 minutes.", 429);
+      throw new UserError("Too many attempts. Try again in 15 minutes.", 429, "too_many_attempts");
     if (!same(password, expected)) {
       await this.db.all("INSERT INTO login_failure (at, client) VALUES (?, ?)", new Date(now).toISOString(), client);
-      throw new UserError("Mot de passe incorrect.", 401);
+      throw new UserError("Wrong password.", 401, "wrong_password");
     }
     await this.db.all("DELETE FROM login_failure WHERE client = ?", client);
     await this.db.all("DELETE FROM web_session WHERE expires_at < ?", new Date(now).toISOString());

@@ -1,73 +1,73 @@
-# Coach v1 Implementation Plan
+# Coach v1 implementation plan
 
-**Goal:** la plateforme mémoire, la session Claude Code qui n'oublie rien, et la page de suivi.
+**Goal:** the memory platform, the Claude Code session that forgets nothing, and the tracking page.
 
-**Plan de la v1, terminé, gardé pour mémoire. La 1.1 a remplacé SQLite, restic et l'hébergeur : voir
+**Plan of v1, finished, kept for the record. 1.1 replaced SQLite, restic and the hosting provider: see
 [decisions.md](decisions.md).**
 
-**Spec:** [spec-v1.md](spec-v1.md), [temps.md](temps.md)
+**Spec:** [spec-v1.md](spec-v1.md), [time.md](time.md)
 
-**Architecture:** un serveur Node qui exécute directement le TypeScript, SQLite intégré à Node, une
-page React servie par le même serveur. La session appelle l'API par `bin/coach`, sans dépendance.
+**Architecture:** a Node server that runs TypeScript directly, SQLite built into Node, a React page served by the
+same server. The session calls the API through `bin/coach`, without dependencies.
 
 **Stack:** Node ≥ 22.18, Hono, Zod, `node:sqlite`, `node --test`, React, Vite, restic, Docker.
 
-## Contraintes globales
-- Aucun nom de table, champ ou règle ne parle de sport. Interface en français, code en anglais.
-- Sans information : `silence` décide (`done` ou `unknown`). « Supposée » n'est jamais stocké.
-- Sortie d'un hook < 9 000 caractères. Aucun accès sans authentification, photos comprises.
-- **Aucun commit** (demande de Victor). Exécution : directement dans cette session.
+## Global constraints
+- No table name, field or rule is about sport. Interface in French, code in English (since 1.2: everything in English, page in the language of your choice).
+- Without information: `silence` decides (`done` or `unknown`). "Assumed" is never stored.
+- Output of a hook < 9,000 characters. No access without authentication, photos included.
+- **No commit** (Victor's request). Execution: directly in this session.
 
-## Choix fixés par ce plan
-- **Une seule commande d'écriture, `save`** : un JSON sur l'entrée standard, une transaction. Elle
-  regroupe `note`, `plan`, `doc`, `view` et `handled` de la spec. En séance, un appel suffit.
-- **`document.load`** = `always` | `session` | `search` : ce qui est chargé d'office est une donnée,
-  pas une liste de types codée en dur.
-- **`measure.daily`** (réduction par jour) et **`measure.domain`** (seuls les jours complets de ce
-  domaine entrent dans les moyennes).
-- Les mesures d'un élément prévu sont le volume compté si on ne dit rien. Les cibles (charges,
-  exercices) vont dans `content` et ne sont jamais comptées.
-- Plateforme injoignable : le message attend dans un fichier local et part au hook suivant.
+## Choices set by this plan
+- **A single write command, `save`**: JSON on standard input, one transaction. It groups `note`, `plan`, `doc`,
+  `view` and `handled` from the spec. During a session, one call is enough.
+- **`document.load`** = `always` | `session` | `search`: what is loaded automatically is data, not a hard-coded
+  list of types.
+- **`measure.daily`** (reduction per day) and **`measure.domain`** (only the complete days of this domain go into
+  the averages).
+- The measures of a planned item are the volume counted if nothing is said. The targets (loads, exercises) go in
+  `content` and are never counted.
+- Platform unreachable: the message waits in a local file and is sent at the next hook.
 
-## Review Focus
-1. Changement d'heure et minuit : la date locale reste juste. → Tâche 1
-2. Même message envoyé deux fois après une coupure : une seule ligne. → Tâche 2
-3. Séance racontée sans distance : le volume prévu comble le manque, marqué supposé. → Tâche 3
-4. Apostrophes, emojis et guillemets dans un message. → Tâches 2 et 5
-5. Profil de plusieurs années : le contexte reste sous la limite et garde l'essentiel. → Tâche 4
+## Review focus
+1. Clock change and midnight: the local date stays right. → Task 1
+2. Same message sent twice after a cut: a single row. → Task 2
+3. Session described without a distance: the planned volume fills the gap, marked as assumed. → Task 3
+4. Apostrophes, emojis and quotation marks in a message. → Tasks 2 and 5
+5. Profile with several years: the context stays under the limit and keeps the essential. → Task 4
 
-## Tâches
-### 1. Temps — `src/server/time.ts`, `test/time.test.ts`
-- [x] `localDay(at: Date, tz): string`, `addDays`, `weekStart` (lundi), `diffDays`, `frenchDay`
-- [x] Tests : 23 h 30 UTC = lendemain à Paris ; semaine du changement d'heure ; 29 février
+## Tasks
+### 1. Time: `src/server/time.ts`, `test/time.test.ts`
+- [x] `localDay(at: Date, tz): string`, `addDays`, `weekStart` (Monday), `diffDays`, `longDay`
+- [x] Tests: 11:30 pm UTC = the next day in Paris; week of the clock change; 29 February
 
-### 2. Stockage — `src/server/{db,schemas,store}.ts`, `test/store.test.ts`
+### 2. Storage: `src/server/{db,schemas,store}.ts`, `test/store.test.ts`
 - [x] `openDb(path)`, `new Store(db, now)`, `addMessage`, `save`, `search`, `show`, `forget`
-- [x] Tests : état calculé (les 5 lignes du tableau de temps.md) ; correction 3 semaines après ;
-      transaction annulée si une partie est invalide ; mesure inconnue refusée avec suggestions ;
-      message en double ; suppression qui ne laisse le texte nulle part, fichier SQLite compris
+- [x] Tests: computed state (the 5 rows of the table in time.md); correction 3 weeks later;
+      transaction cancelled if one part is invalid; unknown measure refused with suggestions;
+      duplicate message; deletion that leaves the text nowhere, SQLite file included
 
-### 3. Calculs — `src/server/stats.ts`, `test/stats.test.ts`
-- [x] `stats(store, query)` : `value`, `confirmed`, `supposed`, fourchette, jours utilisés et exclus
-- [x] Tests : 3 × 10 km sans rien dire = 30 km supposés ; petit-déjeuner seul exclu ; tendance
+### 3. Calculations: `src/server/stats.ts`, `test/stats.test.ts`
+- [x] `stats(store, query)`: `value`, `confirmed`, `supposed`, range, days used and left out
+- [x] Tests: 3 × 10 km without saying anything = 30 km assumed; breakfast alone left out; trend
 
-### 4. Contexte — `src/server/context.ts`, `test/context.test.ts`
+### 4. Context: `src/server/context.ts`, `test/context.test.ts`
 - [x] `essential(store)`, `more(store, limit)`, `turn(store)`
-- [x] Tests : 5 ans de données < 9 000 caractères avec contraintes et séance du jour ; silence de
-      plus de 7 jours ; programme bientôt vide ; premier démarrage
+- [x] Tests: 5 years of data < 9,000 characters with constraints and today's session; silence of
+      more than 7 days; program almost empty; first start
 
-### 5. API et accès — `src/server/{auth,api,index,admin}.ts`, `test/api.test.ts`
-- [x] Jeton, mot de passe, cookie, limite d'essais, photos, export
-- [x] Tests : toute route refuse sans accès ; blocage après échecs ; faux type d'image refusé
+### 5. API and access: `src/server/{auth,api,index,admin}.ts`, `test/api.test.ts`
+- [x] Token, password, cookie, limited attempts, photos, export
+- [x] Tests: every route refuses without access; blocked after failures; fake image type refused
 
-### 6. Session — alors dans un second dépôt : `bin/coach`, `.claude/settings.json`, `CLAUDE.md`
-- [x] Tests de `bin/coach` contre un vrai serveur ; coupure puis reprise ; blocage unique de `Stop`
-- [x] Vraies sessions Claude Code avec un faux profil
+### 6. Session, at that time in a second repository: `bin/coach`, `.claude/settings.json`, `CLAUDE.md`
+- [x] Tests of `bin/coach` against a real server; cut then resume; `Stop` blocks only once
+- [x] Real Claude Code sessions with a fake profile
 
-### 7. Page — `src/web/`
-- [x] Suivi, Historique, Photos, Moi, connexion ; vérifiée dans Chromium, clair et sombre
+### 7. Page: `src/web/`
+- [x] Today, History, Photos, Me, login; checked in Chromium, light and dark
 
-### 8. Exploitation — `Dockerfile`, `src/server/backup.ts`, `docs/mise-en-ligne.md`
-- [x] Sauvegarde restic, restauration testée, tâche du dimanche décrite
+### 8. Operations: `Dockerfile`, `src/server/backup.ts`, `docs/hosting.md`
+- [x] restic backup, restore tested, Sunday task described
 
-### 9. Relecture indépendante, corrections, mise à jour des notes
+### 9. Independent review, fixes, update of the notes

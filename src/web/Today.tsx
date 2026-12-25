@@ -4,14 +4,13 @@ import type { PageData, ResolvedView } from "../server/page.ts";
 import type { Planned } from "../server/store.ts";
 import { addDays, weekStart } from "../server/time.ts";
 import { Basis, Chart } from "./Chart.tsx";
-import { amount, api, capital, dayMonth, useApi, weekday, weekdayDay } from "./client.ts";
-import { Dot, Legend, Ring, STATE_LABEL } from "./State.tsx";
+import { amount, api, capital, dayMonth, useApi, weekday, weekdayDay, weekdayLetter } from "./client.ts";
+import { Dot, Legend, Ring } from "./State.tsx";
+import { t } from "./language.ts";
 import { Text } from "./Text.tsx";
 import { WatchCard } from "./Watch.tsx";
 
-const LETTERS = ["L", "M", "M", "J", "V", "S", "D"];
-
-/** "- Développé couché : 4 × 8" reads best as a name and what to do, side by side. */
+/** "- Bench press: 4 × 8" reads best as a name and what to do, side by side. */
 function Plan({ content }: { content: string }) {
   const rows = content.split("\n").filter((l) => l.trim()).map((l) => l.match(/^\s*[-*]\s+(.{1,60}?)\s*:\s+(.+)$/));
   if (!rows.length || !rows.every((r) => r !== null)) return <Text>{content}</Text>;
@@ -21,7 +20,7 @@ function Plan({ content }: { content: string }) {
 function Session({ planned }: { planned: Planned }) {
   return (
     <article>
-      <p className="state"><Dot state={planned.state} /> {[capital(STATE_LABEL[planned.state]), planned.time].filter(Boolean).join(" · ")}</p>
+      <p className="state"><Dot state={planned.state} /> {[capital(t.states[planned.state]), planned.time].filter(Boolean).join(" · ")}</p>
       <h2>{planned.title}</h2>
       {planned.content && <Plan content={planned.content} />}
     </article>
@@ -29,7 +28,7 @@ function Session({ planned }: { planned: Planned }) {
 }
 
 const dayName = (day: string, today: string) =>
-  ({ [today]: "Aujourd'hui", [addDays(today, 1)]: "Demain", [addDays(today, -1)]: "Hier" })[day] ?? capital(weekday(day));
+  ({ [today]: t.today, [addDays(today, 1)]: t.tomorrow, [addDays(today, -1)]: t.yesterday })[day] ?? capital(weekday(day));
 
 export function Today() {
   const { data, error, reload } = useApi<PageData>("page");
@@ -39,7 +38,7 @@ export function Today() {
     // The page shows what it knows at once, then again if the watch has more.
     if (synced !== undefined) api<GarminStatus>("garmin/sync", { method: "POST" }).then((s) => s.last_ok !== synced && reload(), () => {});
   }, [synced, reload]);
-  if (!data) return <p className="empty">{error ?? "Chargement…"}</p>;
+  if (!data) return <p className="empty">{error ?? t.loading}</p>;
   const shown = data.week.find((d) => d.day === chosen) ?? data.week.find((d) => d.day === data.today)!;
   const week = data.week.flatMap((d) => d.planned).concat(data.this_week);
   // Meals and the like have no "done": only what silence confirms makes the week's count.
@@ -54,12 +53,12 @@ export function Today() {
       {error && <p className="alert">{error}</p>}
 
       <div className="week">
-        {data.week.map(({ day, planned }, i) => (
+        {data.week.map(({ day, planned }) => (
           <button
             key={day} onClick={() => setChosen(day)} aria-pressed={day === shown.day} aria-current={day === data.today ? "date" : undefined}
-            aria-label={`${weekdayDay(day)}, ${planned.map((p) => `${p.title} ${STATE_LABEL[p.state]}`).join(", ") || "rien de prévu"}`}
+            aria-label={`${weekdayDay(day)}, ${planned.map((p) => `${p.title} ${t.states[p.state]}`).join(", ") || t.nothing_planned}`}
           >
-            <span>{LETTERS[i]}</span>
+            <span>{weekdayLetter(day)}</span>
             <b>{Number(day.slice(8))}</b>
             <i>{planned.slice(0, 3).map((p) => <Dot key={p.id} state={p.state} />)}</i>
           </button>
@@ -68,21 +67,21 @@ export function Today() {
 
       <section className="hero" key={shown.day}>
         {shown.planned.map((p) => <Session key={p.id} planned={p} />)}
-        {!shown.planned.length && <article><h2>Rien de prévu</h2></article>}
+        {!shown.planned.length && <article><h2>{t.nothing_planned}</h2></article>}
       </section>
 
       <section className="rows">
         {sessions.length > 0 && (
           <div>
             <Ring told={told} supposed={supposed} total={sessions.length} />
-            <p><b className="count">{told + supposed} sur {sessions.length}</b><span className="note">séances cette semaine{supposed > 0 && `, dont ${supposed} supposée${supposed > 1 ? "s" : ""}`}</span></p>
+            <p><b className="count">{t.count_of(told + supposed, sessions.length)}</b><span className="note">{t.sessions_this_week(sessions.length, supposed)}</span></p>
           </div>
         )}
         {data.this_week.map((p) => (
-          <div key={p.id}><Dot state={p.state} /><p><b>{p.title}</b><span className="note">{capital(STATE_LABEL[p.state])}{p.state === "planned" && `, quand tu veux d'ici ${weekday(p.end)}`}</span></p></div>
+          <div key={p.id}><Dot state={p.state} /><p><b>{p.title}</b><span className="note">{capital(t.states[p.state])}{p.state === "planned" && `, ${t.any_time_until(weekday(p.end))}`}</span></p></div>
         ))}
         {shown.day === data.today && (
-          <div><p><span className="note">Demain</span><b>{data.planned_tomorrow.map((p) => p.title).join(", ") || "Rien de prévu"}</b></p></div>
+          <div><p><span className="note">{t.tomorrow}</span><b>{data.planned_tomorrow.map((p) => p.title).join(", ") || t.nothing_planned}</b></p></div>
         )}
       </section>
 
@@ -103,7 +102,7 @@ export function Today() {
         })}
       </div>
       {!data.views.length && !week.length && (
-        <section><h3>Pour commencer</h3><p>Ouvre une discussion avec ton coach dans Claude et raconte-lui où tu en es. Ton suivi se remplira ici.</p></section>
+        <section><h3>{t.start_title}</h3><p>{t.start_body}</p></section>
       )}
     </>
   );
@@ -121,9 +120,9 @@ function ViewBody({ view }: { view: ResolvedView }) {
         <>
           <p className="figure">{value === null ? "–" : amount(value)} <small>{unit}</small></p>
           <p className="note">
-            {view.days === 1 ? "Aujourd'hui" : `Sur ${view.days} jours`}
-            {(supposed ?? 0) > 0 && `, dont ${amount(supposed!)} ${unit} supposés`}
-            {change !== null && `, ${change === 0 ? "comme avant" : `${change > 0 ? "+" : "−"}${amount(Math.abs(change))} par rapport à avant`}`}
+            {t.last_days(view.days)}
+            {(supposed ?? 0) > 0 && `, ${t.of_which_supposed(`${amount(supposed!)} ${unit}`.trimEnd())}`}
+            {change !== null && `, ${change === 0 ? t.same_as_before : t.versus_before(`${change > 0 ? "+" : "−"}${amount(Math.abs(change))}`)}`}
           </p>
           <Basis stats={view.stats} />
         </>
@@ -136,7 +135,7 @@ function ViewBody({ view }: { view: ResolvedView }) {
       return (
         <>
           <div className="days">
-            {LETTERS.map((l, i) => <span key={i}>{l}</span>)}
+            {Array.from({ length: 7 }, (_, i) => <span key={i}>{weekdayLetter(addDays(weeks[0]!, i))}</span>)}
             {weeks.flatMap((monday) =>
               Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((day) => (
                 <div key={day} title={weekdayDay(day)}>
@@ -155,12 +154,12 @@ function ViewBody({ view }: { view: ResolvedView }) {
         <ul className="plain">
           {view.items.map((item, i) => <li key={i}>{item}</li>)}
           {view.entries.map((e) => <li key={`e${e.id}`}><span className="note">{weekdayDay(e.day)}</span> {e.title}</li>)}
-          {!view.items.length && !view.entries.length && <li className="note">Rien pour l'instant.</li>}
+          {!view.items.length && !view.entries.length && <li className="note">{t.nothing_yet}</li>}
         </ul>
       );
     case "text":
       return <Text>{view.body}</Text>;
     case "error":
-      return <p className="note">Cette vue n'a plus ses données. Demande à ton coach de la refaire.</p>;
+      return <p className="note">{t.view_broken}</p>;
   }
 }

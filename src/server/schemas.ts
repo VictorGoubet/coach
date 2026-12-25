@@ -1,8 +1,9 @@
 import { z } from "zod";
+import { type ErrorCode, LANGUAGE_CODES } from "../languages/index.ts";
 import { isDay, isTimeZone } from "./time.ts";
 
-const day = z.string().refine(isDay, "date attendue au format AAAA-MM-JJ");
-const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "heure attendue au format HH:MM");
+const day = z.string().refine(isDay, "expected a date written YYYY-MM-DD");
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "expected a time written HH:MM");
 const id = z.number().int().positive().max(2_147_483_647);
 const label = z.string().trim().min(1).max(200);
 const text = z.string().max(50_000);
@@ -18,7 +19,7 @@ const measureValue = z
     group: z.number().int().optional(),
   })
   .refine((v) => (v.low ?? v.value) <= v.value && v.value <= (v.high ?? v.value), {
-    message: "la fourchette doit contenir la valeur",
+    message: "the range must contain the value",
   });
 
 const reduction = z.enum(["sum", "mean", "min", "max", "last"]);
@@ -41,7 +42,7 @@ export const plannedItem = z.strictObject(plannedFields);
 /** Like a union, but the keys present choose the shape, so errors name the field to fix. */
 function either<T extends z.ZodType>(choose: (value: object) => T) {
   const schema = z.unknown().transform((value, ctx) => {
-    if (typeof value !== "object" || value === null) return ctx.addIssue({ code: "custom", message: "objet attendu" });
+    if (typeof value !== "object" || value === null) return ctx.addIssue({ code: "custom", message: "expected an object" });
     const result = choose(value).safeParse(value);
     if (result.success) return result.data;
     for (const { message, path } of result.error.issues) ctx.addIssue({ code: "custom", message, path: [...path] });
@@ -118,7 +119,8 @@ export const saveSchema = z.strictObject({
   person: z
     .strictObject({
       name: label.optional(),
-      timezone: z.string().refine(isTimeZone, "fuseau horaire inconnu").optional(),
+      timezone: z.string().refine(isTimeZone, "unknown time zone").optional(),
+      language: z.enum(LANGUAGE_CODES).optional(),
     })
     .optional(),
   measures: z
@@ -219,17 +221,19 @@ export type MeasureValueInput = z.infer<typeof measureValue>;
 
 type Status = 400 | 401 | 404 | 409 | 413 | 415 | 429 | 503;
 
-/** An error whose message is meant for whoever made the request, the coach included. */
+/** An error whose message is meant for whoever made the request. With a code, the page says it in the person's language. */
 export class UserError extends Error {
   readonly status: Status;
-  constructor(message: string, status: Status = 400) {
+  readonly code: ErrorCode | undefined;
+  constructor(message: string, status: Status = 400, code?: ErrorCode) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
 export function parse<T extends z.ZodType>(schema: T, value: unknown): z.output<T> {
   const result = schema.safeParse(value);
   if (result.success) return result.data;
-  throw new UserError(`Demande invalide.\n${z.prettifyError(result.error)}`);
+  throw new UserError(`Invalid request.\n${z.prettifyError(result.error)}`);
 }

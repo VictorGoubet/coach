@@ -2,7 +2,7 @@ import { type GarminStatus, garminStatus } from "./garmin.ts";
 import { UserError, type ViewSpec } from "./schemas.ts";
 import { type StatsResult, stats } from "./stats.ts";
 import type { Entry, Planned, Store, WatchToday } from "./store.ts";
-import { addDays, frenchDay, weekStart } from "./time.ts";
+import { addDays, weekStart } from "./time.ts";
 
 export type ResolvedView =
   | { type: "line" | "bars"; title: string; by: "day" | "week" | "month"; stats: StatsResult }
@@ -15,7 +15,6 @@ export type ResolvedView =
 export interface PageData {
   name: string;
   today: string;
-  today_label: string;
   week: { day: string; planned: Planned[] }[];
   this_week: Planned[];
   planned_today: Planned[];
@@ -78,7 +77,6 @@ export async function page(store: Store): Promise<PageData> {
   return {
     name: (await store.person()).name,
     today,
-    today_label: frenchDay(today, false),
     // The strip shows dated items; those left open within the week are listed apart.
     week: Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((day) => ({
       day,

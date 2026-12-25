@@ -1,4 +1,4 @@
-# Données personnelles : jamais dans git
+# Personal data: never in git
 data/
 .coach/
 *.tar.gz*

@@ -1,56 +1,55 @@
-# Le coach tourne dans Claude Code
+# The coach runs in Claude Code
 
-    Téléphone
-      ├─ App Claude, session Claude Code ── dictée, photos, discussion
-      │      ├─ hooks : chargent et vérifient, à chaque fois
-      │      └─ outils : Claude lit et note de lui-même
+    Phone
+      ├─ Claude app, Claude Code session ── dictation, photos, discussion
+      │      ├─ hooks: load and check, every time
+      │      └─ tools: Claude reads and notes by itself
       │                 │
       │                 ▼
-      │            Plateforme ── journal, documents, mesures, photos
+      │            Platform ── journal, documents, measures, photos
       │                 │
-      └─ Page de suivi ◄┘
+      └─ Tracking page ◄┘
 
-Décidé par Victor : tout se passe dans Claude Code, avec toutes ses fonctions. Claude appelle
-lui-même les outils, et la session garantit qu'il n'y a pas d'oubli.
+Decided by Victor: everything happens in Claude Code, with all its features. Claude calls the tools by itself,
+and the session guarantees that nothing is forgotten.
 
-## Le principe contre les oublis (proposé)
-Claude décide **quoi** noter et comment l'interpréter. Le code garantit que **rien ne se perd**.
+## The principle against forgetting (proposed)
+Claude decides **what** to note and how to interpret it. The code guarantees that **nothing is lost**.
 
-| Moment | Hook | Ce qui se passe à coup sûr |
+| Moment | Hook | What happens for certain |
 |---|---|---|
-| La session démarre, reprend ou vient d'être compactée | `SessionStart` | Date, contexte du coach, programme d'aujourd'hui et de demain sont chargés |
-| Victor envoie un message | `UserPromptSubmit` | Ses mots exacts sont enregistrés, marqués « à traiter ». La date et l'heure sont redonnées à Claude |
-| Claude veut finir sa réponse | `Stop` | S'il reste un message « à traiter », il doit d'abord le noter ou le marquer « rien à retenir » |
-| La conversation va être résumée | `PreCompact` | Consigne sur ce que le résumé doit garder |
+| The session starts, resumes or has just been compacted | `SessionStart` | Date, coach context, today's and tomorrow's program are loaded |
+| Victor sends a message | `UserPromptSubmit` | His exact words are saved, marked "to process". The date and time are given to Claude again |
+| Claude wants to finish its answer | `Stop` | If a message is still "to process", it must first note it or mark it "nothing to keep" |
+| The conversation is about to be summarized | `PreCompact` | Instruction on what the summary must keep |
 
-- Les mots d'origine sont enregistrés par le code avant que Claude réponde. Même s'il oublie ou si
-  la session coupe, l'information existe.
-- Une tâche planifiée reprend ce qui serait resté « à traiter ».
-- Plateforme injoignable : le hook le dit à Claude, qui prévient. Il ne fait jamais semblant
-  d'avoir noté.
-- Les messages des tâches planifiées passent aussi par `UserPromptSubmit` : les distinguer de ce
-  que Victor a dit.
-- Les sessions sont jetables : en ouvrir une nouvelle ne fait rien perdre.
+- The original words are saved by the code before Claude answers. Even if it forgets or if the session cuts
+  off, the information exists.
+- A scheduled task picks up whatever is still "to process".
+- Platform unreachable: the hook tells Claude, who warns the person. It never pretends to have noted
+  something.
+- Messages from scheduled tasks also go through `UserPromptSubmit`: tell them apart from what Victor said.
+- Sessions are disposable: opening a new one loses nothing.
 
-## Outils
+## Tools
 `context`, `save`, `search`, `show`, `list`, `stats`, `garmin`, `add_photo`, `see_photo`, `forget`.
-Aucun ne parle de sport.
+None of them is about sport.
 
-## Où tourne Claude Code
-| | Session cloud (proposé) | Remote Control sur un serveur à soi |
+## Where Claude Code runs
+| | Cloud session (proposed) | Remote Control on your own server |
 |---|---|---|
-| Machine à garder allumée | Non, hors plateforme | Oui, avec le processus Claude Code actif |
-| Hooks du dépôt | Oui, si la session n'a qu'un seul dépôt | La doc ne le dit pas ; attendu, car la session est locale |
-| Photo du téléphone enregistrée en fichier | Oui, testé | Oui, dans `~/.claude/uploads/` |
-| Données | Sur la plateforme, via internet | Peuvent rester sur la même machine |
+| Machine to keep on | No, apart from the platform | Yes, with the Claude Code process running |
+| Hooks of the repository | Yes, if the session has only one repository | The docs do not say; expected, because the session is local |
+| Photo from the phone saved as a file | Yes, tested | Yes, in `~/.claude/uploads/` |
+| Data | On the platform, over the internet | Can stay on the same machine |
 
-Dans le cloud, les fichiers de la session peuvent disparaître : tout va sur la plateforme.
-La clé d'accès se met dans les « network secrets » de l'environnement, jamais dans le dépôt.
+In the cloud, the files of the session can disappear: everything goes to the platform.
+The access key goes in the "network secrets" of the environment, never in the repository.
 
-## Compte
-Compte Claude et dépôt GitHub personnels : voir [connexion-ia.md](connexion-ia.md).
+## Account
+Personal Claude account and GitHub repository: see [ai-access.md](ai-access.md).
 
-Sources (2026-12-24) :
+Sources (2026-12-24):
 - https://code.claude.com/docs/en/hooks
 - https://code.claude.com/docs/en/cloud-environments
 - https://code.claude.com/docs/en/claude-code-on-the-web

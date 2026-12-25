@@ -5,7 +5,7 @@ import { addDays } from "../src/server/time.ts";
 import { fakeStore } from "./helpers.ts";
 
 const km = (value: number) => [{ name: "distance", value }];
-const run = (start: string) => ({ title: "Course", type: "course", start, silence: "done" as const, measures: km(10) });
+const run = (start: string) => ({ title: "Run", type: "run", start, silence: "done" as const, measures: km(10) });
 
 async function runner() {
   const fake = await fakeStore();
@@ -27,8 +27,8 @@ test("told, missed and vaguely told sessions each count for what they are", asyn
   const { store, planned } = await runner();
   await store.save({
     entries: [
-      { type: "course", title: "12 km", day: "2026-12-14", planned_id: planned[0]!, measures: km(12) },
-      { type: "course", title: "Jambes lourdes", day: "2026-12-19", planned_id: planned[2]! },
+      { type: "run", title: "12 km", day: "2026-12-14", planned_id: planned[0]!, measures: km(12) },
+      { type: "run", title: "Heavy legs", day: "2026-12-19", planned_id: planned[2]! },
     ],
     planned: [{ id: planned[1]!, said: "not_done" }],
   });
@@ -59,10 +59,10 @@ test("future sessions never count", async () => {
 test("only complete days enter the food average", async () => {
   const { store } = await fakeStore();
   const meal = (day: string, value: number, range = {}) => ({
-    type: "repas", title: "Repas", day, estimated: true, measures: [{ name: "énergie", value, ...range }],
+    type: "meal", title: "Meal", day, estimated: true, measures: [{ name: "energy", value, ...range }],
   });
   await store.save({
-    measures: [{ name: "énergie", unit: "kcal", daily: "sum", domain: "Alimentation" }],
+    measures: [{ name: "energy", unit: "kcal", daily: "sum", domain: "Nutrition" }],
     entries: [
       meal("2026-12-20", 900, { low: 800, high: 1000 }),
       meal("2026-12-20", 1300, { low: 1100, high: 1500 }),
@@ -70,28 +70,28 @@ test("only complete days enter the food average", async () => {
       meal("2026-12-23", 2400),
     ],
     coverage: [
-      { day: "2026-12-20", domain: "alimentation", state: "complete" },
-      { day: "2026-12-21", domain: "alimentation", state: "partial" },
-      { day: "2026-12-23", domain: "alimentation", state: "complete" },
+      { day: "2026-12-20", domain: "nutrition", state: "complete" },
+      { day: "2026-12-21", domain: "nutrition", state: "partial" },
+      { day: "2026-12-23", domain: "nutrition", state: "complete" },
     ],
   });
-  const s = await stats(store, { name: "énergie", agg: "mean", from: "2026-12-18", to: "2026-12-24" });
+  const s = await stats(store, { name: "energy", agg: "mean", from: "2026-12-18", to: "2026-12-24" });
   assert.deepEqual([s.value, s.low, s.high], [2300, 2150, 2450]);
   assert.deepEqual([s.days, s.days_incomplete, s.days_unknown], [2, 1, 4]);
   // A sum keeps the lonely breakfast, but says that a day is only partly told.
-  const sum = await stats(store, { name: "énergie", agg: "sum", from: "2026-12-18", to: "2026-12-24" });
+  const sum = await stats(store, { name: "energy", agg: "sum", from: "2026-12-18", to: "2026-12-24" });
   assert.deepEqual([sum.value, sum.days_incomplete, sum.incomplete_counted], [4950, 1, true]);
 });
 
 test("weight is averaged per day and its trend is per week", async () => {
   const { store } = await fakeStore();
   await store.save({
-    measures: [{ name: "poids", unit: "kg", daily: "mean" }],
+    measures: [{ name: "weight", unit: "kg", daily: "mean" }],
     entries: Array.from({ length: 15 }, (_, i) => ({
-      type: "mesure", title: "Pesée", day: addDays("2026-12-01", i), measures: [{ name: "poids", value: 80 - i / 7 }],
+      type: "measurement", title: "Weigh-in", day: addDays("2026-12-01", i), measures: [{ name: "weight", value: 80 - i / 7 }],
     })),
   });
-  const s = await stats(store, { name: "poids", agg: "last", from: "2026-12-01", by: "week" });
+  const s = await stats(store, { name: "weight", agg: "last", from: "2026-12-01", by: "week" });
   assert.equal(s.trend_per_week, -1);
   assert.equal(s.value, 78);
   assert.equal(s.buckets.length, 3);
@@ -99,6 +99,6 @@ test("weight is averaged per day and its trend is per week", async () => {
 
 test("no data gives no figure instead of zero", async () => {
   const { store } = await fakeStore();
-  await store.save({ measures: [{ name: "poids", unit: "kg", daily: "mean" }] });
-  assert.deepEqual([(await stats(store, { name: "poids" })).value, (await stats(store, { name: "poids" })).trend_per_week], [null, null]);
+  await store.save({ measures: [{ name: "weight", unit: "kg", daily: "mean" }] });
+  assert.deepEqual([(await stats(store, { name: "weight" })).value, (await stats(store, { name: "weight" })).trend_per_week], [null, null]);
 });

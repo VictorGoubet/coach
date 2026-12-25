@@ -1,74 +1,77 @@
-# Coach (nom provisoire)
+# Coach (working name)
 
-La mémoire et la page de suivi d'un coach sportif et nutrition personnel, pour **n'importe quelle activité
-sportive**. Le coach, c'est Claude, dans Claude Code : il lit et écrit ici avec `bin/coach`.
-Aucun sport n'est codé en dur.
+The memory and the tracking page of a personal sports and nutrition coach, for **any sport**. The coach is Claude, in
+Claude Code: it reads and writes here with `bin/coach`. No sport is hard-coded.
 
-- On parle au coach depuis le téléphone, en écrivant ou en dictant, avec des photos si on veut.
-- Tout ce qu'on dit est gardé pendant des années, et la page l'affiche.
-- Une montre Garmin se connecte en deux minutes : activités, sommeil et récupération arrivent tout seuls.
-- Hébergement gratuit, ou chez soi. Chacun a sa propre installation et ses propres données.
+- You talk to the coach from your phone, typing or dictating, with photos if you like.
+- Everything you say is kept for years, and the page shows it.
+- A Garmin watch connects in two minutes: activities, sleep and recovery come in by themselves.
+- Free hosting, or at home. Everyone has their own installation and their own data.
+- The page and the coach speak French by default, or English: the choice is on the page, **Me** ("Moi") screen.
 
-**État : 1.1, construite et testée avec de faux profils. Pas encore mise en ligne.**
+**Status: 1.2, built and tested with made-up profiles.**
 
-## Mettre en ligne
-Suivre **[docs/mise-en-ligne.md](docs/mise-en-ligne.md)** : Vercel et Neon (gratuits, sans carte), ou n'importe
-quelle machine avec Docker ou Node.
+## Put it online
+Follow **[docs/hosting.md](docs/hosting.md)**: Vercel and Neon (free, no card), or any machine with Docker or Node.
 
-## Parler au coach, ou modifier l'application
-Le même dépôt, ouvert dans Claude Code, sert aux deux. C'est la variable `COACH_URL` de l'environnement qui décide :
+## Talk to the coach, or change the application
+The same repository, opened in Claude Code, serves both. The environment variable `COACH_URL` decides:
 
-| `COACH_URL` | La session |
+| `COACH_URL` | The session |
 |---|---|
-| Réglée | Claude est le coach et chaque message va dans le journal |
-| Absente | Claude travaille sur le code et rien n'est noté. Il le dit au début |
+| Set | Claude is the coach and every message goes into the journal |
+| Missing | Claude works on the code and nothing is recorded. It says so at the start |
 
-## Lancer en local
-Node 22.18 ou plus récent, rien d'autre : la base est intégrée.
+## Run it locally
+Node 22.18 or later, nothing else: the database is built in.
 
 ```bash
 npm ci && npm run build && npm test
 ```
 
 ```bash
-COACH_TOKEN=$(openssl rand -hex 32) COACH_PASSWORD="douze caractères ou plus" npm start
+COACH_TOKEN=$(openssl rand -hex 32) COACH_PASSWORD="twelve characters or more" npm start
 ```
 
-La page est sur http://localhost:8080. Les données vont dans `data/`, jamais dans git.
+The page is at http://localhost:8080. The data goes to `data/`, never to git.
 
-## Réglages
+## Settings
 | Variable | |
 |---|---|
-| `COACH_TOKEN` | La clé du coach, 32 caractères ou plus. Chiffre aussi la clé Garmin |
-| `COACH_PASSWORD` | Le mot de passe de la page, 12 caractères ou plus |
-| `DATABASE_URL` | Un Postgres. Sans elle, la base est dans le dossier `COACH_DATA` (`data` par défaut) |
-| `PORT` | 8080 par défaut |
-| `COACH_CLIENT_IP_HEADER` | Derrière un proxy : l'en-tête **qu'il écrit lui-même** avec l'adresse du visiteur |
+| `COACH_TOKEN` | The coach's key, 32 characters or more. Also encrypts the Garmin key |
+| `COACH_PASSWORD` | The password of the page, 12 characters or more |
+| `DATABASE_URL` | A Postgres. Without it, the database is in the `COACH_DATA` folder (`data` by default) |
+| `PORT` | 8080 by default |
+| `COACH_CLIENT_IP_HEADER` | Behind a proxy: the header **it writes itself** with the visitor's address |
 
-## Où est quoi
+## What is where
 | | |
 |---|---|
-| `src/server/store.ts` | Toutes les lectures et écritures, règles du silence comprises |
-| `src/server/stats.ts` | Les calculs |
-| `src/server/context.ts` | Ce que le coach reçoit au début d'une session et à chaque message |
-| `src/server/garmin.ts` | La montre |
-| `src/server/api.ts` | Les routes, et qui a le droit |
-| `src/web/` | La page |
-| `CLAUDE.md` | La manière d'être du coach |
-| `.claude/settings.json`, `.mcp.json` | Les hooks et les outils qui chargent la mémoire et vérifient que tout est noté |
-| `bin/coach` | Le lien entre une session et la plateforme, sans dépendance. Node 22.21 ou plus récent |
-| `test/` | Les tests |
+| `src/server/store.ts` | Every read and write, silence rules included |
+| `src/server/stats.ts` | The computations |
+| `src/server/context.ts` | What the coach receives at the start of a session and with each message |
+| `src/server/garmin.ts` | The watch |
+| `src/server/api.ts` | The routes, and who may use them |
+| `src/languages/` | The words of the page, one file per language |
+| `src/web/` | The page |
+| `CLAUDE.md` | The coach's way of being |
+| `.claude/settings.json`, `.mcp.json` | The hooks and tools that load the memory and check that everything is noted |
+| `bin/coach` | The link between a session and the platform, without dependencies. Node 22.21 or later |
+| `test/` | The tests |
 
-Pour passer les tests sur un vrai Postgres : `COACH_TEST_POSTGRES=postgres://…`, **une base vide, elle est
-effacée**, un fichier de test à la fois.
+To add a language: copy `src/languages/en.ts`, translate it, and add it to `src/languages/index.ts`. The type check
+says what is missing.
+
+To run the tests on a real Postgres: `COACH_TEST_POSTGRES=postgres://…`, **an empty database, it is erased**, one test
+file at a time.
 
 ## Notes
-| Document | Contenu |
+| Document | Content |
 |---|---|
-| **[mise-en-ligne.md](docs/mise-en-ligne.md)** | Hébergement, session, sauvegardes |
-| [garmin.md](docs/garmin.md) | Connecter la montre, ce qui arrive, ce qui n'arrive pas |
-| [spec-v1.md](docs/spec-v1.md) | Ce que fait la plateforme et pourquoi |
-| [temps.md](docs/temps.md) | Aujourd'hui, demain, et ce que veut dire le silence |
-| [decisions.md](docs/decisions.md) | Décidé, encore ouvert, limites connues |
-| [vision.md](docs/vision.md), [parcours.md](docs/parcours.md) | Ce qu'on veut, et les moments d'usage |
-| [memoire.md](docs/memoire.md), [modele.md](docs/modele.md), [claude-code.md](docs/claude-code.md), [connexion-ia.md](docs/connexion-ia.md), [plan-v1.md](docs/plan-v1.md) | Notes de conception |
+| **[hosting.md](docs/hosting.md)** | Hosting, session, backups |
+| [garmin.md](docs/garmin.md) | Connect the watch, what comes in, what does not |
+| [spec-v1.md](docs/spec-v1.md) | What the platform does and why |
+| [time.md](docs/time.md) | Today, tomorrow, and what silence means |
+| [decisions.md](docs/decisions.md) | Decided, still open, known limits |
+| [vision.md](docs/vision.md), [user-journeys.md](docs/user-journeys.md) | What we want, and the moments of use |
+| [memory.md](docs/memory.md), [data-model.md](docs/data-model.md), [claude-code.md](docs/claude-code.md), [ai-access.md](docs/ai-access.md), [plan-v1.md](docs/plan-v1.md) | Design notes |

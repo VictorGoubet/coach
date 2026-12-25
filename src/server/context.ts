@@ -1,17 +1,18 @@
+import { LANGUAGES } from "../languages/index.ts";
 import { garminStatus } from "./garmin.ts";
 import type { Doc, Entry, Message, NamedValue, Planned, PlannedState, Store } from "./store.ts";
-import { addDays, diffDays, frenchDay, localDay, localTime, weekStart } from "./time.ts";
+import { addDays, diffDays, longDay, localDay, localTime, weekStart } from "./time.ts";
 
 /** Claude Code cuts a hook's output at 10,000 characters. */
 export const HOOK_LIMIT = 9_000;
 
 const STATE: Record<PlannedState, string> = {
-  planned: "prévue",
-  confirmed: "faite, confirmée",
-  supposed: "faite, supposée",
-  unknown: "inconnu",
-  not_done: "non faite",
-  cancelled: "annulée",
+  planned: "planned",
+  confirmed: "done, confirmed",
+  supposed: "done, assumed",
+  unknown: "unknown",
+  not_done: "not done",
+  cancelled: "cancelled",
 };
 const SILENT_DAYS = 7;
 
@@ -21,30 +22,30 @@ const cut = (text: string, max: number) => {
 };
 const oneLine = (text: string, max: number) => cut(text.replace(/\s+/g, " "), max);
 const section = (title: string, lines: string[]) => (lines.length ? `## ${title}\n${lines.join("\n")}` : "");
-const short = (day: string) => frenchDay(day, false);
+const short = (day: string) => longDay(day, false);
 
 const amount = (v: NamedValue) =>
-  `${v.subject ? `${v.name} / ${v.subject}` : v.name} ${v.value}${v.low !== null && v.high !== null ? ` (${v.low} à ${v.high})` : ""} ${v.unit}`;
+  `${v.subject ? `${v.name} / ${v.subject}` : v.name} ${v.value}${v.low !== null && v.high !== null ? ` (${v.low} to ${v.high})` : ""} ${v.unit}`.trimEnd();
 
 function when(p: Planned): string {
-  const day = p.start === p.end ? short(p.start) : `entre ${short(p.start)} et ${short(p.end)}`;
+  const day = p.start === p.end ? short(p.start) : `between ${short(p.start)} and ${short(p.end)}`;
   return p.time ? `${day}, ${p.time}` : day;
 }
-const plannedLine = (p: Planned) => `- [prévu ${p.id}] ${when(p)} : ${oneLine(p.title, 100)} (${STATE[p.state]})`;
+const plannedLine = (p: Planned) => `- [planned ${p.id}] ${when(p)}: ${oneLine(p.title, 100)} (${STATE[p.state]})`;
 const plannedFull = (p: Planned) =>
-  [plannedLine(p), p.content && cut(p.content, 700), p.measures.length && `Volume compté sans nouvelles : ${p.measures.map(amount).join(", ")}`]
+  [plannedLine(p), p.content && cut(p.content, 700), p.measures.length && `Volume counted without news: ${p.measures.map(amount).join(", ")}`]
     .filter(Boolean)
     .join("\n");
 const entryLine = (e: Entry) =>
-  `- [entrée ${e.id}] ${short(e.day)} : ${oneLine(e.title, 100)}${e.measures.length ? ` · ${oneLine(e.measures.map(amount).join(", "), 200)}` : ""}${e.text ? ` · ${oneLine(e.text, 160)}` : ""}`;
+  `- [entry ${e.id}] ${short(e.day)}: ${oneLine(e.title, 100)}${e.measures.length ? ` · ${oneLine(e.measures.map(amount).join(", "), 200)}` : ""}${e.text ? ` · ${oneLine(e.text, 160)}` : ""}`;
 
 /** Items that can be done on a given day. */
 const onDay = async (store: Store, day: string) => (await store.planned(day, day)).filter((p) => p.state !== "cancelled");
 
 async function clockLine(store: Store): Promise<string> {
-  const { timezone } = await store.person();
+  const { timezone, language } = await store.person();
   const now = store.now();
-  return `Nous sommes le ${frenchDay(localDay(now, timezone))}, il est ${localTime(now, timezone)} (${timezone}).`;
+  return `It is ${longDay(localDay(now, timezone))}, ${localTime(now, timezone)} (${timezone}). Speak ${LANGUAGES[language].english_name}: it is the language the person chose, also for everything they will read on their page.`;
 }
 
 async function silenceAlert(store: Store, before?: string): Promise<string | undefined> {
@@ -52,7 +53,7 @@ async function silenceAlert(store: Store, before?: string): Promise<string | und
   if (!last) return undefined;
   const days = diffDays(last, await store.today());
   return days > SILENT_DAYS
-    ? `Rien dit depuis ${days} jours (${frenchDay(last)}). Les séances de cette période sont supposées faites : pose UNE question légère pour savoir ce qu'il en est, puis corrige d'un coup si besoin.`
+    ? `Nothing said for ${days} days (${longDay(last)}). The sessions of this period are assumed done: ask ONE light question to know how it went, then correct everything at once if needed.`
     : undefined;
 }
 
@@ -62,26 +63,26 @@ async function alerts(store: Store, documents: Doc[]): Promise<string[]> {
   const silence = await silenceAlert(store);
   if (silence) found.push(silence);
   if (!documents.some((d) => d.load === "always"))
-    found.push("PREMIER DÉMARRAGE : aucun portrait ni contrainte enregistrés. Fais le setup décrit dans CLAUDE.md.");
+    found.push("FIRST START: no portrait and no constraints recorded. Do the first start described in CLAUDE.md.");
   else {
     // One far-off race is not a programme: what matters is whether next week holds anything.
     const planned = async (from: number, to: number) =>
       (await store.planned(addDays(today, from), addDays(today, to))).filter((p) => p.state === "planned");
     const last = (await planned(0, 6)).at(-1)?.end;
     if (!(await planned(7, 14)).length)
-      found.push(`Le programme s'arrête ${last ? `le ${frenchDay(last)}` : "déjà"}. Propose la suite au bon moment.`);
+      found.push(`The program ${last ? `ends on ${longDay(last)}` : "has already ended"}. Suggest what comes next at the right moment.`);
   }
   for (const d of documents) {
-    if (d.review_on && d.review_on <= today) found.push(`Bilan à faire : « ${oneLine(d.title, 100)} » [document ${d.id}], prévu le ${short(d.review_on)}.`);
-    if (d.to_rewrite) found.push(`À réécrire avec purge_history après une suppression : « ${oneLine(d.title, 100)} » [document ${d.id}].`);
+    if (d.review_on && d.review_on <= today) found.push(`Review to do: "${oneLine(d.title, 100)}" [document ${d.id}], planned on ${short(d.review_on)}.`);
+    if (d.to_rewrite) found.push(`To rewrite with purge_history after a deletion: "${oneLine(d.title, 100)}" [document ${d.id}].`);
   }
   const backup = await store.db.get<{ at: string | null }>("SELECT max(at) AS at FROM backup_run");
   if (backup?.at && diffDays(backup.at.slice(0, 10), today) > 3)
-    found.push("La sauvegarde ne passe plus depuis plusieurs jours. Préviens la personne.");
+    found.push("The backup has not run for several days. Tell the person.");
   const watch = await garminStatus(store.db);
   if (watch.error === "refused")
-    found.push("Garmin refuse la clé : elle a expiré ou a été supprimée. Dis à la personne d'en créer une autre et de la coller sur sa page, écran Moi.");
-  else if (watch.last_ok && diffDays(watch.last_ok.slice(0, 10), today) > 3) found.push("Garmin ne répond plus depuis plusieurs jours : les données de la montre sont anciennes.");
+    found.push("Garmin refuses the key: it has expired or was deleted. Tell the person to create another one and paste it on their page, Me screen.");
+  else if (watch.last_ok && diffDays(watch.last_ok.slice(0, 10), today) > 3) found.push("Garmin has not answered for several days: the watch's data is old.");
   return found.slice(0, 8).map((a) => `- ${a}`);
 }
 
@@ -99,19 +100,19 @@ function renderDocuments(documents: Doc[], budget: number): string {
   });
   for (const d of documents) {
     const room = allowed.get(d.id)! - 180;
-    const edited = d.author === "person" ? ", modifié par la personne elle-même" : "";
+    const edited = d.author === "person" ? ", changed by the person themselves" : "";
     const head = `### ${oneLine(d.title, 120)} [document ${d.id}, ${oneLine(d.kind, 40)}${edited}]`;
     if (room < 60 && d.body.length > room) continue;
     const body = cut(d.body, room);
-    parts.push(`${head}\n${body}${body.length < d.body.trim().length ? `\n(suite : show document ${d.id})` : ""}`);
+    parts.push(`${head}\n${body}${body.length < d.body.trim().length ? `\n(more: show document ${d.id})` : ""}`);
   }
   const missing = documents.length - parts.length;
-  if (missing) parts.push(`(${missing} documents non affichés : list documents)`);
+  if (missing) parts.push(`(${missing} documents not shown: list documents)`);
   return parts.join("\n\n");
 }
 
-const recorded = (m: Message, max: number) => `- [message ${m.id}] ${cut(m.text, max)}${m.text.length > max ? ` (suite : show message ${m.id})` : ""}`;
-const HANDLE_RECORDED = "Range chaque activité dans une entrée, liée à la séance prévue s'il y en a une. Si la personne l'a déjà racontée, complète l'entrée existante avec replaces.";
+const recorded = (m: Message, max: number) => `- [message ${m.id}] ${cut(m.text, max)}${m.text.length > max ? ` (more: show message ${m.id})` : ""}`;
+const HANDLE_RECORDED = "File each activity in an entry, linked to the planned session if there is one. If the person already told it, complete the existing entry with replaces.";
 
 /** Last night and this morning, next to what is usual for this person. */
 async function watchLines(store: Store): Promise<string[]> {
@@ -119,8 +120,8 @@ async function watchLines(store: Store): Promise<string[]> {
   if (!w) return [];
   const round = (n: number) => Math.round(n * 10) / 10;
   const figure = (v: (typeof w.values)[number]) =>
-    `${v.subject ? `${v.name} / ${v.subject}` : v.name} ${round(v.value)} ${v.unit}${v.usual === null ? "" : ` (d'habitude ${round(v.usual)})`}`;
-  return [`${short(w.day)} : ${w.values.map(figure).join(", ")}.${w.text ? ` ${w.text}` : ""}`];
+    `${v.subject ? `${v.name} / ${v.subject}` : v.name} ${`${round(v.value)} ${v.unit}`.trimEnd()}${v.usual === null ? "" : ` (usually ${round(v.usual)})`}`;
+  return [`${short(w.day)}: ${w.values.map(figure).join(", ")}.${w.text ? ` ${w.text}` : ""}`];
 }
 
 const join = (parts: (string | undefined | false)[]) => parts.filter(Boolean).join("\n\n");
@@ -136,24 +137,24 @@ export async function essential(store: Store, limit = HOOK_LIMIT): Promise<strin
   const { name, timezone } = await store.person();
 
   const head = join([
-    `# Contexte du coach${name ? ` de ${oneLine(name, 60)}` : ""}\n${await clockLine(store)}`,
-    section("À savoir maintenant", await alerts(store, documents)),
+    `# Coach context${name ? ` for ${oneLine(name, 60)}` : ""}\n${await clockLine(store)}`,
+    section("To know now", await alerts(store, documents)),
     section(
-      `Messages en attente (${pending.length})`,
-      pending.slice(0, 6).map((m) => `- [message ${m.id}] ${short(localDay(new Date(m.at), timezone))} : ${oneLine(m.text, 220)}`)
-        .concat(pending.length > 6 ? ["- La suite : list pending"] : []),
+      `Pending messages (${pending.length})`,
+      pending.slice(0, 6).map((m) => `- [message ${m.id}] ${short(localDay(new Date(m.at), timezone))}: ${oneLine(m.text, 220)}`)
+        .concat(pending.length > 6 ? ["- The rest: list pending"] : []),
     ),
     section(
-      `Activités de la montre à ranger (${activities.length})`,
-      activities.length ? [HANDLE_RECORDED, ...activities.slice(0, 4).map((m) => recorded(m, 500)), ...(activities.length > 4 ? ["- La suite : list pending"] : [])] : [],
+      `Watch activities to file (${activities.length})`,
+      activities.length ? [HANDLE_RECORDED, ...activities.slice(0, 4).map((m) => recorded(m, 500)), ...(activities.length > 4 ? ["- The rest: list pending"] : [])] : [],
     ),
-    section("Montre", await watchLines(store)),
-    section("Aujourd'hui", (await onDay(store, today)).slice(0, 3).map(plannedFull)) || "## Aujourd'hui\nRien de prévu.",
-    section("Demain", (await onDay(store, addDays(today, 1))).slice(0, 4).map(plannedLine)) || "## Demain\nRien de prévu.",
-    section("Cette semaine", (await store.planned(monday, addDays(monday, 6))).slice(0, 14).map(plannedLine)),
+    section("Watch", await watchLines(store)),
+    section("Today", (await onDay(store, today)).slice(0, 3).map(plannedFull)) || "## Today\nNothing planned.",
+    section("Tomorrow", (await onDay(store, addDays(today, 1))).slice(0, 4).map(plannedLine)) || "## Tomorrow\nNothing planned.",
+    section("This week", (await store.planned(monday, addDays(monday, 6))).slice(0, 14).map(plannedLine)),
   ]);
   const rest = documents.filter((d) => d.load !== "always");
-  const foot = `## À lire ensuite\n\`context avec more\` : ${rest.filter((d) => d.load === "session").length} documents, 7 derniers jours, 2 semaines à venir, mesures suivies. \`search\` : tout l'historique.`;
+  const foot = `## To read next\n\`context\` with \`more\`: ${rest.filter((d) => d.load === "session").length} documents, last 7 days, next 2 weeks, measures followed. \`search\`: the whole history.`;
   const room = limit - head.length - foot.length - 10;
   return cut(join([head, renderDocuments(documents.filter((d) => d.load === "always"), room), foot]), limit);
 }
@@ -165,34 +166,34 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
   const measures = await store.measures();
   const views = await store.views();
   const lists = join([
-    section("7 derniers jours, programme", (await store.planned(addDays(today, -7), addDays(today, -1))).slice(0, 20).map(plannedLine)),
-    section("7 derniers jours, journal", (await store.entries(addDays(today, -7), today, undefined, 25)).map(entryLine)),
-    section("Montre, 7 derniers jours", (await store.watchDays(addDays(today, -7), today)).map((e) => `- [entrée ${e.id}] ${short(e.day)} : ${e.measures.map(amount).join(", ")}`)),
-    section("2 semaines à venir", (await store.planned(addDays(today, 1), addDays(today, 14))).filter((p) => p.state === "planned").slice(0, 30).map(plannedLine)),
-    section("Autres documents", documents.filter((d) => d.load === "search").slice(-15).map((d) => `- [document ${d.id}, ${oneLine(d.kind, 40)}] ${oneLine(d.title, 80)}`)),
-    section("Vues de la page", views.slice(0, 15).map((v) => `- [vue ${v.id}] ${v.spec.type} : ${oneLine(v.spec.title, 80)}`)),
+    section("Last 7 days, program", (await store.planned(addDays(today, -7), addDays(today, -1))).slice(0, 20).map(plannedLine)),
+    section("Last 7 days, journal", (await store.entries(addDays(today, -7), today, undefined, 25)).map(entryLine)),
+    section("Watch, last 7 days", (await store.watchDays(addDays(today, -7), today)).map((e) => `- [entry ${e.id}] ${short(e.day)}: ${e.measures.map(amount).join(", ")}`)),
+    section("Next 2 weeks", (await store.planned(addDays(today, 1), addDays(today, 14))).filter((p) => p.state === "planned").slice(0, 30).map(plannedLine)),
+    section("Other documents", documents.filter((d) => d.load === "search").slice(-15).map((d) => `- [document ${d.id}, ${oneLine(d.kind, 40)}] ${oneLine(d.title, 80)}`)),
+    section("Views of the page", views.slice(0, 15).map((v) => `- [view ${v.id}] ${v.spec.type}: ${oneLine(v.spec.title, 80)}`)),
     section(
-      `Mesures suivies (${measures.length})`,
-      [oneLine(measures.map((m) => `${m.name}${m.subject ? ` / ${m.subject}` : ""} (${m.unit})`).join(" ; "), 1500)].filter(Boolean),
+      `Measures followed (${measures.length})`,
+      [oneLine(measures.map((m) => `${m.name}${m.subject ? ` / ${m.subject}` : ""}${m.unit && ` (${m.unit})`}`).join("; "), 1500)].filter(Boolean),
     ),
   ]);
   const cutLists = cut(lists, Math.floor(limit * 0.6));
   const docs = renderDocuments(documents.filter((d) => d.load === "session"), limit - cutLists.length - 60);
-  return cut(join(["# Contexte du coach, suite", docs, cutLists]), limit);
+  return cut(join(["# Coach context, continued", docs, cutLists]), limit);
 }
 
 /** Repeated with every message: a conversation can stay open for days. */
 export async function turn(store: Store, message: { id: number; at: string }): Promise<string> {
   const today = await store.today();
   const titles = async (day: string) =>
-    oneLine((await onDay(store, day)).map((p) => `${p.title} [prévu ${p.id}, ${STATE[p.state]}]`).join(" ; ") || "rien de prévu", 300);
+    oneLine((await onDay(store, day)).map((p) => `${p.title} [planned ${p.id}, ${STATE[p.state]}]`).join("; ") || "nothing planned", 300);
   const activities = (await store.leftover()).filter((m) => m.source === "watch");
   return [
     await clockLine(store),
     await silenceAlert(store, message.at),
-    `Aujourd'hui : ${await titles(today)}. Demain : ${await titles(addDays(today, 1))}.`,
-    `Message ${message.id} enregistré, en attente. Avant de finir, traite-le avec l'outil save : "messages": [${message.id}] avec ce qu'il faut retenir, ou "nothing": [${message.id}] s'il n'y a rien à retenir.`,
-    activities.length && `La montre a enregistré, à ranger aussi dans ce save. ${HANDLE_RECORDED}\n${activities.slice(0, 3).map((m) => recorded(m, 1500)).join("\n")}${activities.length > 3 ? "\n- La suite : list pending" : ""}`,
+    `Today: ${await titles(today)}. Tomorrow: ${await titles(addDays(today, 1))}.`,
+    `Message ${message.id} recorded, pending. Before you finish, handle it with the save tool: "messages": [${message.id}] with what must be kept, or "nothing": [${message.id}] if there is nothing to keep.`,
+    activities.length && `The watch recorded this, to file in the same save. ${HANDLE_RECORDED}\n${activities.slice(0, 3).map((m) => recorded(m, 1500)).join("\n")}${activities.length > 3 ? "\n- The rest: list pending" : ""}`,
   ]
     .filter(Boolean)
     .join("\n");

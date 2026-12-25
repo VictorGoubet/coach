@@ -41,33 +41,33 @@ const DOWN = { COACH_URL: "http://localhost:9" };
 
 test("a message is stored word for word before the coach answers, then must be handled", async () => {
   const { store, coach, hook } = await setup();
-  const words = `J'ai fait "10 km" 💪\n$(whoami) \`ls\``;
+  const words = `I've done "10 km" 💪\n$(whoami) \`ls\``;
   const { out } = await hook("prompt", { prompt: words });
-  assert.match(out, /Nous sommes le jeudi 24 décembre 2026/);
-  assert.match(out, /Message 1 enregistré/);
+  assert.match(out, /It is Thursday,? 24 December 2026/);
+  assert.match(out, /Message 1 recorded/);
   assert.equal((await store.pending())[0]!.text, words);
 
   const blocked = JSON.parse((await hook("stop", { stop_hook_active: false })).out) as { decision: string; reason: string };
   assert.equal(blocked.decision, "block");
-  assert.match(blocked.reason, /message 1 : J'ai fait/);
+  assert.match(blocked.reason, /message 1: I've done/);
   assert.equal((await hook("stop", { stop_hook_active: true })).out, "", "asks only once");
 
-  const saved = await coach(["save", "-"], JSON.stringify({ messages: [1], entries: [{ type: "course", title: "10 km d'été" }] }));
+  const saved = await coach(["save", "-"], JSON.stringify({ messages: [1], entries: [{ type: "run", title: "10 km in July's heat" }] }));
   assert.equal(saved.code, 0, saved.err);
   assert.equal((await hook("stop", { stop_hook_active: false })).out, "");
 });
 
 test("an outage loses nothing and is never hidden", async () => {
   const { store, hook } = await setup();
-  assert.match((await hook("session-start", {}, DOWN)).out, /MÉMOIRE NON CHARGÉE.*injoignable/);
-  assert.match((await hook("prompt", { prompt: "séance faite" }, DOWN)).out, /pas encore enregistré/);
-  assert.match((await hook("prompt", { prompt: "et 8 h de sommeil" }, { COACH_TOKEN: "wrong" })).out, /pas encore enregistré/);
+  assert.match((await hook("session-start", {}, DOWN)).out, /MEMORY NOT LOADED.*unreachable/);
+  assert.match((await hook("prompt", { prompt: "session done" }, DOWN)).out, /not recorded yet/);
+  assert.match((await hook("prompt", { prompt: "and 8 h of sleep" }, { COACH_TOKEN: "wrong" })).out, /not recorded yet/);
   const stopped = await hook("stop", { stop_hook_active: false }, DOWN);
   assert.deepEqual([stopped.code, stopped.out], [0, ""], "an outage never blocks the conversation");
   assert.equal((await store.pending()).length, 0);
 
-  await hook("prompt", { prompt: "de retour" });
-  assert.deepEqual((await store.pending()).map((m) => m.text), ["séance faite", "et 8 h de sommeil", "de retour"]);
+  await hook("prompt", { prompt: "back again" });
+  assert.deepEqual((await store.pending()).map((m) => m.text), ["session done", "and 8 h of sleep", "back again"]);
   await hook("session-start", {});
   assert.equal((await store.pending()).length, 3);
 });
@@ -78,7 +78,7 @@ test("a sleeping host, a damaged file or a killed hook lose no message", async (
   servers.push(asleep);
   await new Promise<void>((ready) => asleep.listen(0, ready));
   const ASLEEP = { COACH_URL: `http://localhost:${(asleep.address() as AddressInfo).port}` };
-  assert.match((await hook("prompt", { prompt: "mot A" }, ASLEEP)).out, /pas encore enregistré/);
+  assert.match((await hook("prompt", { prompt: "word A" }, ASLEEP)).out, /not recorded yet/);
   writeFileSync(join(home, ".coach/queue/0-broken.json"), `{"uid":"trunc`);
 
   const silent = createServer(() => {});
@@ -87,33 +87,33 @@ test("a sleeping host, a damaged file or a killed hook lose no message", async (
   const child = spawn(join(home, "bin/coach"), ["hook", "prompt"], {
     env: { ...process.env, COACH_URL: `http://localhost:${(silent.address() as AddressInfo).port}` },
   });
-  child.stdin.end(JSON.stringify({ prompt: "mot B", session_id: "s1" }));
+  child.stdin.end(JSON.stringify({ prompt: "word B", session_id: "s1" }));
   const waiting = () => readdirSync(join(home, ".coach/queue")).filter((n) => n.endsWith(".json")).length;
   while (waiting() < 3) await new Promise((r) => setTimeout(r, 20));
   child.kill("SIGKILL");
   silent.closeAllConnections();
 
-  const { out } = await hook("prompt", { prompt: "mot C" });
-  assert.match(out, /refusé/, "the damaged file is reported");
-  assert.deepEqual((await store.pending()).map((m) => m.text), ["mot A", "mot B", "mot C"]);
+  const { out } = await hook("prompt", { prompt: "word C" });
+  assert.match(out, /refused/, "the damaged file is reported");
+  assert.deepEqual((await store.pending()).map((m) => m.text), ["word A", "word B", "word C"]);
   assert.equal(waiting(), 0);
 });
 
 test("many waiting messages still fit in a hook", async () => {
   const { store, hook } = await setup();
   for (let i = 0; i < 60; i++) await store.addMessage({ uid: `earlier-${i}`, session: "s0", text: "é".repeat(500), at: "2026-12-20T08:00:00.000Z" });
-  const { out } = await hook("prompt", { prompt: "[tâche planifiée] point", session_id: "s2" });
+  const { out } = await hook("prompt", { prompt: "[scheduled task] check-in", session_id: "s2" });
   assert.match(out, /60 message/);
   assert.ok(out.length < 10_000, String(out.length));
 });
 
 test("a scheduled run receives the waiting messages and adds none", async () => {
   const { store, hook } = await setup();
-  await store.addMessage({ uid: "earlier-message", session: "s1", text: "poids 78", at: "2026-12-24T08:30:00.000Z" });
-  await hook("prompt", { prompt: "message d'une discussion en cours", session_id: "s3" });
-  const { out } = await hook("prompt", { prompt: "[tâche planifiée] point de la semaine", session_id: "s2" });
-  assert.match(out, /poids 78/);
-  assert.doesNotMatch(out, /discussion en cours/, "its own conversation is handling it");
+  await store.addMessage({ uid: "earlier-message", session: "s1", text: "weight 78", at: "2026-12-24T08:30:00.000Z" });
+  await hook("prompt", { prompt: "message of an open conversation", session_id: "s3" });
+  const { out } = await hook("prompt", { prompt: "[scheduled task] weekly check-in", session_id: "s2" });
+  assert.match(out, /weight 78/);
+  assert.doesNotMatch(out, /open conversation/, "its own conversation is handling it");
   assert.equal((await store.pending()).length, 2);
 });
 
@@ -132,8 +132,8 @@ test("the tools speak MCP, show photos and return readable errors", async () => 
   const calls = [
     ["initialize", { protocolVersion: "2025-06-18", capabilities: {} }],
     ["tools/list", {}],
-    ["tools/call", { name: "save", arguments: { entries: [{ type: "course", title: "10 km" }] } }],
-    ["tools/call", { name: "save", arguments: { entries: [{ type: "course" }] } }],
+    ["tools/call", { name: "save", arguments: { entries: [{ type: "run", title: "10 km" }] } }],
+    ["tools/call", { name: "save", arguments: { entries: [{ type: "run" }] } }],
     ["unknown", {}],
     ["tools/call", { name: "add_photo", arguments: { path: join(home, "p.jpg") } }],
   ].map(([method, params], id) => JSON.stringify({ jsonrpc: "2.0", id, method, params }));
@@ -152,37 +152,37 @@ test("the tools speak MCP, show photos and return readable errors", async () => 
 test("photos travel both ways", async () => {
   const { coach, home } = await setup();
   writeFileSync(join(home, "p.jpg"), JPEG);
-  const photo = { path: join(home, "p.jpg"), day: "2026-12-01", caption: "Face, matin" };
-  assert.match((await coach(["add_photo", "-"], JSON.stringify(photo))).out, /"caption":"Face, matin"/);
+  const photo = { path: join(home, "p.jpg"), day: "2026-12-01", caption: "Front, morning" };
+  assert.match((await coach(["add_photo", "-"], JSON.stringify(photo))).out, /"caption":"Front, morning"/);
   const { out } = await coach(["see_photo", "-"], `{"id":1}`);
   assert.deepEqual(new Uint8Array(readFileSync(out.trim())), JPEG);
 });
 
 test("mistakes come back readable, and the key never leaves over plain http", async () => {
   const { coach } = await setup();
-  const wrong = await coach(["save", "-"], `{"entries":[{"type":"course"}]}`);
+  const wrong = await coach(["save", "-"], `{"entries":[{"type":"run"}]}`);
   assert.equal(wrong.code, 1);
   assert.match(wrong.err, /entries\[0\]\.title/);
-  assert.match((await coach(["save", "-"], "{oups")).err, /JSON est illisible/);
+  assert.match((await coach(["save", "-"], "{oops")).err, /JSON cannot be read/);
   assert.match((await coach(["context"], "", { COACH_URL: "http://example.com" })).err, /https/);
-  assert.match((await coach(["search", "-"], `{"query":"rien","from":"2026-01-01"}`)).out, /^\[\]/);
+  assert.match((await coach(["search", "-"], `{"query":"nothing","from":"2026-01-01"}`)).out, /^\[\]/);
 });
 
 test("what the watch recorded is asked for before the coach stops, and read on demand", async () => {
-  const climb = { activityId: 5, activityName: "Bloc", activityType: { typeKey: "bouldering" }, startTimeLocal: "2026-12-24 08:00:00", duration: 5400 };
+  const climb = { activityId: 5, activityName: "Boulders", activityType: { typeKey: "bouldering" }, startTimeLocal: "2026-12-24 08:00:00", duration: 5400 };
   const answers = async (input: string, init: RequestInit) =>
     init.method === "POST" ? new Response("a.b.c") : input.includes("/activities?") ? Response.json([climb]) : new Response(null, { status: 204 });
   const { app, store, coach, hook } = await setup({ fetch: answers as unknown as typeof fetch });
-  assert.match((await coach(["garmin", "-"], '{"what":"sleep"}')).err, /Aucune montre Garmin n'est connectée/);
+  assert.match((await coach(["garmin", "-"], '{"what":"sleep"}')).err, /No Garmin watch is connected/);
   const login = await app.request("/api/login", { method: "POST", body: JSON.stringify({ password: PASSWORD }) });
   await app.request("/api/garmin", { method: "POST", headers: { Cookie: login.headers.get("set-cookie")!.split(";")[0]!, "X-Coach": "1" }, body: '{"key":"a-long-enough-key"}' });
 
-  assert.match((await hook("session-start", {})).out, /à ranger \(1\)[\s\S]*type bouldering/);
+  assert.match((await hook("session-start", {})).out, /to file \(1\)[\s\S]*type bouldering/);
   assert.match(JSON.parse((await hook("stop", { stop_hook_active: false })).out).reason, /type bouldering/);
   const sync = JSON.parse((await coach(["garmin", "-"], '{"what":"sync"}')).out);
-  assert.match(sync.activities_to_file[0].text, /duration : 5400 s \(90 min\)/);
+  assert.match(sync.activities_to_file[0].text, /duration: 5400 s \(90 min\)/);
   assert.equal(JSON.parse((await coach(["garmin", "-"], '{"what":"activities"}')).out).totals.bouldering.hours, 1.5);
-  await store.save({ messages: [sync.activities_to_file[0].message], entries: [{ type: "séance", title: "Bloc" }] });
+  await store.save({ messages: [sync.activities_to_file[0].message], entries: [{ type: "session", title: "Boulders" }] });
   assert.equal((await hook("stop", { stop_hook_active: false })).out, "");
 });
 
@@ -193,15 +193,15 @@ test("a photo the host finds too big is refused in words, not reported as an out
   const { coach, home } = await setup();
   writeFileSync(join(home, "photo.jpg"), JPEG);
   const { err } = await coach(["add_photo", "-"], JSON.stringify({ path: join(home, "photo.jpg") }), { COACH_URL: `http://localhost:${(host.address() as AddressInfo).port}` });
-  assert.match(err, /trop lourd pour l'hébergeur/);
+  assert.match(err, /too large for the host/);
 });
 
 test("a session without the platform's address works on the code: no journal, no tools, and it says so", async () => {
   const { store, coach, hook, home } = await setup();
   const CODE = { COACH_URL: "" };
-  assert.match((await hook("session-start", {}, CODE)).out, /SESSION DE DÉVELOPPEMENT.*rien n'est enregistré/);
+  assert.match((await hook("session-start", {}, CODE)).out, /DEVELOPMENT SESSION.*nothing is recorded/);
   for (const name of ["session-more", "prompt", "stop", "pre-compact"])
-    assert.deepEqual(await hook(name, { prompt: "corrige ce bouton" }, CODE), { code: 0, out: "", err: "" });
+    assert.deepEqual(await hook(name, { prompt: "fix this button" }, CODE), { code: 0, out: "", err: "" });
   assert.equal(existsSync(join(home, ".coach")), false);
   assert.equal((await store.pending()).length, 0);
   assert.deepEqual(JSON.parse((await coach(["mcp"], '{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n', CODE)).out).result.tools, []);

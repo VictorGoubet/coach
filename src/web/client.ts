@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import type { ErrorCode } from "../languages/index.ts";
+import { t } from "./language.ts";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -18,12 +20,12 @@ export async function api<T>(path: string, init?: { method: string; body?: unkno
       body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError(0, "Pas de connexion. Réessaie dans un instant.");
+    throw new ApiError(0, t.errors.offline);
   }
   if (response.ok) return response.json() as Promise<T>;
   const error = await response.json().catch(() => ({}));
   if (response.status === 401 && path !== "login") window.dispatchEvent(new Event("signed-out"));
-  throw new ApiError(response.status, (error as { error?: string }).error ?? "Le serveur ne répond pas correctement.");
+  throw new ApiError(response.status, t.errors[(error as { code?: ErrorCode }).code ?? "unknown"]);
 }
 
 /** Loads on mount and again each time the person comes back to the page. */
@@ -45,8 +47,11 @@ export function useApi<T>(path: string) {
 }
 
 const formatDay = (options: Intl.DateTimeFormatOptions) => {
-  const format = new Intl.DateTimeFormat("fr-FR", { timeZone: "UTC", ...options });
-  return (day: string) => format.format(new Date(`${day}T00:00:00Z`));
+  const formats = new Map<string, Intl.DateTimeFormat>();
+  return (day: string) => {
+    if (!formats.has(t.locale)) formats.set(t.locale, new Intl.DateTimeFormat(t.locale, { timeZone: "UTC", ...options }));
+    return formats.get(t.locale)!.format(new Date(`${day}T00:00:00Z`));
+  };
 };
 export const shortDay = formatDay({ day: "numeric", month: "short" });
 export const fullDay = formatDay({ weekday: "long", day: "numeric", month: "long", year: "numeric" });
@@ -54,6 +59,7 @@ export const weekdayDay = formatDay({ weekday: "short", day: "numeric", month: "
 export const weekday = formatDay({ weekday: "long" });
 export const dayMonth = formatDay({ weekday: "long", day: "numeric", month: "long" });
 export const shortWeekday = formatDay({ weekday: "short" });
+export const weekdayLetter = formatDay({ weekday: "narrow" });
 export const monthName = formatDay({ month: "long", year: "numeric" });
-export const amount = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: Math.abs(n) < 1000 ? 1 : 0 });
+export const amount = (n: number) => n.toLocaleString(t.locale, { maximumFractionDigits: Math.abs(n) < 1000 ? 1 : 0 });
 export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

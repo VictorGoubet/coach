@@ -3,6 +3,7 @@ import { beforeEach, test } from "node:test";
 import { createApp } from "../src/server/api.ts";
 import { restoreArchive } from "../src/server/archive.ts";
 import { stats } from "../src/server/stats.ts";
+import { Store } from "../src/server/store.ts";
 import { PASSWORD, TOKEN, fakeStore } from "./helpers.ts";
 
 const KEY = "a-key-shown-once-by-garmin";
@@ -96,14 +97,14 @@ beforeEach(async () => {
 });
 
 const activity = (id: number, type: string, start: string, rest: object = {}) => ({
-  activityId: id, activityName: `Séance ${id}`, activityType: { typeKey: type, typeId: 3 }, startTimeLocal: `${start}:00`, duration: 3600, ownerFullName: "Alex Someone",
+  activityId: id, activityName: `Session ${id}`, activityType: { typeKey: type, typeId: 3 }, startTimeLocal: `${start}:00`, duration: 3600, ownerFullName: "Alex Someone",
   startLatitude: 48.85, startLongitude: 2.35, isFavorite: false, ...rest,
 });
 
 test("only the person connects a watch, with a key that Garmin accepts, kept encrypted and out of the copies", async () => {
   assert.equal((await send("POST", "garmin", { key: KEY })).status, 401);
   const wrong = await send("POST", "garmin", { key: "another-key-entirely" }, "person");
-  assert.match(wrong.text, /Garmin refuse cette clé/);
+  assert.match(wrong.text, /Garmin refuses this key.*garmin_key_refused/);
   assert.equal((await send("GET", "garmin", undefined, "person")).json.connected, false);
 
   assert.deepEqual((await connect()).json, { connected: true, last_ok: "2026-12-24T09:00:00.000Z", error: null });
@@ -129,31 +130,31 @@ test("any sport comes in with everything the watch measured, and never where the
   assert.equal(texts.length, 6);
   const all = texts.join("\n\n");
   for (const words of [
-    "type bouldering", '"numFalls":4', '"valueKey":"6B"', "averageSwolf : 38", "poolLength : 25 m", "distance : 1500 m (1,5 km)",
-    "type judo_from_the_future", "unheardOf : 12", "averageHR : 151 bpm", '"maxWeight":"82,5 kg"', '"duration":"4 min"',
-    "avgWheelchairCadence : 62 coups/min", "maxDepth : 18,5 m", "duration : 3600 s (60 min)", "le dimanche 20 décembre 2026 (2026-12-20) à 18:00",
+    "type bouldering", '"numFalls":4', '"valueKey":"6B"', "averageSwolf: 38", "poolLength: 25 m", "distance: 1500 m (1.5 km)",
+    "type judo_from_the_future", "unheardOf: 12", "averageHR: 151 bpm", '"maxWeight":"82.5 kg"', '"duration":"4 min"',
+    "avgWheelchairCadence: 62 strokes/min", "maxDepth: 18.5 m", "duration: 3600 s (60 min)", "20 December 2026 (2026-12-20) at 18:00",
   ])
     assert.ok(all.includes(words), words);
   assert.doesNotMatch(all, /48[.,]85|Latitude|Alex Someone|isFavorite/);
 });
 
 test("an activity waits until the coach files it, comes once, and does not come back after being erased", async () => {
-  const plan = await t.store.save({ measures: [{ name: "durée", unit: "min", daily: "sum" }], planned: [{ title: "Judo", type: "séance", start: "2026-12-23", silence: "done", measures: [{ name: "durée", value: 90 }] }] });
+  const plan = await t.store.save({ measures: [{ name: "duration", unit: "min", daily: "sum" }], planned: [{ title: "Judo", type: "session", start: "2026-12-23", silence: "done", measures: [{ name: "duration", value: 90 }] }] });
   const planned = t.ids(plan, "planned")[0]!;
   g.activities = [activity(7, "judo", "2026-12-23T19:00", { duration: 5100 })];
   await connect();
 
   const context = (await send("GET", "context")).text;
-  assert.match(context, /Activités de la montre à ranger \(1\)[\s\S]*type judo/);
-  const turn = await send("POST", "messages", { uid: "message-1", session: "s1", text: "Salut" });
-  assert.match(turn.json.context, /La montre a enregistré[\s\S]*type judo/);
+  assert.match(context, /Watch activities to file \(1\)[\s\S]*type judo/);
+  const turn = await send("POST", "messages", { uid: "message-1", session: "s1", text: "Hello" });
+  assert.match(turn.json.context, /The watch recorded this[\s\S]*type judo/);
   const waiting = (await send("GET", "pending?session=s1")).json;
   assert.equal(waiting.length, 2);
 
   const watch = waiting.find((m: { source: string }) => m.source === "watch").id;
-  const saved = await send("POST", "save", { messages: [watch], entries: [{ type: "séance", title: "Judo", planned_id: planned, day: "2026-12-23", measures: [{ name: "durée", value: 85 }] }] });
+  const saved = await send("POST", "save", { messages: [watch], entries: [{ type: "session", title: "Judo", planned_id: planned, day: "2026-12-23", measures: [{ name: "duration", value: 85 }] }] });
   assert.equal(saved.status, 200);
-  assert.equal((await stats(t.store, { name: "durée" })).value, 85);
+  assert.equal((await stats(t.store, { name: "duration" })).value, 85);
 
   later(11);
   await send("GET", "context");
@@ -180,7 +181,7 @@ test("nights and days become figures, updated in place and kept out of the journ
   g.hrv = [{ calendarDate: "2026-12-24", lastNightAvg: 62, status: "BALANCED", baseline: { balancedLow: 55, balancedUpper: 70 } }];
   g.weight = [{ calendarDate: "2026-12-24", weight: 71200, timestampGMT: 2 }, { calendarDate: "2026-12-24", weight: 71900, timestampGMT: 1 }];
   g.vo2 = [{ generic: { calendarDate: "2026-12-22", vo2MaxPreciseValue: 51.3 }, cycling: { calendarDate: "2026-12-22", vo2MaxValue: 55 }, rowing: null }];
-  await t.store.save({ measures: [{ name: "Poids du matin", unit: "kg", daily: "mean", aliases: ["poids"] }, { name: "pas", unit: "milliers", daily: "sum" }] });
+  await t.store.save({ measures: [{ name: "Poids du matin", unit: "kg", daily: "mean", aliases: ["poids"] }, { name: "pas", unit: "thousands", daily: "sum" }] });
   await connect();
 
   const value = async (name: string, subject?: string) => (await stats(t.store, { name, agg: "last", ...(subject ? { subject } : {}) })).value;
@@ -190,10 +191,10 @@ test("nights and days become figures, updated in place and kept out of the journ
   assert.equal(await value("VO2 max"), 51.3);
   assert.equal(await value("VO2 max", "vélo"), 55);
   assert.equal(await value("pas (montre)"), 9000, "today's steps are not counted before the day is over");
-  await assert.rejects(value("stress"), /inconnue/, "a missing figure is not a zero");
+  await assert.rejects(value("stress"), /Unknown measure/, "a missing figure is not a zero");
 
   const context = (await send("GET", "context")).text;
-  assert.match(context, /## Montre\njeudi 24 décembre : .*sommeil 7 h.*Endormi à 23:10, levé à 06:45\. Sommeil profond 60 min\..*zone habituelle 55 à 70 ms/);
+  assert.match(context, /## Watch\nThursday,? 24 December: .*sommeil 7 h.*Asleep at 23:10, up at 06:45\. Sleep: deep 60 min\..*usual range 55 to 70 ms/);
   assert.equal((await send("GET", "search?kind=entry")).json.length, 0);
   const page = (await send("GET", "page", undefined, "person")).json;
   assert.equal(page.watch.day, "2026-12-24");
@@ -266,7 +267,7 @@ test("an outage never blocks the conversation nor loses what one address still g
   assert.match(context.text, /sommeil 7 h/);
   assert.equal((await send("GET", "garmin")).json.error, "unavailable");
   t.on("2026-12-29");
-  assert.match((await send("GET", "context")).text, /Garmin ne répond plus depuis plusieurs jours/);
+  assert.match((await send("GET", "context")).text, /Garmin has not answered for several days/);
   assert.equal((await send("GET", "garmin/zones")).status, 503);
 
   g.down = false;
@@ -297,11 +298,11 @@ test("an expired key is said once, clearly, and a new one repairs everything", a
   g.key = "the-next-key";
   g.tokens++;
   later(11);
-  assert.match((await send("GET", "context")).text, /Garmin refuse la clé/);
-  assert.match((await send("GET", "garmin/sleep")).text, /expiré ou a été supprimée/);
+  assert.match((await send("GET", "context")).text, /Garmin refuses the key/);
+  assert.match((await send("GET", "garmin/sleep")).text, /has expired or was deleted/);
   assert.equal((await send("POST", "garmin", { key: "the-next-key" }, "person")).json.error, null);
   await settled();
-  assert.doesNotMatch((await send("GET", "context")).text, /Garmin refuse/);
+  assert.doesNotMatch((await send("GET", "context")).text, /Garmin refuses/);
 });
 
 test("the coach reads anything else on demand, thinned out and in clear units", async () => {
@@ -317,8 +318,8 @@ test("the coach reads anything else on demand, thinned out and in clear units", 
   assert.deepEqual(heart.heartRateValues[0], ["06:00", 60]);
   assert.equal(heart.userProfilePK, undefined);
   const one = (await send("GET", "garmin/activity?id=12")).json;
-  assert.equal(one.summaryDTO.distance, "21097 m (21,1 km)");
-  assert.match(one.summaryDTO.averageSpeed, /11,5 km\/h, 5:13 \/km/);
+  assert.equal(one.summaryDTO.distance, "21097 m (21.1 km)");
+  assert.match(one.summaryDTO.averageSpeed, /11.5 km\/h, 5:13 \/km/);
   assert.equal(one.summaryDTO.maxDepth, "12 m");
   const many = (await send("GET", "garmin/activities?from=2026-10-01&to=2026-12-24")).json;
   assert.deepEqual(many.totals.cycling, { activities: 65, hours: 65, km: 650, climbed_m: 0 });
@@ -332,4 +333,30 @@ test("the coach reads anything else on demand, thinned out and in clear units", 
   assert.equal((await send("GET", "garmin/cycle")).status, 404);
   await send("DELETE", "garmin", undefined, "person");
   assert.equal((await send("GET", "garmin/sleep")).status, 409);
+});
+
+test("the watch's figures are named in the person's language, and stay the same measures when it changes", async () => {
+  g.sleep = [{ calendarDate: "2026-12-23", sleepTimeSeconds: 27000 }, { calendarDate: "2026-12-24", sleepTimeSeconds: 25200 }];
+  g.vo2 = [{ cycling: { calendarDate: "2026-12-22", vo2MaxValue: 55 } }];
+  await connect();
+  /** Each request reads the measures afresh. */
+  const fresh = () => new Store(t.store.db, () => t.clock.now);
+  const names = async () => (await fresh().measures()).map((m) => [m.name, m.subject]);
+  assert.deepEqual(await names(), [["sommeil", null], ["VO2 max", "vélo"]].sort());
+
+  assert.equal((await send("POST", "save", { person: { language: "en" } }, "person")).status, 200);
+  assert.equal((await send("GET", "person", undefined, "person")).json.language, "en");
+  g.sleep[1]!.sleepTimeSeconds = 28800;
+  g.vo2 = [{ cycling: { calendarDate: "2026-12-23", vo2MaxValue: 56 } }];
+  g.hrv = [{ calendarDate: "2026-12-24", lastNightAvg: 62 }];
+  later(11);
+  await send("POST", "garmin/sync");
+  await settled();
+  assert.equal((await fresh().measures()).length, 3, "no second sleep nor second VO2 max");
+  assert.equal((await stats(fresh(), { name: "sleep", agg: "last" })).value, 8);
+  assert.equal((await stats(fresh(), { name: "VO2 max", subject: "cycling", agg: "last" })).value, 56);
+  assert.equal((await fresh().findMeasure("HRV")).name, "HRV");
+  assert.equal((await fresh().findMeasure("VFC")).name, "HRV");
+  const { watch } = (await send("GET", "page", undefined, "person")).json;
+  assert.deepEqual(watch.values.map((v: { key: string }) => v.key).sort(), ["hrv", "sleep"]);
 });

@@ -3,6 +3,7 @@ import type { Photo } from "../server/store.ts";
 import { api, capital, fullDay, useApi } from "./client.ts";
 import { Confirm } from "./Confirm.tsx";
 import { Icon } from "./Icon.tsx";
+import { t } from "./language.ts";
 
 const MAX_SIDE = 2048;
 
@@ -29,9 +30,9 @@ export function Photos() {
     event.target.value = "";
     try {
       for (const [i, file] of files.entries()) {
-        setStatus(`Envoi ${i + 1} sur ${files.length}…`);
+        setStatus(t.sending(i + 1, files.length));
         const photo = await prepare(file).catch(() => {
-          throw new Error("Cette photo ne peut pas être lue. Essaie en JPEG ou PNG.");
+          throw new Error(t.errors.photo_unreadable);
         });
         await api(`photos?day=${day}`, { method: "POST", body: photo });
       }
@@ -45,25 +46,25 @@ export function Photos() {
   return (
     <>
       <header className="with-action">
-        <h1>Photos</h1>
-        <label className="round" aria-label="Ajouter des photos"><Icon name="add" /><input type="file" accept="image/*" multiple onChange={add} /></label>
+        <h1>{t.tabs.photos}</h1>
+        <label className="round" aria-label={t.add_photos}><Icon name="add" /><input type="file" accept="image/*" multiple onChange={add} /></label>
       </header>
-      <div className="period"><label>Date des photos ajoutées <input type="date" value={day} max={localToday()} onChange={(e) => setDay(e.target.value || localToday())} /></label></div>
+      <div className="period"><label>{t.photo_date} <input type="date" value={day} max={localToday()} onChange={(e) => setDay(e.target.value || localToday())} /></label></div>
       {(status || error) && <p className="alert" role="status">{status || error}</p>}
-      {data?.length === 0 && <p className="empty">Aucune photo. Elles restent privées, sur ta plateforme.</p>}
+      {data?.length === 0 && <p className="empty">{t.no_photos}</p>}
       {[...days].map(([d, photos]) => (
         <div key={d}>
           <h2 className="group">{capital(fullDay(d))}</h2>
           <div className="gallery">
             {photos.map((p) => (
               <button key={p.id} onClick={() => setOpen(p)}>
-                <img src={`/api/photos/${p.id}/file`} alt={p.caption || `Photo du ${fullDay(d)}`} loading="lazy" />
+                <img src={`/api/photos/${p.id}/file`} alt={p.caption || t.photo_of(fullDay(d))} loading="lazy" />
               </button>
             ))}
           </div>
         </div>
       ))}
-      {data !== undefined && data.length > 0 && <p className="note">Même endroit, même lumière, même pose : l'évolution se voit mieux.</p>}
+      {data !== undefined && data.length > 0 && <p className="note">{t.photo_advice}</p>}
       {open && <Viewer photo={open} onClose={(changed) => (setOpen(null), changed && reload())} />}
     </>
   );
@@ -77,12 +78,12 @@ function Viewer({ photo, onClose }: { photo: Photo; onClose: (changed: boolean) 
   return (
     <dialog className="viewer" ref={show} onCancel={() => onClose(false)}>
       <div>
-        <button className="round" aria-label="Fermer" onClick={() => onClose(false)}><Icon name="close" /></button>
-        <img src={`/api/photos/${photo.id}/file`} alt={photo.caption || "Photo"} />
+        <button className="round" aria-label={t.close} onClick={() => onClose(false)}><Icon name="close" /></button>
+        <img src={`/api/photos/${photo.id}/file`} alt={photo.caption || t.photo} />
         <footer>
           <p>{photo.caption || capital(fullDay(photo.day))}</p>
           <Confirm
-            label="Supprimer" question="Supprimer définitivement cette photo ?"
+            label={t.delete} question={t.delete_photo}
             onConfirm={() => api("forget", { method: "POST", body: { photos: [photo.id] } }).then(() => onClose(true))}
           />
         </footer>

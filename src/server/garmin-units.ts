@@ -22,14 +22,14 @@ const BY_UNIT: Record<string, string> = {
     bmrCalories calories caloriesConsumed caloriesEstimated packWeightCalories totalWork`,
   "bpm": `
     averageHR lactateThresholdBpm lactateThresholdHeartRate maxHR minHR recoveryHeartRate`,
-  "pas/min": `
+  "steps/min": `
     averageRunCadence averageRunningCadenceInStepsPerMinute avgDoubleCadence avgFractionalCadence
     avgStepFrequency maxDoubleCadence maxFractionalCadence maxLapAvgRunCadence maxRunCadence
     maxRunningCadenceInStepsPerMinute maxStepFrequency`,
-  "tr/min": `
+  "rpm": `
     averageBikeCadence averageBikingCadenceInRevPerMinute averageSeatedCadence averageStandingCadence
     maxBikeCadence maxBikingCadenceInRevPerMinute maxSeatedCadence maxStandingCadence`,
-  "coups/min": `
+  "strokes/min": `
     averageStrokeCadence averageSwimCadence averageSwimCadenceInStrokesPerMinute avgStrokeCadence
     avgWheelchairCadence maxStrokeCadence maxSwimCadence maxSwimCadenceInStrokesPerMinute
     maxWheelchairCadence strokeCadence`,
@@ -49,11 +49,11 @@ const BY_UNIT: Record<string, string> = {
     strideLength verticalOscillation`,
   "ml": `
     waterConsumed waterEstimated`,
-  "resp/min": `
+  "breaths/min": `
     avgRespirationRate maxRespirationRate minRespirationRate`,
   "min": `
     moderateIntensityMinutes vigorousIntensityMinutes`,
-  "rép/min": `
+  "reps/min": `
     avgJumpRopeCadence maxJumpRopeCadence`,
   "%": `
     avgSpo2 avgStanceTimePercent avgStepSpeedLossPercent maxSpo2 minSpo2 stepSpeedLossPercent

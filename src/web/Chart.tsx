@@ -2,6 +2,7 @@ import { type PointerEvent, useLayoutEffect, useRef, useState } from "react";
 import type { StatsResult } from "../server/stats.ts";
 import { addDays, diffDays } from "../server/time.ts";
 import { amount, monthName, shortDay } from "./client.ts";
+import { t } from "./language.ts";
 
 type By = "day" | "week" | "month";
 const HEIGHT = 150;
@@ -10,7 +11,7 @@ const PAD = { top: 10, right: 40, bottom: 24, left: 4 };
 const next = (day: string, by: By) =>
   by === "day" ? addDays(day, 1) : by === "week" ? addDays(day, 7) : `${addDays(`${day.slice(0, 7)}-28`, 4).slice(0, 7)}-01`;
 
-const bucketName = (day: string, by: By) => (by === "month" ? monthName(day) : by === "week" ? `Semaine du ${shortDay(day)}` : shortDay(day));
+const bucketName = (day: string, by: By) => (by === "month" ? monthName(day) : by === "week" ? t.week_of(shortDay(day)) : shortDay(day));
 
 function ticks(min: number, max: number): number[] {
   const raw = (max - min) / 2 || 1;
@@ -41,7 +42,7 @@ export function Chart({ type, by, stats }: { type: "line" | "bars"; by: By; stat
     const b = known.get(start);
     return b && b.value !== null ? [{ ...b, value: b.value, slot }] : [];
   });
-  if (!points.length) return <div ref={box} className="empty">Pas encore de données.</div>;
+  if (!points.length) return <div ref={box} className="empty">{t.no_data}</div>;
 
   const values = points.map((p) => p.value);
   const scale = type === "bars" ? ticks(Math.min(0, ...values), Math.max(...values, 0)) : ticks(Math.min(...values), Math.max(...values));
@@ -70,18 +71,18 @@ export function Chart({ type, by, stats }: { type: "line" | "bars"; by: By; stat
         <strong>{amount(shown.value)} <small>{stats.unit}</small></strong>
         <span>
           {bucketName(shown.start, by)}
-          {shown.low !== undefined && shown.high !== undefined && `, entre ${amount(shown.low)} et ${amount(shown.high)}`}
-          {(shown.supposed ?? 0) > 0 && `, dont ${amount(shown.supposed!)} supposés`}
+          {shown.low !== undefined && shown.high !== undefined && `, ${t.between(amount(shown.low), amount(shown.high))}`}
+          {(shown.supposed ?? 0) > 0 && `, ${t.of_which_supposed(amount(shown.supposed!))}`}
         </span>
       </p>
       <svg
-        width={width} height={HEIGHT} role="img" aria-label={`${stats.measure}, ${points.length} valeurs. Le tableau suit.`}
+        width={width} height={HEIGHT} role="img" aria-label={t.chart_summary(stats.measure, points.length)}
         onPointerMove={pick} onPointerDown={pick} onPointerLeave={() => setActive(null)}
       >
-        {scale.map((t) => (
-          <g key={t}>
-            <line x1={PAD.left} x2={width - PAD.right} y1={y(t)} y2={y(t)} className={t === 0 ? "axis" : "grid"} />
-            <text x={width} y={y(t) + 4} textAnchor="end">{amount(t)}</text>
+        {scale.map((mark) => (
+          <g key={mark}>
+            <line x1={PAD.left} x2={width - PAD.right} y1={y(mark)} y2={y(mark)} className={mark === 0 ? "axis" : "grid"} />
+            <text x={width} y={y(mark) + 4} textAnchor="end">{amount(mark)}</text>
           </g>
         ))}
         {labels.map((s) => (
@@ -129,11 +130,11 @@ export function Chart({ type, by, stats }: { type: "line" | "bars"; by: By; stat
         )}
       </svg>
       {type === "bars" && hasSupposed && (
-        <p className="legend"><span><i className="key told" /> Raconté</span><span><i className="key supposed" /> Supposé</span></p>
+        <p className="legend"><span><i className="key told" /> {t.told}</span><span><i className="key supposed" /> {t.supposed}</span></p>
       )}
       <Basis stats={stats} />
       <details>
-        <summary>Chiffres</summary>
+        <summary>{t.figures}</summary>
         <table>
           <tbody>
             {[...points].reverse().map((p) => (
@@ -146,16 +147,14 @@ export function Chart({ type, by, stats }: { type: "line" | "bars"; by: By; stat
   );
 }
 
-const days = (n: number) => `${n} jour${n > 1 ? "s" : ""}`;
-
 /** Says what the figure rests on, whenever part of it is supposed or incomplete. */
 export function Basis({ stats }: { stats: StatsResult }) {
   const { days_incomplete: partial, days_supposed: supposed } = stats;
   const notes = [
     // Sums already say how much of them is supposed.
-    stats.supposed === undefined && supposed > 0 && `${days(supposed)} supposé${supposed > 1 ? "s" : ""} sur ${stats.days}.`,
-    partial > 0 && stats.incomplete_counted && `${days(partial)} noté${partial > 1 ? "s" : ""} en partie : le vrai total est sans doute plus haut.`,
-    partial > 0 && !stats.incomplete_counted && `${days(stats.days)} complet${stats.days > 1 ? "s" : ""}, ${partial} noté${partial > 1 ? "s" : ""} en partie et non compté${partial > 1 ? "s" : ""}.`,
+    stats.supposed === undefined && supposed > 0 && t.days_supposed(supposed, stats.days),
+    partial > 0 && stats.incomplete_counted && t.days_partial_counted(partial),
+    partial > 0 && !stats.incomplete_counted && t.days_partial_left_out(stats.days, partial),
   ].filter(Boolean);
   return notes.length ? <p className="note">{notes.join(" ")}</p> : null;
 }

@@ -1,186 +1,181 @@
-# Spécification v1
+# Specification v1
 
-Statut : **validée par Victor le 2026-12-24.** Mise à jour le même jour pour la 1.1 : montre Garmin,
-hébergement gratuit, base Postgres, dictée au lieu des appels. Les autres notes donnent le contexte.
+Status: **approved by Victor on 2026-12-24.** Updated the same day for 1.1: Garmin watch, free hosting,
+Postgres database, dictation instead of calls. The other notes give the context.
 
-## 1. But
-Un coach sport et nutrition dans le téléphone, qui connaît la personne sur des années. Claude Code
-est le coach. La plateforme est sa mémoire et la page de suivi. Elle n'appelle aucun LLM.
+## 1. Purpose
+A sport and nutrition coach in the phone, who knows the person over years. Claude Code is the coach. The
+platform is its memory and the tracking page. It does not call any LLM.
 
-Réussi si : on parle, le coach sait où on en est, il adapte sans juger, et rien n'est perdu.
-Raté si : il faut remplir des formulaires, il oublie, il culpabilise, ou un nouveau sport demande
-de changer le code.
+Success if: we talk, the coach knows where we are, it adapts without judging, and nothing is lost.
+Failure if: we have to fill in forms, it forgets, it makes us feel guilty, or a new sport requires a change in
+the code.
 
-## 2. Périmètre
-**Dans la v1** : setup par la conversation, programme et son remaniement sous contraintes, séance
-en cours, alimentation activable, point de la semaine, photos, mémoire long terme, page de suivi,
-montre Garmin, sauvegarde et export.
+## 2. Scope
+**In v1**: setup through conversation, program and its rework under constraints, session in progress, nutrition
+that can be turned on, weekly review, photos, long-term memory, tracking page, Garmin watch, backup and export.
 
-**Hors v1** : autres montres et Strava, superposition de photos, cocher une série sur la page, lecture sans
-réseau, plusieurs personnes sur une même installation (chacun a la sienne), clé API et autres modèles. Chaque donnée est tout de même rattachée à
-une personne.
+**Not in v1**: other watches and Strava, overlaying photos, ticking a set on the page, reading without a
+network, several people on one installation (each has their own), API key and other models. Each piece of data is
+still attached to a person.
 
-## 3. Approches
-| Approche | Retenue ? | Raison |
+## 3. Approaches
+| Approach | Chosen? | Reason |
 |---|---|---|
-| Notre app avec clé API | Non | Discussion, voix et photos à construire, IA payée à l'usage |
-| App Claude (chat) et connecteur | Non | Rien ne garantit que Claude lise et note à chaque fois |
-| **Claude Code, hooks et plateforme** | **Oui, choix de Victor** | Voix et photos déjà là, et les hooks garantissent la mémoire |
+| Our app with an API key | No | Discussion, voice and photos to build, AI paid per use |
+| Claude app (chat) and connector | No | Nothing guarantees that Claude reads and notes every time |
+| **Claude Code, hooks and platform** | **Yes, Victor's choice** | Voice and photos already there, and the hooks guarantee the memory |
 
-## 4. Les morceaux
-Un seul dépôt, choix de Victor. Une session de développement ne doit rien noter dans le journal : elle s'ouvre dans
-un environnement sans `COACH_URL`, où les hooks et les outils se taisent.
+## 4. The parts
+A single repository, Victor's choice. A development session must not note anything in the journal: it is opened
+in an environment without `COACH_URL`, where the hooks and tools stay silent.
 
-**La plateforme.** Un serveur (Node, TypeScript, Hono) et la page de suivi (React, Vite,
-installable sur l'écran d'accueil). Tout est dans une base Postgres, photos comprises. Sans
-`DATABASE_URL`, la base est intégrée au serveur et tient dans un dossier : le même code tourne sur Vercel
-et sur un ordinateur à la maison.
+**The platform.** A server (Node, TypeScript, Hono) and the tracking page (React, Vite, can be installed on the
+home screen). Everything is in a Postgres database, photos included. Without `DATABASE_URL`, the database is
+built into the server and fits in a folder: the same code runs on Vercel and on a computer at home.
 
-**La session**, ouverte pour parler au coach.
-- `CLAUDE.md` : la manière d'être du coach.
-- `.claude/settings.json` : les hooks.
-- `bin/coach` : un seul fichier, utilisé par les hooks **et** par Claude.
+**The session**, opened to talk to the coach.
+- `CLAUDE.md`: the coach's way of being.
+- `.claude/settings.json`: the hooks.
+- `bin/coach`: a single file, used by the hooks **and** by Claude.
 
-Claude passe par des outils : `bin/coach mcp` est un petit serveur MCP lancé dans la session. La commande
-seule ne suffisait pas : en conditions réelles, Claude Code refuse un long JSON dans une ligne de
-commande, et rien n'était noté. Elle reste en secours, avec un fichier JSON.
+Claude goes through tools: `bin/coach mcp` is a small MCP server started in the session. The command alone was
+not enough: in real conditions, Claude Code refuses long JSON in a command line, and nothing was noted. It stays
+as a fallback, with a JSON file.
 
-## 5. Données
-Tout porte `person_id`. Aucun nom de table ou de champ ne parle de sport.
+## 5. Data
+Everything carries `person_id`. No table or field name is about sport.
 
-| Table | Contenu |
+| Table | Content |
 |---|---|
-| `person` | Nom, fuseau horaire (Europe/Paris au départ, confirmé au setup) |
-| `message` | Mots exacts, date, session, origine (`person`, `scheduled` ou `watch`), état (`pending`, `handled`, `nothing`) |
-| `entry` | Journal : type libre, titre, début et fin, texte, `data` JSON, estimé ou non, messages d'origine, élément prévu lié, entrée remplacée |
-| `measure` | Registre : nom, sujet facultatif (« charge » / « squat »), unité, description, synonymes |
-| `measure_value` | Entrée **ou élément prévu**, mesure, valeur, fourchette facultative, numéro de groupe (la série), date |
-| `day_coverage` | Pour un jour et un domaine libre (« alimentation ») : complet ou partiel. Rien veut dire inconnu |
-| `planned` | Titre, type libre, début et fin de période, contenu, état dit (`confirmed`, `not_done`, `cancelled` ou rien), sens du silence (`done` ou `unknown`) |
-| `document` | Type libre (portrait, contraintes, objectif, programme, stratégie, savoirs, résumé…), texte, actif ou non, période, date de bilan ; toutes les versions sont gardées |
-| `photo` | Image, date, légende, entrée liée |
-| `view` | Composant de la page, position, description JSON validée |
-| `garmin` | Clé chiffrée et état de la connexion. Jamais dans l'export |
-| `garmin_seen` | Ce qui est déjà arrivé de la montre, ou que la personne a effacé et qui ne doit pas revenir |
+| `person` | Name, time zone (Europe/Paris to start with, confirmed at setup), language (`fr` by default) |
+| `message` | Exact words, date, session, origin (`person`, `scheduled` or `watch`), state (`pending`, `handled`, `nothing`) |
+| `entry` | Journal: free type, title, start and end, text, `data` JSON, estimated or not, original messages, linked planned item, replaced entry |
+| `measure` | Register: name, optional subject ("load" / "squat"), unit, description, synonyms |
+| `measure_value` | Entry **or planned item**, measure, value, optional range, group number (the set), date |
+| `day_coverage` | For a day and a free domain ("nutrition"): complete or partial. Nothing means unknown |
+| `planned` | Title, free type, start and end of the period, content, stated state (`confirmed`, `not_done`, `cancelled` or nothing), meaning of silence (`done` or `unknown`) |
+| `document` | Free type (portrait, constraints, goal, program, strategy, knowledge, summary…), text, active or not, period, review date; all versions are kept |
+| `photo` | Image, date, caption, linked entry |
+| `view` | Component of the page, position, validated JSON description |
+| `garmin` | Encrypted key and state of the connection. Never in the export |
+| `garmin_seen` | What has already arrived from the watch, or what the person erased and must not come back |
 
-Corriger crée une nouvelle entrée qui remplace l'ancienne. Supprimer se fait seulement à la demande de
-la personne et efface vraiment : messages d'origine, entrées, anciennes versions et photos. Les résumés
-concernés sont à réécrire. Chez l'hébergeur, l'historique de la base expire en quelques heures ; les copies
-chiffrées, en 30 jours. L'historique des discussions dans
-Claude se supprime dans Claude : le coach le rappelle.
+Correcting creates a new entry that replaces the old one. Deleting is done only when the person asks, and really
+erases: original messages, entries, old versions and photos. The summaries concerned have to be rewritten. At the
+hosting provider, the database history expires in a few hours; the encrypted copies, in 30 days. The history of
+the discussions in Claude is deleted in Claude: the coach reminds the person of this.
 
-## 6. Le temps et le silence
-Règles complètes dans [temps.md](temps.md).
-- L'état d'un élément prévu se calcule à la lecture : si rien n'est dit et que la période est finie,
-  c'est `silence` qui décide. Une séance vaut `done`, l'alimentation `unknown`.
-- Les réponses distinguent toujours « supposée » et « confirmée ».
-- Une séance supposée compte avec son volume **prévu** (10 km, 1 h). Les totaux donnent les deux parts.
-- Après plus de 7 jours sans aucun message, la règle ne change pas, mais le coach pose une seule
-  question au retour et corrige d'un coup si besoin.
-- Alimentation : seuls les jours **complets** entrent dans les moyennes. Le coach juge si un jour est
-  complet ; un petit-déjeuner seul ne l'est pas.
-- Le coach planifie quelques semaines d'avance. Le contexte signale quand il reste moins de 7 jours.
+## 6. Time and silence
+Full rules in [time.md](time.md).
+- The state of a planned item is computed when reading: if nothing is said and the period is over, `silence`
+  decides. A session is `done`, nutrition is `unknown`.
+- Answers always distinguish "assumed" and "confirmed".
+- An assumed session counts with its **planned** volume (10 km, 1 h). Totals give both parts.
+- After more than 7 days without any message, the rule does not change, but the coach asks a single question
+  when the person comes back and corrects everything at once if needed.
+- Nutrition: only **complete** days go into the averages. The coach judges whether a day is complete; a breakfast
+  alone is not.
+- The coach plans a few weeks ahead. The context says when fewer than 7 days are left.
 
-## 7. La session
+## 7. The session
 | Hook | Action |
 |---|---|
-| `SessionStart` (startup, resume, clear, compact) | Affiche `coach context` : date et heure, documents actifs, aujourd'hui, demain, semaine, 7 derniers jours, derniers résumés, messages en attente |
-| `UserPromptSubmit` | Enregistre le message, puis affiche date, heure et séance du jour |
-| `Stop` | S'il reste un message en attente dans cette session, bloque **une fois** et demande de le traiter. Avec `stop_hook_active`, laisse finir |
-| `PreCompact` | Consigne : garder l'état de la séance en cours et les décisions non notées |
+| `SessionStart` (startup, resume, clear, compact) | Shows `coach context`: date and time, active documents, today, tomorrow, week, last 7 days, last summaries, pending messages |
+| `UserPromptSubmit` | Saves the message, then shows date, time and today's session |
+| `Stop` | If a message is still pending in this session, blocks **once** and asks to process it. With `stop_hook_active`, lets it finish |
+| `PreCompact` | Instruction: keep the state of the session in progress and the decisions not noted |
 
-- Un message de moins de 10 minutes reste à sa discussion : deux discussions ouvertes ne le notent pas
-  deux fois.
-- Un message resté en attente apparaît au prochain `coach context` et est repris par la tâche planifiée.
-- Plateforme injoignable : le hook ne bloque pas la conversation. Il dit à Claude que rien n'est
-  enregistré, et Claude le dit à la personne.
-- Un envoi répété parce que la réponse s'est perdue ne compte qu'une fois. Un message déjà noté ne peut pas
-  donner une deuxième entrée.
-- Une séance dite non faite le reste tant que la personne ne dit pas le contraire, et son volume ne peut
-  pas être compté.
-- Claude Code coupe la sortie d'un hook à 10 000 caractères. `coach context` tient donc sous 9 000 :
-  temps, contraintes, objectif, stratégie en cours, aujourd'hui, demain, messages en attente. Il finit
-  par la liste de ce qui reste à lire (`coach context --more`). Un test vérifie la limite avec un
-  profil de plusieurs années.
+- A message less than 10 minutes old stays with its discussion: two open discussions do not note it twice.
+- A message still pending appears at the next `coach context` and is picked up by the scheduled task.
+- Platform unreachable: the hook does not block the conversation. It tells Claude that nothing is saved, and
+  Claude tells the person.
+- A message sent again because the answer was lost counts only once. A message already noted cannot give a second
+  entry.
+- A session stated as not done stays so until the person says otherwise, and its volume cannot be counted.
+- Claude Code cuts the output of a hook at 10,000 characters. So `coach context` stays under 9,000: time,
+  constraints, goal, current strategy, today, tomorrow, pending messages. It ends with the list of what is left
+  to read (`coach context --more`). A test checks the limit with a profile of several years.
 
-Outils : `context`, `save`, `search`, `show`, `list`, `stats`, `garmin`, `add_photo`, `see_photo`, `forget`.
-`save` enregistre tout en une fois (journal, prévu, documents, vues, messages traités) : tout passe ou
-rien ne passe. Entrées et sorties en JSON validé, erreurs lisibles par Claude.
-`stats` fait les calculs : somme, moyenne, minimum, maximum, tendance, par jour, semaine ou mois,
-avec le nombre de jours renseignés.
+Tools: `context`, `save`, `search`, `show`, `list`, `stats`, `garmin`, `add_photo`, `see_photo`, `forget`.
+`save` records everything at once (journal, planned, documents, views, processed messages): all of it goes
+through or nothing does. Inputs and outputs in validated JSON, errors that Claude can read.
+`stats` does the calculations: sum, average, minimum, maximum, trend, per day, week or month, with the number of
+days filled in.
 
-### La montre
-Détail dans [garmin.md](garmin.md). Les activités arrivent comme des messages à ranger, donc le contrôle
-`Stop` vaut aussi pour elles. Les chiffres du quotidien deviennent des mesures sans passer par le coach.
+### The watch
+Details in [garmin.md](garmin.md). Activities arrive as messages to file, so the `Stop` check applies to them
+too. The daily numbers become measures without going through the coach.
 
-## 8. Le coach (`CLAUDE.md`)
-- Setup : écouter d'abord, redemander seulement ce qui manque, faire relire le portrait.
-- Parler la langue du sport de la personne, et suivre ce qui compte dans celui-là.
-- Respecter les contraintes écrites. Pour Victor : 3 × 10 km et 2 × 1 h de muscu, volume fixe ;
-  contenu modifiable pour les 2 muscu et 1 course.
-- Suggérer, expliquer, accepter le refus. Jamais de reproche.
-- En séance : réponses courtes, une proposition à la fois.
-- Alimentation : fourchettes, jamais de fausse précision. Active seulement si la personne le veut.
-- Photos : décrire des tendances visibles, pas un taux de masse grasse au pour cent près.
-- Toute stratégie garde son pourquoi, sa date de bilan et son résultat.
-- Santé : en cas de douleur, malaise, perte de poids rapide ou rapport difficile à la nourriture,
-  ralentir et orienter vers un professionnel.
+## 8. The coach (`CLAUDE.md`)
+The instructions given to Claude are in English, and the coach speaks the person's language.
+- Setup: listen first, ask again only for what is missing, have the person read the portrait.
+- Speak the language of the person's sport, and follow what matters in that one.
+- Respect the written constraints. For Victor: 3 × 10 km and 2 × 1 h of strength training, fixed volume; content
+  can be changed for the 2 strength sessions and 1 run.
+- Suggest, explain, accept a refusal. Never blame.
+- During a session: short answers, one suggestion at a time.
+- Nutrition: ranges, never false precision. Active only if the person wants it.
+- Photos: describe visible trends, not a body fat rate to the nearest percent.
+- Every strategy keeps its why, its review date and its result.
+- Health: in case of pain, feeling faint, fast weight loss or a difficult relationship with food, slow down and
+  refer to a professional.
 
-## 9. La page de suivi
-En français, pensée pour le téléphone, claire et sombre.
+## 9. The tracking page
+In the language the person chooses in **Me**, French by default. Designed for the phone, light and dark.
 
-    ┌─────────────────────────────┐
-    │ Jeudi 24 décembre           │
-    │ AUJOURD'HUI                 │
-    │ Muscu B, 1 h                │
-    │ Squat · Presse · Tirage     │
-    │ DEMAIN   Course 10 km       │
-    │ L M M J V S D               │
-    │ ● ◌ ● ○ ○ ·  ·              │
-    │ ● confirmée ◌ supposée ○ prévue │
-    │ Poids, 12 semaines   ╲__╱╲_ │
-    ├─────────────────────────────┤
-    │ Suivi · Historique · Photos · Moi │
-    └─────────────────────────────┘
+    ┌──────────────────────────────────┐
+    │ Thursday 24 December             │
+    │ TODAY                            │
+    │ Strength B, 1 h                  │
+    │ Squat · Leg press · Lat pulldown │
+    │ TOMORROW   Run 10 km             │
+    │ M T W T F S S                    │
+    │ ● ◌ ● ○ ○ · ·                    │
+    │ ● confirmed ◌ assumed ○ planned  │
+    │ Weight, 12 weeks        ╲__╱╲_   │
+    ├──────────────────────────────────┤
+    │  Today · History · Photos · Me   │
+    └──────────────────────────────────┘
 
-- **Suivi** : aujourd'hui, demain, semaine, montre du matin si elle est connectée, puis les vues choisies par le coach.
-- **Historique** : le journal, avec recherche et filtre par période.
-- **Photos** : ajout depuis le téléphone, galerie par date. Sert aussi de secours si les photos de la
-  discussion ne sont pas récupérables.
-- **Moi** : objectif, contraintes, stratégies et « ce que le coach sait de moi », avec correction et
-  suppression. Aussi la connexion de la montre et l'export.
+- **Today**: today, tomorrow, week, the watch's morning numbers if it is connected, then the views chosen by the
+  coach.
+- **History**: the journal, with search and filter by period.
+- **Photos**: add from the phone, gallery by date. Also a fallback if the photos of the discussion cannot be
+  retrieved.
+- **Me**: goal, constraints, strategies and "what the coach knows about me", with correction and deletion. Also
+  the connection of the watch and the export.
 
-Composants de vue : courbe, barres, chiffre clé, calendrier, liste, texte.
+View components: curve, bars, key figure, calendar, list, text.
 
-## 10. Sécurité
-- HTTPS partout. Rien n'est lisible sans connexion, photos comprises.
-- La clé Garmin se colle sur la page, jamais dans la discussion, et le coach n'y a pas accès.
-- Page : mot de passe long, cookie `HttpOnly`, essais limités.
-- `bin/coach` : jeton séparé et révocable, gardé dans les « network secrets » de l'environnement
-  Claude, jamais dans un dépôt.
-- Sauvegarde quotidienne chiffrée hors du serveur. Export complet : JSON et photos.
-- Compte Claude et dépôt personnels.
+## 10. Security
+- HTTPS everywhere. Nothing can be read without logging in, photos included.
+- The Garmin key is pasted on the page, never in the discussion, and the coach has no access to it.
+- Page: long password, `HttpOnly` cookie, limited attempts.
+- `bin/coach`: separate token that can be revoked, kept in the "network secrets" of the Claude environment, never
+  in a repository.
+- Encrypted daily backup outside the server. Full export: JSON and photos.
+- Personal Claude account and repository.
 
-## 11. Ordre de construction
-1. Plateforme : données, règles du temps, API et commande `coach`.
-2. Session : hooks et `CLAUDE.md`. Testé ici avec de vraies sessions et un faux profil.
-3. Page de suivi.
-4. Mise en ligne, sauvegardes, tâche planifiée du point de la semaine. Essai sur le téléphone.
+## 11. Build order
+1. Platform: data, time rules, API and `coach` command.
+2. Session: hooks and `CLAUDE.md`. Tested here with real sessions and a fake profile.
+3. Tracking page.
+4. Hosting, backups, scheduled task for the weekly review. Trial on the phone.
 
-Les étapes 1 à 3 n'ont besoin d'aucun compte. L'étape 4 demande un hébergement, un compte Claude
-personnel et un dépôt GitHub privé.
+Steps 1 to 3 need no account. Step 4 requires hosting, a personal Claude account and a private GitHub repository.
 
-**Où tourne la session** : session cloud. Remote Control reste possible avec la même commande.
+**Where the session runs**: cloud session. Remote Control stays possible with the same command.
 
-**Point de la semaine** : la tâche planifiée du dimanche soir traite les messages en attente et prépare
-le résumé. Le coach en parle à la discussion suivante. Pas de notification dans la v1.
+**Weekly review**: the scheduled task on Sunday evening processes the pending messages and prepares the summary.
+The coach talks about it at the next discussion. No notification in v1.
 
-## 12. Vérifié depuis
-| Question | Réponse |
+## 12. Checked since
+| Question | Answer |
 |---|---|
-| Une photo envoyée en session cloud est-elle un fichier ? | Oui, le coach la range à l'identique |
-| La voix ? | Dictée au micro : le texte arrive comme un message normal, donc il est noté |
+| Is a photo sent in a cloud session a file? | Yes, the coach stores it unchanged |
+| Voice? | Dictation with the microphone: the text arrives like a normal message, so it is noted |
 
-## 13. Laissé au constructeur
-Bibliothèques secondaires, forme exacte du JSON, style visuel (à montrer avant de figer), format des
-résumés, hébergeur.
+## 13. Left to the builder
+Secondary libraries, exact shape of the JSON, visual style (to be shown before it is fixed), format of the
+summaries, hosting provider.

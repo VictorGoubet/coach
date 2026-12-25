@@ -35,7 +35,7 @@ export function isDay(value: string): boolean {
 
 export function isTimeZone(value: string): boolean {
   try {
-    new Intl.DateTimeFormat("fr", { timeZone: value });
+    new Intl.DateTimeFormat("en", { timeZone: value });
     return true;
   } catch {
     return false;
@@ -56,8 +56,9 @@ export function weekStart(day: string): string {
   return addDays(day, -((new Date(toUtc(day)).getUTCDay() + 6) % 7));
 }
 
-export function frenchDay(day: string, year = true): string {
-  return new Intl.DateTimeFormat("fr-FR", {
+/** For the coach. The page writes its own dates, in the person's language. */
+export function longDay(day: string, year = true): string {
+  return new Intl.DateTimeFormat("en-GB", {
     timeZone: "UTC",
     weekday: "long",
     day: "numeric",

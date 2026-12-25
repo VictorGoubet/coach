@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { z } from "zod";
+import { LANGUAGES, LANGUAGE_CODES, type Language, type WatchKey } from "../languages/index.ts";
 import type { Db, Value } from "./db.ts";
 import {
   type ForgetInput,
@@ -27,6 +28,8 @@ export type PlannedState = "planned" | "confirmed" | "supposed" | "unknown" | "n
 export interface Person {
   name: string;
   timezone: string;
+  /** The one the page is in and the coach speaks. */
+  language: Language;
 }
 export interface MeasureRow {
   id: number;
@@ -113,7 +116,7 @@ export interface SearchHit {
 }
 
 export interface WatchValue {
-  name: string;
+  key: WatchKey;
   subject?: string | undefined;
   unit: string;
   daily: Reduction;
@@ -134,7 +137,7 @@ export interface WatchDay {
 export interface WatchToday {
   day: string;
   text: string;
-  values: { name: string; subject: string | null; unit: string; value: number; usual: number | null }[];
+  values: { key: WatchKey | null; name: string; subject: string | null; unit: string; value: number; usual: number | null }[];
 }
 
 export interface Forgotten {
@@ -213,14 +216,14 @@ export class Store {
   }
   private async mustExist(table: string, id: number, what: string): Promise<void> {
     if (!(await this.db.get(`SELECT 1 FROM ${table} WHERE id = ? AND person_id = ?`, id, this.personId)))
-      throw new UserError(`${what} ${id} n'existe pas.`, 404);
+      throw new UserError(`${what} ${id} does not exist.`, 404);
   }
 
   now(): Date {
     return this.clock();
   }
   async person(): Promise<Person> {
-    return (this.known.person ??= (await this.db.get<Person>("SELECT name, timezone FROM person WHERE id = ?", this.personId))!);
+    return (this.known.person ??= (await this.db.get<Person>("SELECT name, timezone, language FROM person WHERE id = ?", this.personId))!);
   }
   async today(): Promise<string> {
     return localDay(this.now(), (await this.person()).timezone);
@@ -301,9 +304,9 @@ export class Store {
     );
     const known = (close.length ? close : rows).slice(0, 20).map(label).join(", ");
     throw new UserError(
-      `Mesure inconnue : « ${label({ name, subject })} ». ` +
-        (known ? `Mesures ${close.length ? "proches" : "existantes"} : ${known}. ` : "") +
-        "Utilise une mesure existante, ou déclare la nouvelle dans « measures » du même envoi.",
+      `Unknown measure: "${label({ name, subject })}". ` +
+        (known ? `${close.length ? "Close" : "Existing"} measures: ${known}. ` : "") +
+        'Use an existing measure, or declare the new one in "measures" in the same save.',
     );
   }
 
@@ -311,7 +314,7 @@ export class Store {
     const known = await this.matchMeasure(m.name, m.subject);
     if (known) {
       if (known.unit !== m.unit)
-        throw new UserError(`« ${label(known)} » est déjà suivie en « ${known.unit} ». Convertis les valeurs dans cette unité.`);
+        throw new UserError(`"${label(known)}" is already followed in "${known.unit}". Convert the values to this unit.`);
       await this.db.all(
         "UPDATE measure SET description = ?, aliases = ?, daily = ?, domain = ? WHERE id = ?",
         m.description ?? known.description,
@@ -323,7 +326,7 @@ export class Store {
     } else {
       if (!m.daily)
         throw new UserError(
-          `Nouvelle mesure « ${label(m)} » : dis dans « daily » comment résumer un jour qui a plusieurs valeurs. sum pour une distance ou des calories, mean pour un poids, max pour une charge.`,
+          `New measure "${label(m)}": say in "daily" how to sum up a day with several values. sum for a distance or calories, mean for a body weight, max for a load.`,
         );
       await this.db.all(
         "INSERT INTO measure (person_id, name, subject, unit, description, aliases, daily, domain) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -336,8 +339,8 @@ export class Store {
   private async mergeMeasure(from: number, into: number): Promise<void> {
     const rows = await this.measures();
     const [a, b] = [rows.find((m) => m.id === from), rows.find((m) => m.id === into)];
-    if (!a || !b || a === b) throw new UserError("Fusion impossible : il faut deux mesures existantes et différentes.");
-    if (a.unit !== b.unit) throw new UserError(`Fusion impossible : unités différentes (${a.unit}, ${b.unit}).`);
+    if (!a || !b || a === b) throw new UserError("Cannot merge: two existing and different measures are needed.");
+    if (a.unit !== b.unit) throw new UserError(`Cannot merge: different units (${a.unit}, ${b.unit}).`);
     await this.db.all("UPDATE measure_value SET measure_id = ? WHERE measure_id = ?", into, from);
     await this.db.all("DELETE FROM measure WHERE id = ?", from);
     const names = [...b.aliases, ...a.aliases, b.subject === null ? a.name : (a.subject ?? a.name)];
@@ -411,11 +414,12 @@ export class Store {
        WHERE e.person_id = ? AND e.uid IS NOT NULL AND e.replaced_by IS NULL AND e.day BETWEEN ? AND ? GROUP BY v.measure_id HAVING count(*) >= 7`,
       this.personId, addDays(latest.day, -28), addDays(latest.day, -1),
     );
+    const measures = await this.measures();
     return {
       day: latest.day,
       text: latest.text,
       values: latest.measures.map(({ measure_id, name, subject, unit, value }) => ({
-        name, subject, unit, value, usual: usual.find((u) => u.measure_id === measure_id)?.mean ?? null,
+        key: watchKey(measures.find((m) => m.id === measure_id)!), name, subject, unit, value, usual: usual.find((u) => u.measure_id === measure_id)?.mean ?? null,
       })),
     };
   }
@@ -426,7 +430,7 @@ export class Store {
     );
   }
   private async document(id: number): Promise<Doc> {
-    await this.mustExist("document", id, "Le document");
+    await this.mustExist("document", id, "Document");
     return (await this.db.get<Doc>(`${DOCUMENT_QUERY} WHERE d.id = ?`, id))!;
   }
 
@@ -448,7 +452,7 @@ export class Store {
 
   async show(kind: string, id: number): Promise<Record<string, unknown>> {
     if (kind === "entry") {
-      await this.mustExist("entry", id, "L'entrée");
+      await this.mustExist("entry", id, "Entry");
       return {
         ...(await this.db.get(`${ENTRY_QUERY} WHERE e.id = ?`, id)),
         said: await this.linkedMessages("entry", id),
@@ -456,7 +460,7 @@ export class Store {
       };
     }
     if (kind === "planned") {
-      await this.mustExist("planned", id, "L'élément prévu");
+      await this.mustExist("planned", id, "Planned item");
       const [planned] = await this.toPlanned(await this.db.all<PlannedRow>(`${PLANNED_QUERY} WHERE p.id = ?`, id));
       const entries = await this.db.all("SELECT id, title, day FROM entry WHERE planned_id = ? AND replaced_by IS NULL ORDER BY id", id);
       return { ...planned, entries, said: await this.linkedMessages("planned", id) };
@@ -466,15 +470,15 @@ export class Store {
       return { ...(await this.document(id)), versions };
     }
     if (kind === "message") {
-      await this.mustExist("message", id, "Le message");
+      await this.mustExist("message", id, "Message");
       return (await this.db.get("SELECT id, at, session, source, text, state FROM message WHERE id = ?", id))!;
     }
-    throw new UserError("Type inconnu. Utilise entry, planned, document ou message.");
+    throw new UserError("Unknown kind. Use entry, planned, document or message.");
   }
 
-  private async linkedMessages(kind: LinkKind, id: number): Promise<{ id: number; at: string; text: string }[]> {
+  private async linkedMessages(kind: LinkKind, id: number): Promise<{ id: number; at: string; source: Message["source"]; text: string }[]> {
     return this.db.all(
-      "SELECT m.id, m.at, m.text FROM message_link l JOIN message m ON m.id = l.message_id WHERE l.kind = ? AND l.ref = ? ORDER BY m.at, m.id",
+      "SELECT m.id, m.at, m.source, m.text FROM message_link l JOIN message m ON m.id = l.message_id WHERE l.kind = ? AND l.ref = ? ORDER BY m.at, m.id",
       kind, id,
     );
   }
@@ -526,6 +530,7 @@ export class Store {
 
       if (s.person?.name) await db.all("UPDATE person SET name = ? WHERE id = ?", s.person.name, this.personId);
       if (s.person?.timezone) await db.all("UPDATE person SET timezone = ? WHERE id = ?", s.person.timezone, this.personId);
+      if (s.person?.language) await db.all("UPDATE person SET language = ? WHERE id = ?", s.person.language, this.personId);
       this.known = {};
       for (const m of s.measures) await this.saveMeasure(m);
       for (const m of s.merge_measures) await this.mergeMeasure(m.from, m.into);
@@ -545,12 +550,12 @@ export class Store {
       }
       const views = await inOrder(s.views, (v) => this.saveView(v));
       for (const id of s.remove_views) {
-        await this.mustExist("view", id, "La vue");
+        await this.mustExist("view", id, "View");
         await db.all("DELETE FROM view WHERE id = ?", id);
       }
       for (const p of s.photos) {
-        await this.mustExist("photo", p.id, "La photo");
-        if (p.entry_id) await this.mustExist("entry", p.entry_id, "L'entrée");
+        await this.mustExist("photo", p.id, "Photo");
+        if (p.entry_id) await this.mustExist("entry", p.entry_id, "Entry");
         if (p.caption !== undefined) await db.all("UPDATE photo SET caption = ? WHERE id = ?", p.caption, p.id);
         if (p.day !== undefined) await db.all("UPDATE photo SET day = ? WHERE id = ?", p.day, p.id);
         if (p.entry_id !== undefined) await db.all("UPDATE photo SET entry_id = ? WHERE id = ?", p.entry_id, p.id);
@@ -561,13 +566,13 @@ export class Store {
         ...documents.map((id): [LinkKind, number] => ["document", id]),
       ];
       for (const id of s.messages) {
-        await this.mustExist("message", id, "Le message");
+        await this.mustExist("message", id, "Message");
         await db.all("UPDATE message SET state = 'handled' WHERE id = ?", id);
         for (const [kind, ref] of refs)
           await db.all("INSERT INTO message_link (message_id, kind, ref) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", id, kind, ref);
       }
       for (const id of s.nothing) {
-        await this.mustExist("message", id, "Le message");
+        await this.mustExist("message", id, "Message");
         await db.all("UPDATE message SET state = 'nothing' WHERE id = ?", id);
       }
       const saved = { entries, planned, documents, views };
@@ -592,8 +597,8 @@ export class Store {
       );
       if (known.length)
         throw new UserError(
-          `Rien n'a été enregistré : le message ${id} a déjà donné ${known.map((e) => `l'entrée ${e.id} « ${e.title} »`).join(", ")}. ` +
-            `Pour corriger, utilise replaces. Pour ajouter autre chose, renvoie sans ${id} dans messages.`,
+          `Nothing was saved: message ${id} already gave ${known.map((e) => `entry ${e.id} "${e.title}"`).join(", ")}. ` +
+            `To correct it, use replaces. To add something else, send again without ${id} in messages.`,
           409,
         );
     }
@@ -614,22 +619,22 @@ export class Store {
     );
     if (found)
       throw new UserError(
-        `Contradiction : l'élément prévu ${found.planned_id} est dit non fait ou annulé, mais l'entrée « ${found.title} » qui lui est liée compte son volume. ` +
-          `Si la séance a eu lieu, mets said à null. Sinon, remplace l'entrée (replaces) sans ces mesures, ou avec planned_id à null si c'était autre chose.`,
+        `Contradiction: planned item ${found.planned_id} is said to be not done or cancelled, but the entry "${found.title}" linked to it counts its volume. ` +
+          `If the session took place, set said to null. If not, replace the entry (replaces) without these measures, or with planned_id set to null if it was something else.`,
       );
   }
 
   private async saveEntry(e: Save["entries"][number]): Promise<number> {
     const day = e.day ?? (await this.today());
-    if (e.end_day && e.end_day < day) throw new UserError(`« ${e.title} » finit avant de commencer.`);
-    if (e.planned_id) await this.mustExist("planned", e.planned_id, "L'élément prévu");
+    if (e.end_day && e.end_day < day) throw new UserError(`"${e.title}" ends before it starts.`);
+    if (e.planned_id) await this.mustExist("planned", e.planned_id, "Planned item");
     let plannedId = e.planned_id;
     if (e.replaces) {
-      await this.mustExist("entry", e.replaces, "L'entrée");
+      await this.mustExist("entry", e.replaces, "Entry");
       const old = (await this.db.get<{ planned_id: number | null; replaced_by: number | null }>(
         "SELECT planned_id, replaced_by FROM entry WHERE id = ?", e.replaces,
       ))!;
-      if (old.replaced_by) throw new UserError(`L'entrée ${e.replaces} a déjà été remplacée par la ${old.replaced_by}. Corrige celle-là.`);
+      if (old.replaced_by) throw new UserError(`Entry ${e.replaces} was already replaced by ${old.replaced_by}. Correct that one.`);
       if (plannedId === undefined) plannedId = old.planned_id;
     }
     const id = await this.insert(
@@ -657,7 +662,7 @@ export class Store {
     let { id } = input;
     let old: OldPlanned | undefined;
     if (id !== undefined) {
-      await this.mustExist("planned", id, "L'élément prévu");
+      await this.mustExist("planned", id, "Planned item");
       old = await this.db.get<OldPlanned>("SELECT * FROM planned WHERE id = ?", id);
     }
     const start = (input.start ?? old?.start_day)!;
@@ -665,7 +670,7 @@ export class Store {
     const spans = old !== undefined && old.end_day !== old.start_day && old.end_day >= start;
     const end = input.end ?? (input.start && !spans ? input.start : old!.end_day);
     const title = (input.title ?? old?.title)!;
-    if (end < start) throw new UserError(`« ${title} » finit avant de commencer.`);
+    if (end < start) throw new UserError(`"${title}" ends before it starts.`);
     const type = (input.type ?? old?.type)!;
     const content = input.content ?? old?.content ?? "";
     const row: Value[] = [
@@ -696,7 +701,7 @@ export class Store {
     const rewritten = input.body !== undefined && input.body !== old?.body;
     if (rewritten && author === "coach" && old?.author === "person" && !("read_version" in input && input.read_version === old.version))
       throw new UserError(
-        `La personne a modifié « ${old.title} » elle-même. Pars de sa version, puis renvoie avec "read_version": ${old.version}. Sa version :\n${old.body}`,
+        `The person changed "${old.title}" themselves. Start from their version, then send again with "read_version": ${old.version}. Their version:\n${old.body}`,
         409,
       );
     const doc = {
@@ -740,7 +745,7 @@ export class Store {
   private async saveView(v: Save["views"][number]): Promise<number> {
     if ("name" in v.spec) await this.findMeasure(v.spec.name, v.spec.subject);
     if (v.id !== undefined) {
-      await this.mustExist("view", v.id, "La vue");
+      await this.mustExist("view", v.id, "View");
       await this.db.all("UPDATE view SET spec = ?, position = coalesce(?, position) WHERE id = ?", JSON.stringify(v.spec), v.position ?? null, v.id);
       return v.id;
     }
@@ -760,7 +765,7 @@ export class Store {
         if (seen.has(uid)) continue;
         await db.all("INSERT INTO garmin_seen VALUES (?)", uid);
         await this.insert(
-          "INSERT INTO message (person_id, uid, at, session, source, text, state) VALUES (?, ?, ?, 'montre', 'watch', ?, 'pending')",
+          "INSERT INTO message (person_id, uid, at, session, source, text, state) VALUES (?, ?, ?, 'watch', 'watch', ?, 'pending')",
           this.personId, uid, this.now().toISOString(), text,
         );
       }
@@ -773,7 +778,7 @@ export class Store {
         const [hashes, texts] = [{ ...old?.data.hashes }, { ...old?.data.texts }];
         const changed: WatchValue[] = [];
         for (const [name, source] of Object.entries(sources)) {
-          const values = source.values.filter((v) => !seen.has(unwanted(v)));
+          const values = source.values.filter((v) => !LANGUAGE_CODES.some((l) => seen.has(unwanted(watchName(v, l)))));
           const hash = createHash("sha256").update(JSON.stringify([values, source.text])).digest("base64url").slice(0, 16);
           if (hashes[name] === hash) continue;
           hashes[name] = hash;
@@ -785,7 +790,7 @@ export class Store {
         let id = old?.id;
         if (id === undefined)
           id = await this.insert(
-            "INSERT INTO entry (text, data, person_id, type, title, day, estimated, uid, created_at) VALUES (?, ?, ?, 'montre', 'Montre', ?, false, ?, ?)",
+            "INSERT INTO entry (text, data, person_id, type, title, day, estimated, uid, created_at) VALUES (?, ?, ?, 'watch', 'Watch', ?, false, ?, ?)",
             ...row, this.personId, day, uid, this.now().toISOString(),
           );
         else await db.all("UPDATE entry SET text = ?, data = ? WHERE id = ?", ...row, id);
@@ -798,12 +803,19 @@ export class Store {
     });
   }
 
-  /** The measure the person already follows under this name or alias, or a new one. */
-  private async watchMeasure({ value, ...m }: WatchValue): Promise<number> {
-    const same = await this.matchMeasure(m.name, m.subject);
-    if (same && same.unit !== m.unit && !m.name.endsWith("(montre)")) return this.watchMeasure({ ...m, value, name: `${m.name} (montre)` });
-    if (!same) await this.saveMeasure(parse(measureSchema, m));
-    return (await this.matchMeasure(m.name, m.subject))!.id;
+  /** The measure the person already follows under this name, in any language, or a new one named in theirs. */
+  private async watchMeasure(v: WatchValue, suffixed = false): Promise<number> {
+    const { language } = await this.person();
+    const names = [language, ...LANGUAGE_CODES.filter((l) => l !== language)].map((l) => watchName(v, l, suffixed));
+    for (const { name, subject } of names) {
+      const known = await this.matchMeasure(name, subject);
+      if (!known) continue;
+      return known.unit === v.unit || suffixed ? known.id : this.watchMeasure(v, true);
+    }
+    const [{ name, subject }, ...others] = names as [WatchName, ...WatchName[]];
+    const aliases = [...new Set(others.map((o) => o.subject ?? o.name))].filter((a) => a !== (subject ?? name));
+    await this.saveMeasure(parse(measureSchema, { name, subject, aliases, unit: v.unit, daily: v.daily, description: v.description }));
+    return (await this.matchMeasure(name, subject))!.id;
   }
 
   // --- copies --------------------------------------------------------------
@@ -819,7 +831,7 @@ export class Store {
 
   async addPhoto(bytes: Uint8Array, day?: string, caption = ""): Promise<Photo> {
     const type = imageType(bytes);
-    if (!type) throw new UserError("Format non pris en charge. Utilise une photo JPEG, PNG ou WebP.", 415);
+    if (!type) throw new UserError("This format is not supported. Use a JPEG, PNG or WebP photo.", 415, "photo_format");
     const id = await this.insert(
       "INSERT INTO photo (person_id, mime, day, caption, created_at, bytes) VALUES (?, ?, ?, ?, ?, ?)",
       this.personId, `image/${type}`, day ?? (await this.today()), caption, this.now().toISOString(), bytes,
@@ -828,7 +840,7 @@ export class Store {
   }
 
   async readPhoto(id: number): Promise<{ mime: string; bytes: Uint8Array }> {
-    await this.mustExist("photo", id, "La photo");
+    await this.mustExist("photo", id, "Photo");
     return (await this.db.get<{ mime: string; bytes: Uint8Array }>("SELECT mime, bytes FROM photo WHERE id = ?", id))!;
   }
 
@@ -853,13 +865,13 @@ export class Store {
         if (kind === "entry") await db.all("INSERT INTO garmin_seen SELECT uid FROM entry WHERE id = ? AND uid IS NOT NULL ON CONFLICT DO NOTHING", id);
         await db.all(`DELETE FROM ${kind} WHERE id = ?`, id);
       };
-      for (const id of f.documents) await drop("document", id, "Le document");
+      for (const id of f.documents) await drop("document", id, "Document");
       for (const id of f.photos) {
-        await this.mustExist("photo", id, "La photo");
+        await this.mustExist("photo", id, "Photo");
         await db.all("DELETE FROM photo WHERE id = ?", id);
       }
       for (const id of f.entries) {
-        await this.mustExist("entry", id, "L'entrée");
+        await this.mustExist("entry", id, "Entry");
         const chain = await db.all<{ id: number; day: string; planned_id: number | null }>(
           `WITH RECURSIVE chain(id) AS (SELECT ?::int UNION SELECT e.id FROM entry e JOIN chain c ON e.replaced_by = c.id)
            SELECT id, day, planned_id FROM entry WHERE id IN (SELECT id FROM chain)`,
@@ -870,16 +882,16 @@ export class Store {
         for (const link of chain) {
           days.push(link.day);
           await db.all("DELETE FROM photo WHERE entry_id = ?", link.id);
-          await drop("entry", link.id, "L'entrée");
+          await drop("entry", link.id, "Entry");
         }
       }
       for (const id of f.planned) {
         const row = await db.get<{ end_day: string }>("SELECT end_day FROM planned WHERE id = ?", id);
         if (row) days.push(row.end_day);
-        await drop("planned", id, "L'élément prévu");
+        await drop("planned", id, "Planned item");
       }
       for (const id of messages) {
-        await this.mustExist("message", id, "Le message");
+        await this.mustExist("message", id, "Message");
         for (const d of await db.all<{ ref: number }>("SELECT ref FROM message_link WHERE message_id = ? AND kind = 'document'", id))
           flagged.add(d.ref);
         for (const kind of ["entry", "planned"] as const)
@@ -892,7 +904,7 @@ export class Store {
         await db.all("DELETE FROM message WHERE id = ?", id);
       }
       for (const id of f.measures) {
-        await this.mustExist("measure", id, "La mesure");
+        await this.mustExist("measure", id, "Measure");
         const { name, subject, aliases } = (await this.measures()).find((m) => m.id === id)!;
         for (const m of [{ name, subject }, ...aliases.map((a) => (subject === null ? { name: a, subject } : { name, subject: a }))])
           await db.all("INSERT INTO garmin_seen VALUES (?) ON CONFLICT DO NOTHING", unwanted(m));
@@ -906,11 +918,26 @@ export class Store {
         from_the_same_words: related,
         planned_to_settle: [...unsettled],
         documents_to_rewrite: documents.filter((d) => flagged.has(d.id)).map(({ id, kind, title }) => ({ id, kind, title })),
-        reminder: "Cherche aussi les mots effacés avec search : un autre texte peut les répéter.",
+        reminder: "Look for the erased words with search too: another text may repeat them.",
       };
     });
   }
 }
+
+interface WatchName {
+  name: string;
+  subject: string | undefined;
+}
+const watchName = ({ key, subject }: { key: WatchKey; subject?: string | undefined }, language: Language, suffixed = false): WatchName => {
+  const { measures, subjects, suffix } = LANGUAGES[language].watch;
+  return { name: suffixed ? `${measures[key]} ${suffix}` : measures[key], subject: subject && (subjects[subject] ?? subject) };
+};
+/** Which of the watch's figures a measure holds, whatever the language it was named in. */
+const watchKey = (m: MeasureRow): WatchKey | null => {
+  const names = new Set([m.name, ...m.aliases].map(normal));
+  const known = (key: WatchKey) => LANGUAGE_CODES.some((l) => [false, true].some((suffixed) => names.has(normal(watchName({ key }, l, suffixed).name))));
+  return (Object.keys(LANGUAGES.en.watch.measures) as WatchKey[]).find(known) ?? null;
+};
 
 /** A figure the person erased: it stops coming from the watch until they connect it again. */
 const unwanted = (m: { name: string; subject?: string | null | undefined }) => `garmin-measure-${normal(label(m))}`;

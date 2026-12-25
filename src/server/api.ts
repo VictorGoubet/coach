@@ -41,7 +41,7 @@ export function createApp(database: Database, credentials: Credentials, options:
   const client = (c: Context<Env>) =>
     (options.clientHeader && c.req.header(options.clientHeader)) || c.env?.incoming?.socket.remoteAddress || "";
   const tooLarge = () => {
-    throw new UserError("Envoi trop volumineux.", 413);
+    throw new UserError("Too large to send.", 413, "too_large");
   };
 
   app.use(async (c, next) => {
@@ -50,10 +50,10 @@ export function createApp(database: Database, credentials: Credentials, options:
   });
 
   app.onError((error, c) => {
-    if (error instanceof UserError) return c.json({ error: error.message }, error.status);
-    if (error instanceof SyntaxError) return c.json({ error: "Le JSON envoyé est illisible." }, 400);
+    if (error instanceof UserError) return c.json({ error: error.message, code: error.code }, error.status);
+    if (error instanceof SyntaxError) return c.json({ error: "The JSON sent cannot be read." }, 400);
     console.error(JSON.stringify({ level: "error", path: c.req.path, error: String(error) }));
-    return c.json({ error: "Erreur interne." }, 500);
+    return c.json({ error: "Internal error." }, 500);
   });
 
   app.get("/health", (c) => c.json({ ok: true }));
@@ -65,7 +65,7 @@ export function createApp(database: Database, credentials: Credentials, options:
 
   app.post("/api/login", bodyLimit({ maxSize: 10_000, onError: tooLarge }), async (c) => {
     const { password } = await c.req.json<{ password?: unknown }>();
-    if (typeof password !== "string") throw new UserError("Mot de passe manquant.");
+    if (typeof password !== "string") throw new UserError("The password is missing.");
     const { session, maxAge } = await withAuth((auth) => auth.login(password, client(c)));
     setCookie(c, COOKIE, session, { ...COOKIE_OPTIONS, maxAge });
     return c.json({ ok: true });
@@ -77,9 +77,9 @@ export function createApp(database: Database, credentials: Credentials, options:
     if (bearer && (await withAuth(async (auth) => auth.checkToken(bearer)))) c.set("author", "coach");
     else if (cookie && (await withAuth((auth) => auth.checkSession(cookie)))) {
       // A header another site cannot send, on top of the SameSite cookie.
-      if (c.req.method !== "GET" && c.req.header("X-Coach") !== "1") throw new UserError("Demande refusée.", 401);
+      if (c.req.method !== "GET" && c.req.header("X-Coach") !== "1") throw new UserError("Request refused.", 401);
       c.set("author", "person");
-    } else throw new UserError("Connexion requise.", 401);
+    } else throw new UserError("Sign-in required.", 401);
     await next();
   });
 
@@ -96,7 +96,7 @@ export function createApp(database: Database, credentials: Credentials, options:
   app.get("/api/garmin", async (c) => c.json(await garmin.status()));
   app.post("/api/garmin", json, async (c) => {
     // A key pasted in a conversation would stay in it: only the page takes one.
-    if (c.get("author") !== "person") throw new UserError("La personne connecte sa montre elle-même, sur sa page, écran Moi.", 401);
+    if (c.get("author") !== "person") throw new UserError("The person connects their watch themselves, on their page, Me screen.", 401);
     return c.json(await garmin.connect((await c.req.json<{ key?: unknown }>()).key));
   });
   app.delete("/api/garmin", async (c) => c.json(await garmin.disconnect()));
@@ -153,7 +153,7 @@ export function createApp(database: Database, credentials: Credentials, options:
   app.get("/api/photos", async (c) => c.json(await c.get("store").photos()));
   app.post("/api/photos", json, async (c) => {
     const day = c.req.query("day");
-    if (day !== undefined && !isDay(day)) throw new UserError("Date attendue au format AAAA-MM-JJ.");
+    if (day !== undefined && !isDay(day)) throw new UserError("Expected a date written YYYY-MM-DD.");
     const caption = (c.req.query("caption") ?? "").slice(0, 1000);
     return c.json(await c.get("store").addPhoto(new Uint8Array(await c.req.arrayBuffer()), day, caption));
   });
@@ -164,6 +164,7 @@ export function createApp(database: Database, credentials: Credentials, options:
 
   // --- for the page ---
 
+  app.get("/api/person", async (c) => c.json(await c.get("store").person()));
   app.get("/api/page", async (c) => c.json(await page(c.get("store"))));
 
   // --- copies ---
@@ -181,7 +182,7 @@ export function createApp(database: Database, credentials: Credentials, options:
   });
 
   app.all("/api/*", () => {
-    throw new UserError("Adresse inconnue.", 404);
+    throw new UserError("Unknown address.", 404);
   });
   if (options.webDir) app.use("/*", serveStatic({ root: options.webDir }));
   return app;
@@ -189,6 +190,6 @@ export function createApp(database: Database, credentials: Credentials, options:
 
 function number(c: Context, name: string): number {
   const value = Number(c.req.param(name));
-  if (!Number.isInteger(value) || value < 1) throw new UserError("Numéro invalide.");
+  if (!Number.isInteger(value) || value < 1) throw new UserError("Invalid number.");
   return value;
 }
