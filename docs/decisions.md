@@ -38,17 +38,21 @@
   See [garmin.md](garmin.md).
 - **One installation per person**: their data, their accounts, their password.
 
+## Chosen for 1.3
+- **The name is Coach.**
+- **Sources are modules**: a common engine, and one connector per service.
+- **The whole past comes in**: activities go into the journal by themselves, and count once.
+
 ## Open
 1. Should the coach write first, on its own initiative? Not for now.
-2. Strava, Apple Health, other watches?
-3. Name of the project.
+2. Strava, Apple Health, other watches? Each would be one more connector: see [architecture.md](architecture.md).
 
 ## Known limits
 - A photo sent in the discussion is stored as it is, with the place where it was taken if it is in the file.
   The Photos page makes the image smaller and removes the place.
 - In a Claude "project" or a session with several repositories, nothing is noted: the repository's settings are
   not loaded there. Open `coach` alone.
-- The Garmin connection works with a real account for the daily numbers. Filing real activities still has to be tried,
+- The Garmin connection works with a real account. Filing real activities still has to be tried,
   in a coach session.
 - When the watch is not worn at night, there is no sleep or heart rate variability, and the resting heart rate Garmin
   gives can be far too high. The page and the coach's context say so. Charts and averages still include it.
