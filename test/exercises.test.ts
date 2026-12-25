@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fr } from "../src/languages/fr.ts";
-import { more } from "../src/server/context.ts";
-import type { Activity, WatchValue } from "../src/server/model.ts";
-import { FIGURES } from "../src/server/names.ts";
-import { page } from "../src/server/page.ts";
-import { save } from "../src/server/save.ts";
-import { show } from "../src/server/show.ts";
-import { stats } from "../src/server/stats.ts";
-import { saveActivities } from "../src/server/watch.ts";
+import { more } from "../src/server/coach/context.ts";
+import type { Activity, WatchValue } from "../src/server/data/model.ts";
+import { save } from "../src/server/memory/save.ts";
+import { show } from "../src/server/memory/show.ts";
+import { page } from "../src/server/page/page.ts";
+import { stats } from "../src/server/progress/stats.ts";
+import { saveActivities } from "../src/server/sources/watch.ts";
+import { FIGURES } from "../src/server/training/names.ts";
 import { fakeStore } from "./helpers.ts";
 
 const did = (subject: string, of: string, part: string, sets: number, reps: number, load: number): WatchValue[] => [

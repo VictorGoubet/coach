@@ -6,9 +6,9 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { after, test } from "node:test";
 import { serve } from "@hono/node-server";
-import { createApp } from "../src/server/api.ts";
-import { essential } from "../src/server/context.ts";
-import { save } from "../src/server/save.ts";
+import { essential } from "../src/server/coach/context.ts";
+import { createApp } from "../src/server/http/api.ts";
+import { save } from "../src/server/memory/save.ts";
 import { TOKEN, fakeStore } from "./helpers.ts";
 
 const SOURCE = join(import.meta.dirname, "..");
@@ -59,7 +59,7 @@ test("the password is chosen on the page, from a link that works once", async ()
 
 test("a newcomer is welcomed, then the first start goes on until it is finished", async () => {
   const { store, say } = await platform();
-  const { page } = await import("../src/server/page.ts");
+  const { page } = await import("../src/server/page/page.ts");
   await say("hello");
   assert.match(await essential(store), /VERY FIRST CONVERSATION/);
   assert.equal((await page(store)).fresh, true);

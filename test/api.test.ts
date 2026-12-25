@@ -4,10 +4,10 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createApp } from "../src/server/api.ts";
-import { restoreArchive } from "../src/server/archive.ts";
-import type { Credentials } from "../src/server/auth.ts";
-import { forget } from "../src/server/forget.ts";
+import { restoreArchive } from "../src/server/data/archive.ts";
+import { createApp } from "../src/server/http/api.ts";
+import type { Credentials } from "../src/server/http/auth.ts";
+import { forget } from "../src/server/memory/forget.ts";
 import { JPEG, PASSWORD, TOKEN, fakeStore } from "./helpers.ts";
 
 async function setup(credentials = { token: TOKEN, password: PASSWORD } as Credentials) {

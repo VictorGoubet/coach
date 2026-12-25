@@ -1,7 +1,7 @@
 // Puts a copy back into an empty database, the one the server would use: npm run restore -- coach.tar.gz
 import { readFileSync } from "node:fs";
-import { restoreArchive } from "../src/server/archive.ts";
-import { openDatabase } from "../src/server/open.ts";
+import { restoreArchive } from "../src/server/data/archive.ts";
+import { openDatabase } from "../src/server/data/open.ts";
 
 const [file] = process.argv.slice(2);
 if (!file) throw new Error("Usage: npm run restore -- coach.tar.gz");

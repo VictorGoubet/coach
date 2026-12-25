@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LANGUAGES } from "../src/languages/index.ts";
-import { exportArchive, restoreArchive } from "../src/server/archive.ts";
-import { more } from "../src/server/context.ts";
-import { evolution } from "../src/server/evolution.ts";
-import { forget } from "../src/server/forget.ts";
-import { fatFromBmi, fatFromTape, fatScore, healthyFat, vo2Percentile } from "../src/server/norms.ts";
-import { profile } from "../src/server/profile.ts";
-import { save } from "../src/server/save.ts";
-import type { SaveInput } from "../src/server/schemas.ts";
+import { more } from "../src/server/coach/context.ts";
+import { exportArchive, restoreArchive } from "../src/server/data/archive.ts";
+import type { SaveInput } from "../src/server/data/schemas.ts";
+import { forget } from "../src/server/memory/forget.ts";
+import { save } from "../src/server/memory/save.ts";
+import { evolution } from "../src/server/progress/evolution.ts";
+import { fatFromBmi, fatFromTape, fatScore, healthyFat, vo2Percentile } from "../src/server/progress/norms.ts";
+import { profile } from "../src/server/progress/profile.ts";
 import { addDays } from "../src/server/time.ts";
 import { fakeStore } from "./helpers.ts";
 

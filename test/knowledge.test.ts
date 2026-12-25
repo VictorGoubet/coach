@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
-import { more } from "../src/server/context.ts";
-import { FIGURES } from "../src/server/names.ts";
-import { save } from "../src/server/save.ts";
-import { signals } from "../src/server/signals.ts";
-import { saveActivities } from "../src/server/watch.ts";
+import { more } from "../src/server/coach/context.ts";
+import { save } from "../src/server/memory/save.ts";
+import { signals } from "../src/server/progress/signals.ts";
+import { saveActivities } from "../src/server/sources/watch.ts";
+import { FIGURES } from "../src/server/training/names.ts";
 import { fakeStore } from "./helpers.ts";
 
 const HOME = new URL("../knowledge/", import.meta.url);

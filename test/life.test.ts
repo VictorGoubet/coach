@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { essential, turn } from "../src/server/context.ts";
-import { type Result, type Work, direction, judge, move } from "../src/server/direction.ts";
-import { forget } from "../src/server/forget.ts";
-import { profile } from "../src/server/profile.ts";
-import { save } from "../src/server/save.ts";
-import { stats } from "../src/server/stats.ts";
+import { essential, turn } from "../src/server/coach/context.ts";
+import { forget } from "../src/server/memory/forget.ts";
+import { save } from "../src/server/memory/save.ts";
+import { type Result, type Work, direction, judge, move } from "../src/server/progress/direction.ts";
+import { profile } from "../src/server/progress/profile.ts";
+import { stats } from "../src/server/progress/stats.ts";
 import { addDays } from "../src/server/time.ts";
 import { fakeStore } from "./helpers.ts";
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cleanImage } from "../src/server/image.ts";
+import { cleanImage } from "../src/server/data/image.ts";
 import { JPEG } from "./helpers.ts";
 
 const PLACE = "GPS 48.85, 2.35";

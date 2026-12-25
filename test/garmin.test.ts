@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { createApp } from "../src/server/api.ts";
-import { restoreArchive } from "../src/server/archive.ts";
-import { save } from "../src/server/save.ts";
-import { stats } from "../src/server/stats.ts";
-import { Store } from "../src/server/store.ts";
-import { trends } from "../src/server/trends.ts";
+import { restoreArchive } from "../src/server/data/archive.ts";
+import { Store } from "../src/server/data/store.ts";
+import { createApp } from "../src/server/http/api.ts";
+import { save } from "../src/server/memory/save.ts";
+import { stats } from "../src/server/progress/stats.ts";
+import { trends } from "../src/server/progress/trends.ts";
 import { PASSWORD, TOKEN, fakeStore } from "./helpers.ts";
 
 const KEY = "a-key-shown-once-by-garmin";

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { forget } from "../src/server/forget.ts";
-import { save } from "../src/server/save.ts";
-import { show } from "../src/server/show.ts";
+import { forget } from "../src/server/memory/forget.ts";
+import { save } from "../src/server/memory/save.ts";
+import { show } from "../src/server/memory/show.ts";
 import { JPEG, fakeStore } from "./helpers.ts";
 
 const session = (start: string, more = {}) => ({ title: "Run", type: "run", start, silence: "done" as const, ...more });

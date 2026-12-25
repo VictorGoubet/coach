@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { exportArchive, restoreArchive } from "../src/server/archive.ts";
-import { essential, more, turn } from "../src/server/context.ts";
-import { goalsOf, profile } from "../src/server/profile.ts";
-import { program } from "../src/server/program.ts";
-import { save } from "../src/server/save.ts";
+import { essential, more, turn } from "../src/server/coach/context.ts";
+import { exportArchive, restoreArchive } from "../src/server/data/archive.ts";
+import { save } from "../src/server/memory/save.ts";
+import { goalsOf, profile } from "../src/server/progress/profile.ts";
+import { program } from "../src/server/training/program.ts";
 import { fakeStore } from "./helpers.ts";
 
 const first = { title: "Force", summary: "Three a week", from: "2026-12-28", sessions: [{ title: "Upper", days: [1], content: "- Pull-ups: 4 × 6" }, { title: "Easy run", when: "Whenever" }] };

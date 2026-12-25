@@ -1,7 +1,7 @@
 // Lays out the page and the server the way Vercel expects them (Build Output API, version 3).
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { build } from "esbuild";
-import { SECURITY_HEADERS } from "../src/server/headers.ts";
+import { SECURITY_HEADERS } from "../src/server/http/headers.ts";
 
 const OUT = ".vercel/output";
 const FUNCTION = `${OUT}/functions/server.func`;

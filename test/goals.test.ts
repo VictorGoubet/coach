@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allCards } from "../src/server/cards.ts";
-import { essential, more } from "../src/server/context.ts";
-import { direction } from "../src/server/direction.ts";
-import { forget } from "../src/server/forget.ts";
-import { save } from "../src/server/save.ts";
-import { show } from "../src/server/show.ts";
+import { essential, more } from "../src/server/coach/context.ts";
+import { forget } from "../src/server/memory/forget.ts";
+import { save } from "../src/server/memory/save.ts";
+import { show } from "../src/server/memory/show.ts";
+import { direction } from "../src/server/progress/direction.ts";
+import { stats } from "../src/server/progress/stats.ts";
 import { rhythmOf } from "../src/server/sources/fit.ts";
-import { stats } from "../src/server/stats.ts";
+import { saveActivities } from "../src/server/sources/watch.ts";
 import { addDays } from "../src/server/time.ts";
-import { saveActivities } from "../src/server/watch.ts";
+import { allCards } from "../src/server/training/cards.ts";
 import { fakeStore } from "./helpers.ts";
 
 
