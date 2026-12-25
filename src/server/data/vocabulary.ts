@@ -48,6 +48,10 @@ export const unwanted = (m: { name: string; subject?: string | null | undefined 
 /** The one of that name, whatever the case and the accents. */
 export const sessionNamed = (sessions: AgreedSession[] | undefined, title: string) => sessions?.find((s) => normal(s.title) === normal(title));
 
+const MEALS = LANGUAGE_CODES.map((l) => normal(LANGUAGES[l].nutrition.meal));
+/** A meal is no session, however it was planned. */
+export const isMeal = ({ type, silence }: { type: string; silence?: Planned["silence"] }) => silence === "unknown" || MEALS.includes(normal(type));
+
 /** It depends on how they are, and nobody said yet. */
 export const undecided = ({ choices, chosen }: Pick<Planned, "choices" | "chosen">) => choices.length > 0 && chosen === null;
 

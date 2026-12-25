@@ -1,7 +1,7 @@
 import type { AgreedSession, Planned } from "../data/model.ts";
 import { UserError } from "../data/schemas.ts";
 import { type Store, pausing } from "../data/store.ts";
-import { normal, sessionNamed } from "../data/vocabulary.ts";
+import { isMeal, normal, sessionNamed } from "../data/vocabulary.ts";
 import { addDays, dayNumber, weekStart } from "../time.ts";
 import { type Block, blocks } from "./cards.ts";
 import { program } from "./program.ts";
@@ -33,7 +33,7 @@ export async function week(store: Store, from?: string): Promise<Week> {
   const agreed = await program(store);
   const events = await store.events();
   const applies = (start: string, end = start) => (!agreed?.from || end >= agreed.from) && (!agreed?.to || start <= agreed.to);
-  const left = (await store.planned(monday, sunday)).filter((p) => p.silence !== "unknown");
+  const left = (await store.planned(monday, sunday)).filter((p) => !isMeal(p));
 
   const items = (agreed?.sessions ?? []).flatMap(({ content = "", exercises = [], aim = null, ...session }, i): WeekItem[] => {
     let own = left.filter((p) => normal(p.title) === normal(session.title));

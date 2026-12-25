@@ -74,8 +74,7 @@ export function Today() {
   const isToday = shown.day === data.today;
   // What answers a planned item already shows with it.
   const extra = shown.entries.filter((e) => !shown.planned.some((p) => p.id === e.planned_id));
-  // Meals fill no day.
-  const rest = !shown.planned.some((p) => p.silence !== "unknown") && !shown.moved.length && shown.day >= data.today && !(isToday && data.active_today);
+  const rest = !shown.planned.length && !shown.moved.length && shown.day >= data.today && !(isToday && data.active_today);
   return (
     <>
       <header>
@@ -133,7 +132,7 @@ function Strip({ data, shown, onChoose }: { data: PageData; shown: string; onCho
 
 /** How the week goes, what can still be done in it, and tomorrow. */
 function ThisWeek({ data, isToday, say }: { data: PageData; isToday: boolean; say: Say }) {
-  // Meals have no "done", and an optional session only counts once done.
+  // An optional session only counts once done.
   const sessions = data.week.flatMap((d) => d.planned).concat(data.this_week).filter((p) => (p.silence === "done" && !isOff(p)) || (p.silence === "optional" && p.state === "confirmed"));
   const [told, supposed] = (["confirmed", "supposed"] as const).map((s) => sessions.filter((p) => p.state === s).length) as [number, number];
   return (

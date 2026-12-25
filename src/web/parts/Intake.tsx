@@ -26,14 +26,16 @@ const useDay = (count: number) => {
 const Key = ({ kind, children }: { kind: string; children: ReactNode }) => <span><i className={`key ${kind}`} /> {children}</span>;
 
 /** Day by day, what was eaten next to what was burned, and to the target when there is one. */
-export function EnergyBalance({ days, eaten }: { days: NutritionDay[]; eaten: Eaten }) {
+export function EnergyBalance({ days, eaten, quiet }: { days: NutritionDay[]; eaten: Eaten; quiet: boolean }) {
   const height = 150;
   const [active, over] = useDay(days.length);
   const of = (d: NutritionDay) => eaten.days[d.day];
+  const whole = days.filter((d) => d.complete && of(d));
   const both = days.filter((d) => d.complete && d.burned && of(d));
   const { target } = eaten;
   const top = Math.max(1, target?.max ?? target?.min ?? 0, ...days.flatMap((d) => [of(d)?.value ?? 0, d.burned?.high ?? 0])) * 1.05;
   const band = WIDTH / days.length;
+  const bar = Math.min(14, band * 0.6);
   const y = (n: number) => height * (1 - n / top);
   const unit = eaten.measure.unit;
   const shown = active === null ? null : days[active]!;
@@ -44,6 +46,8 @@ export function EnergyBalance({ days, eaten }: { days: NutritionDay[]; eaten: Ea
       <p className="says">
         {shown ? (
           <>{shortDay(shown.day)}{" : "}{[of(shown) ? `${t.nutrition.eaten.toLowerCase()} ${about(of(shown)!.value)} ${unit}` : t.nutrition.none.toLowerCase(), shown.burned && `${t.nutrition.burned.toLowerCase()} ${shown.burned.low < shown.burned.high ? t.range(about(shown.burned.low), about(shown.burned.high)) : about(shown.burned.low)} ${unit}`].filter(Boolean).join(", ")}</>
+        ) : target && whole.length ? (
+          <>{t.nutrition.toward(`${about(mean(whole.map((d) => of(d)!.value)))} ${unit}`)}{", "}<b>{t.nutrition.aim(wanted(target, unit))}.</b></>
         ) : both.length ? (
           <>{t.nutrition.versus(`${about(ate)} ${unit}`, `${about(used)} ${unit}`)}{", "}<b>{Math.abs(ate - used) < SAME * used ? t.nutrition.even : t.nutrition.gap(`${about(Math.abs(ate - used))} ${unit}`, ate > used)}</b></>
         ) : t.nutrition.no_average}
@@ -52,7 +56,7 @@ export function EnergyBalance({ days, eaten }: { days: NutritionDay[]; eaten: Ea
         {target && <rect x="0" width={WIDTH} y={y(target.max ?? target.min)} height={y(target.min) - y(target.max ?? target.min)} className="target" />}
         {days.map((d, i) => {
           const value = of(d)?.value;
-          return value ? <rect key={d.day} x={i * band + band * 0.2} width={band * 0.6} y={y(value)} height={height - y(value)} rx="2.5" className={`${d.complete ? "told" : "supposed"}${active === null || active === i ? "" : " dim"}`} /> : null;
+          return value ? <rect key={d.day} x={(i + 0.5) * band - bar / 2} width={bar} y={y(value)} height={height - y(value)} rx="2.5" className={`${d.complete ? "told" : "supposed"}${active === null || active === i ? "" : " dim"}`} /> : null;
         })}
         {spent.map(({ i, low, high }) => low < high && <rect key={i} x={i * band} width={band} y={y(high)} height={y(low) - y(high)} className="usual" />)}
         {target && [target.min, target.max ?? target.min].map((n, i) => <line key={i} x1="0" x2={WIDTH} y1={y(n)} y2={y(n)} className="bound" />)}
@@ -65,6 +69,7 @@ export function EnergyBalance({ days, eaten }: { days: NutritionDay[]; eaten: Ea
         {target && <Key kind="target">{capital(t.nutrition.aim(wanted(target, unit)))}</Key>}
         {spent.length > 0 && <Key kind="spent">{t.nutrition.burned}</Key>}
       </p>
+      {!target && !quiet && <p className="note">{t.nutrition.no_target}</p>}
       <p className="note">{t.nutrition.energy_note}</p>
     </section>
   );

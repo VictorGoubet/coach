@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { save } from "../src/server/memory/save.ts";
 import { nutrition } from "../src/server/page/nutrition.ts";
+import { page } from "../src/server/page/page.ts";
+import { addDays } from "../src/server/time.ts";
 import { fakeStore } from "./helpers.ts";
 
 const measures = [
@@ -81,4 +83,18 @@ test("a day burns what the watch says, otherwise an estimate and its sport", asy
   assert.deepEqual(burned.slice(1), [{ low: still.low + 500, high: still.high + 500 }, { low: 2900, high: 2900 }, still, still]);
   await save(store, { person: { body: false } });
   assert.deepEqual((await nutrition(store)).days.map((d) => d.burned).filter(Boolean), []);
+});
+
+test("a planned meal is no session, however it was noted", async () => {
+  const { store } = await fakeStore();
+  const today = await store.today();
+  await save(store, { planned: [
+    { title: "Raclette", type: "repas", start: addDays(today, 1), silence: "done" },
+    { title: "Restaurant", type: "sortie", start: addDays(today, 1), silence: "unknown" },
+    { title: "Déjeuner", type: "repas", start: today, silence: "unknown" },
+    { title: "Footing", type: "course", start: addDays(today, 1), silence: "done" },
+  ] });
+  const { planned_tomorrow, week } = await page(store);
+  assert.deepEqual([planned_tomorrow, week.flatMap((d) => d.planned)].map((x) => x.map((p) => p.title)), [["Footing"], ["Footing"]]);
+  assert.deepEqual((await nutrition(store)).days.at(-1)!.planned.map((p) => p.title), ["Déjeuner"]);
 });

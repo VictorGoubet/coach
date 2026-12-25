@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Balance, Eaten, Nutrition as Found } from "../../server/page/nutrition.ts";
+import type { Balance, Eaten, Nutrition as Found, NutritionDay } from "../../server/page/nutrition.ts";
 import { addDays } from "../../server/time.ts";
 import { capital, dayMonth, measureName, useApi, weekdayDay, weekdayLetter } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
@@ -10,6 +10,8 @@ import { Dot, Waiting } from "../ui/State.tsx";
 import { Correctable } from "./Known.tsx";
 
 const WEEK = 7;
+/** From the first day told, a week at least: one bar among empty weeks says nothing. */
+const since = (days: NutritionDay[], { days: told }: Eaten) => days.slice(Math.min(days.findIndex((d) => told[d.day]), days.length - WEEK));
 
 /** What they told of what they eat. The coach does the counting: nothing is typed here. */
 export function Nutrition() {
@@ -17,7 +19,7 @@ export function Nutrition() {
   const [chosen, setChosen] = useState<string | null>(null);
   const [back, setBack] = useState(0);
   if (!data) return <Waiting data={data} error={error} />;
-  const { days, figures, plan, today, week } = data;
+  const { days, figures, plan, quiet, today, week } = data;
   const told = figures.some((f) => Object.keys(f.days).length) || days.some((d) => d.meals.length);
   if (!told && !figures.length && !plan)
     return (
@@ -70,7 +72,7 @@ export function Nutrition() {
       )}
 
       {counted.length > 0 && figures.some((f) => f.usual) && <Balanced balance={shown.balance ?? week} of={shown.balance ? "day" : "week"} />}
-      {calories && Object.keys(calories.days).length > 1 && <><h2 className="group">{t.nutrition.energy}</h2><EnergyBalance days={days} eaten={calories} /></>}
+      {calories && Object.keys(calories.days).length > 0 && <><h2 className="group">{t.nutrition.energy}</h2><EnergyBalance days={since(days, calories)} eaten={calories} quiet={quiet} /></>}
       {made.length > 0 && <><h2 className="group">{t.nutrition.curves}</h2><Curves days={days} figures={made} /></>}
       {plan && <><h2 className="group">{t.nutrition.plan}</h2><section><Correctable doc={plan} onChange={reload} brief="undated" /></section></>}
     </>

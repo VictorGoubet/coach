@@ -1,7 +1,7 @@
 import { LANGUAGES, LANGUAGE_CODES } from "../../languages/index.ts";
 import type { Carded, Doc, MeasureRow, Planned } from "../data/model.ts";
 import type { Store } from "../data/store.ts";
-import { normal, watchKey } from "../data/vocabulary.ts";
+import { isMeal, normal, watchKey } from "../data/vocabulary.ts";
 import { type Burned, burnedBy } from "../progress/energy.ts";
 import { discretion } from "../progress/profile.ts";
 import { currentValue, named, stats } from "../progress/stats.ts";
@@ -12,7 +12,6 @@ const DAYS = 28;
 const WEEK = 7;
 const NUTRIENTS = ["calories", "protein", "carbs", "fat", "fibre"] as const;
 export type Nutrient = (typeof NUTRIENTS)[number];
-const MEALS = LANGUAGE_CODES.map((l) => normal(LANGUAGES[l].nutrition.meal));
 
 /** Share of the energy, then kcal in a gram. EFSA, 2010. */
 const SHARES = { carbs: [0.45, 0.6, 4], fat: [0.2, 0.35, 9] } as const;
@@ -38,8 +37,7 @@ export interface Range {
 export interface Eaten {
   measure: Pick<MeasureRow, "id" | "name" | "subject" | "unit">;
   key: Nutrient | null;
-  /** What they agreed on for a day. */
-  /** One figure of calories is a point to stay near, never a floor. */
+  /** What they agreed on for a day. One figure of calories is a point to stay near, never a floor. */
   target: Range | null;
   /** The target, or what is usually advised for what they eat and weigh. */
   usual: Range | null;
@@ -67,6 +65,8 @@ export interface Nutrition {
   /** Over the complete days of the last seven. */
   week: Balance | null;
   plan: Doc | null;
+  /** Figures to reach are not for them. */
+  quiet: boolean;
 }
 
 const mean = (values: number[]) => values.reduce((a, x) => a + x, 0) / values.length;
@@ -134,9 +134,9 @@ export async function nutrition(store: Store): Promise<Nutrition> {
 
   const burned = await burnedBy(store, measures, from, today);
   const photos = Map.groupBy(await store.photos(), (p) => p.entry_id);
-  const meals = (await store.withCards((await store.entries(from, today)).filter((e) => MEALS.includes(normal(e.type)) || e.measures.some((m) => ids.has(m.measure_id)))))
+  const meals = (await store.withCards((await store.entries(from, today)).filter((e) => isMeal(e) || e.measures.some((m) => ids.has(m.measure_id)))))
     .map((e) => ({ ...e, photos: (photos.get(e.id) ?? []).map((p) => p.id) }));
-  const planned = (await store.planned(from, today)).filter((p) => p.silence === "unknown" && p.state !== "cancelled" && !meals.some((e) => e.planned_id === p.id));
+  const planned = (await store.planned(from, today)).filter((p) => isMeal(p) && p.state !== "cancelled" && !meals.some((e) => e.planned_id === p.id));
   return {
     today,
     days: all.map((day) => ({
@@ -150,5 +150,6 @@ export async function nutrition(store: Store): Promise<Nutrition> {
     figures,
     week: balance(all.slice(-WEEK)),
     plan: (await store.documents({ activeOnly: true })).findLast((d) => d.kind.toLowerCase() === DOMAIN) ?? null,
+    quiet,
   };
 }

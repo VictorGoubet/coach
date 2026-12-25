@@ -24,15 +24,15 @@ export interface PageData {
   last_backup: string | null;
 }
 
+/** Meals have their own screen. */
 export async function page(store: Store): Promise<PageData> {
   const today = await store.today();
   const monday = weekStart(today);
   const tomorrow = addDays(today, 1);
   const { items } = await week(store);
   const next = tomorrow > addDays(monday, 6) ? (await week(store, tomorrow)).items : items;
-  const meals = (await store.planned(monday, addDays(monday, 7))).filter((p) => p.silence === "unknown" && p.state !== "cancelled").map((p): WeekItem => ({ ...p, number: null, agreed: null, usual: null }));
   // Nobody knows what became of a past day of the program that nothing was said of.
-  const known = [...items, ...meals].filter((x) => x.id !== null || x.state !== "unknown");
+  const known = items.filter((x) => x.id !== null || x.state !== "unknown");
   const done = await store.withCards(await store.entries(monday, today));
   return {
     fresh: (await start(store)).fresh,
@@ -47,7 +47,7 @@ export async function page(store: Store): Promise<PageData> {
     this_week: known.filter((x) => x.start !== x.end && (x.id !== null || x.silence !== "optional")),
     events: (await store.events()).filter((e) => (e.end ?? "9999") >= monday && e.start <= addDays(today, 21)),
     active_today: (await store.activeDays(today, today)).length > 0,
-    planned_tomorrow: [...next, ...meals].filter((x) => x.start === tomorrow && x.end === tomorrow && x.state !== "cancelled"),
+    planned_tomorrow: next.filter((x) => x.start === tomorrow && x.end === tomorrow && x.state !== "cancelled"),
     sources: await sourceStatus(store.db),
     views: await views(store, false),
     last_backup: await store.lastBackup(),
