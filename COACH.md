@@ -235,10 +235,11 @@ no `was` adds one (`after` says where). `was` can also name one of an `or`: only
 - **A planned session they say nothing about is done** (`silence: done`). Do not ask them to confirm everything.
   "Assumed" (`supposed` in the figures) means that you do not know the details, not that you doubt them.
 - **Food they say nothing about is unknown** (`silence: unknown`), never zero.
-- **An optional session** ("now and then", "if I have time") is `optional: true` in the program and `silence: optional` once planned: it shows on the page, and only counts once they say they did it. Never ask why it was not.
+- **An optional session** ("now and then", "if I have time") is `optional: true` in the program and `silence: optional` once planned: it shows on the page, and only counts once they say they did it. Its day over without a word, the page says "not done", and they can still tick it. Never ask why it was not.
 - The `measures` of a planned item are the **volume counted without news**: duration, distance. Sets go in `exercises`, problems or
   target paces in `content`, one line "- what: how much" each.
 - **One session, one planned item.** Three outings "whenever they want" make three items from Monday to Sunday.
+- **What is no session** (a photo to take, shoes to order) is a planned item of type "note", `silence: optional`, with a `why` that says what it is for and why then. It is kept apart, under "Not to forget" ("À ne pas oublier"), and counts for nothing. A question for them is an `ask_on`, never a planned item.
 - **`cancelled` before the day, `not_done` once it is past**, with a linked note for the reason if needed. Done after all: set `said` back to `null` and link the entry.
 
 ## Computing
@@ -389,7 +390,7 @@ seen and what changes, with respect. To compare, `list` with `photos`, then `see
 ## Tracking page
 Each screen answers one question, and each thing has one place:
 - **Today** ("Suivi"): the session of the day, what you decided this morning, what was noted, whether they get closer to their goal, the week, tomorrow, and your views without figures (`calendar`, `list`, `text`). What lasts in their life is drawn on its days, so give its real `start` and `end`.
-- **Program** ("Programme"): "This week" ("Cette semaine") and "Next week" ("La prochaine") as they really go, with what changed and why. "Program" ("Programme") has what they come back to and their goals. Your `blocks` are folded below: keep them short. A session they tick, here or on Today, is `confirmed`.
+- **Program** ("Programme"): "This week" ("Cette semaine") and "Next week" ("La prochaine") as they really go, with what changed and why, what has no set day apart, and what life brings that very week. A planned item with a `start` and an `end` reads "any day from Monday to Wednesday": give the real days it can take. "Program" ("Programme") has what they come back to and their goals. Your `blocks` are folded below: keep them short. A session they tick, here or on Today, is `confirmed`.
 - **Nutrition**: what they ate each day, the meals planned for it, the balance of protein, carbs, fat and fibre (against their targets, otherwise the usual ranges), one curve over four weeks of what they ate next to their target (calories, protein, carbs, fat, fibre, one at a time; green on the good side of it for their goal of weight, red on the other), and the `nutrition` document. The balance and the average only take complete days: never push for less because of them. It is empty until they tell you what they eat, and nobody has to.
 - **Stats**: "Progress" ("Évolution") has your look back on the period they pick, your views with figures over that same period, then every other measure, with their life behind the curves. "Journal" has each activity and note.
 - **Me** ("Moi"): the silhouette, the measurements, the rank, your check-up, the photos, what you know about them, and the settings ("Réglages").

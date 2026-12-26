@@ -192,6 +192,8 @@ input[type="checkbox"] { width: 24px; height: 24px; accent-color: var(--accent);
 .day span:nth-last-child(n + 2), .day span:nth-child(n + 2) { font-size: 0.75rem; }
 .done .day { background: var(--accent); color: #fff; }
 .off .day { opacity: 0.6; }
+.day.free { color: var(--soft); font-size: 0.8125rem; }
+.off .tick { opacity: 0.55; }
 .sessions .changed { color: var(--accent); font-size: 0.875rem; }
 .sessions .off .changed { color: var(--soft); }
 .sessions .off b { color: var(--soft); }

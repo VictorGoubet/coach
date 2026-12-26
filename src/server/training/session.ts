@@ -1,7 +1,7 @@
 import type { AgreedSession, Planned } from "../data/model.ts";
 import { UserError } from "../data/schemas.ts";
 import { type Store, pausing } from "../data/store.ts";
-import { isMeal, normal, sessionNamed } from "../data/vocabulary.ts";
+import { isMeal, isNote, normal, sessionNamed } from "../data/vocabulary.ts";
 import { addDays, dayNumber, weekStart } from "../time.ts";
 import { type Block, blocks } from "./cards.ts";
 import { program } from "./program.ts";
@@ -15,6 +15,8 @@ export interface WeekItem extends Omit<Planned, "id"> {
   agreed: Omit<AgreedSession, "content" | "exercises" | "aim"> | null;
   /** The day it has in the program, when this week it takes another one. */
   usual: string | null;
+  /** Something to think of, that is no session. */
+  note: boolean;
 }
 export interface Week {
   today: string;
@@ -42,7 +44,7 @@ export async function week(store: Store, from?: string): Promise<Week> {
     const live = own.filter((p) => p.state !== "cancelled");
     // Cancelled, then planned again: only the new one matters.
     if (live.length >= Math.max(1, usual.length)) own = live;
-    const base = { number: i + 1, agreed: session };
+    const base = { number: i + 1, agreed: session, note: false };
     const kept = usual.filter((day) => !own.some((p) => p.start === day && p.end === day));
     const said = own.map((p): WeekItem => {
       const one = p.start === p.end;
@@ -59,7 +61,7 @@ export async function week(store: Store, from?: string): Promise<Week> {
       };
     })];
   });
-  return { today, from: monday, program: items.length > 0, items: [...items, ...left.filter((p) => p.state !== "cancelled" || p.why).map((p) => ({ ...p, number: null, agreed: null, usual: null }))] };
+  return { today, from: monday, program: items.length > 0, items: [...items, ...left.filter((p) => p.state !== "cancelled" || p.why).map((p) => ({ ...p, number: null, agreed: null, usual: null, note: isNote(p) }))] };
 }
 
 /** What the program expects from today to Sunday, and that nothing planned, moved or cancelled yet. */

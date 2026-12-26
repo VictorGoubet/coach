@@ -5,7 +5,7 @@ import { type Value, Db } from "./db.ts";
 import { cleanImage } from "./image.ts";
 import type { AgreedSession, Carded, Doc, Entry, Journal, LifeEvent, MeasureRow, Message, Person, Photo, Planned, PlannedState, SearchHit, Target, Trait, WatchToday } from "./model.ts";
 import { type Exercise, type LayoutSpec, type MeasureValueInput, type MessageInput, type Save, type SearchInput, type ViewSpec, UserError, messageSchema, parse, searchSchema } from "./schemas.ts";
-import { ALL_DAY, indexable, label, NIGHT, normal, sessionNamed, undecided, watchKey } from "./vocabulary.ts";
+import { ALL_DAY, indexable, isNote, label, NIGHT, normal, sessionNamed, undecided, watchKey } from "./vocabulary.ts";
 
 export type LinkKind = "entry" | "planned" | "document" | "event";
 type SearchKind = LinkKind | "message";
@@ -421,7 +421,7 @@ export class Store {
 
   async activeDays(from: string, to: string): Promise<string[]> {
     const told = await this.db.all<{ day: string }>(`SELECT DISTINCT day FROM (${this.ACTIVITIES}) AS done WHERE day BETWEEN ? AND ?`, this.personId, from, to);
-    const planned = (await this.planned(from, to)).filter((p) => p.silence !== "unknown" && (p.state === "supposed" || p.state === "confirmed"));
+    const planned = (await this.planned(from, to)).filter((p) => p.silence !== "unknown" && !isNote(p) && (p.state === "supposed" || p.state === "confirmed"));
     return [...new Set([...told.map((r) => r.day), ...planned.map((p) => p.end)])].filter((d) => d <= to);
   }
 

@@ -56,6 +56,10 @@ const MEALS = LANGUAGE_CODES.map((l) => normal(LANGUAGES[l].nutrition.meal));
 /** A meal is no session, however it was planned. */
 export const isMeal = ({ type, silence }: { type: string; silence?: Planned["silence"] }) => silence === "unknown" || MEALS.includes(normal(type));
 
+const NOTES = LANGUAGE_CODES.map((l) => normal(LANGUAGES[l].week.note));
+/** Something to think of, next to the sessions: a photo to take, an order to place. */
+export const isNote = ({ type }: { type: string }) => NOTES.includes(normal(type));
+
 /** It depends on how they are, and nobody said yet. */
 export const undecided = ({ choices, chosen }: Pick<Planned, "choices" | "chosen">) => choices.length > 0 && chosen === null;
 

@@ -6,6 +6,7 @@ import { show } from "../src/server/memory/show.ts";
 import { page } from "../src/server/page/page.ts";
 import { saveActivities } from "../src/server/sources/watch.ts";
 import { allCards, picturesFor } from "../src/server/training/cards.ts";
+import { lastDay, stateOf } from "../src/server/training/days.ts";
 import { FIGURES } from "../src/server/training/names.ts";
 import { closePictures, pictureOf, readPicture } from "../src/server/training/pictures.ts";
 import { sessionPage, week } from "../src/server/training/session.ts";
@@ -124,6 +125,20 @@ test("the week lists every session once, whatever its day", async () => {
   assert.equal(items[0]!.told, false);
   await save(store, { planned: [{ id: now, said: "confirmed" }] });
   assert.equal((await week(store)).items[0]!.state, "confirmed");
+});
+
+test("something to think of is no session: it is told apart and counts for nothing", async () => {
+  const { store } = await setup();
+  await save(store, { planned: [{ title: "Photo", type: "Note", start: "2026-12-22", silence: "done" }] });
+  assert.deepEqual((await week(store)).items.filter((x) => x.note).map((x) => x.title), ["Photo"]);
+  assert.ok(!(await store.activeDays("2026-12-22", "2026-12-22")).length);
+});
+
+test("an optional session whose day is over was not done, and can still be ticked", async () => {
+  const { store } = await fakeStore();
+  await save(store, { program: { title: "Week", sessions: [{ title: "HIIT", optional: true, or_days: [2] }, { title: "Swim", optional: true, or_days: [2, 7] }, { title: "Run", or_days: [2] }] } });
+  const { items, today } = await week(store);
+  assert.deepEqual(items.map((x) => [x.title, stateOf(x, today), lastDay(x)]), [["HIIT", "not_done", "2026-12-22"], ["Swim", "planned", "2026-12-27"], ["Run", "planned", "2026-12-22"]]);
 });
 
 test("what a watch gets wrong is suggested from the session, never assumed", async () => {

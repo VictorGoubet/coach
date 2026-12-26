@@ -2,10 +2,11 @@ import { type ReactNode, useState } from "react";
 import { addDays } from "../../server/time.ts";
 import type { Program as Agreed } from "../../server/training/program.ts";
 import type { Week, WeekItem } from "../../server/training/session.ts";
-import { capital, localToday, shortDay, shortWeekday, useApi } from "../lib/client.ts";
+import { stateOf } from "../../server/training/days.ts";
+import { capital, localToday, shortDay, shortWeekday, useApi, weekday } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
 import { change, dayAt, daysIn, isDone, isOff, linkTo } from "../lib/week.ts";
-import { Coming } from "../parts/Events.tsx";
+import { During } from "../parts/Events.tsx";
 import { Goals } from "../parts/Goals.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Alert, Waiting } from "../ui/State.tsx";
@@ -48,7 +49,7 @@ function Base() {
           {found.map(({ agreed, number }) => (
             <div key={number}>
               <a href={`#session-${number}`}>
-                <DayMark days={[...(agreed.days ?? []), ...(agreed.or_days ?? [])]} />
+                <DayMark days={[...(agreed.days ?? []), ...(agreed.or_days ?? [])]} choice={!!agreed.or_days} />
                 <span><b>{agreed.title}</b><span className="note">{about(agreed, agreed.exercises?.length ?? 0) || t.session.any_day}</span></span>
                 <Icon name="next" />
               </a>
@@ -116,8 +117,9 @@ function Phases({ phases }: { phases: Phase[] }) {
   );
 }
 
-/** What can be done any day comes last. */
 const firstDay = (x: WeekItem) => daysIn(x)[0] ?? 8;
+/** No day is set: what is free within the week has its own place, after the rest. */
+const isFree = (x: WeekItem) => !daysIn(x).length;
 
 /** Everything there is to do that week, whatever the day, and what is not as usual. */
 function Sessions({ next }: { next: boolean }) {
@@ -125,16 +127,21 @@ function Sessions({ next }: { next: boolean }) {
   const { say, error } = useSaid(reload);
   const [chosen, setChosen] = useState("");
   if (!data) return <Waiting data={data} error={failed} />;
-  const types = [...Map.groupBy(data.items.filter((x) => x.type), (x) => x.type.toLowerCase())];
+  const types = [...Map.groupBy(data.items.filter((x) => x.type && !x.note), (x) => x.type.toLowerCase())];
   const items = data.items.filter((x) => !chosen || x.type.toLowerCase() === chosen).toSorted((a, b) => firstDay(a) - firstDay(b));
-  const groups = [...Map.groupBy(items, (x) => x.agreed?.group ?? "")];
-  const changed = data.items.filter((x) => change(x)).length;
+  const sessions = items.filter((x) => !x.note);
+  const groups = [
+    ...Map.groupBy(sessions.filter((x) => !isFree(x)), (x) => x.agreed?.group ?? ""),
+    [t.week.free_title, sessions.filter(isFree)] as const,
+    [t.week.notes_title, items.filter((x) => x.note)] as const,
+  ].filter(([, found]) => found.length);
+  const changed = data.items.filter((x) => !x.note && change(x)).length;
   return (
     <>
       <p className="lead">{[t.range(shortDay(data.from), shortDay(addDays(data.from, 6))), data.program && t.week.changed(changed)].filter(Boolean).join(" · ")}</p>
       {types.length > 1 && data.items.length > MANY && (
         <div className="chips">
-          {[["", data.items] as const, ...types].map(([type, found]) => <button key={type} aria-pressed={chosen === type} onClick={() => setChosen(type)}>{type ? capital(found[0]!.type) : t.all} <small>{found.length}</small></button>)}
+          {[["", data.items.filter((x) => !x.note)] as const, ...types].map(([type, found]) => <button key={type} aria-pressed={chosen === type} onClick={() => setChosen(type)}>{type ? capital(found[0]!.type) : t.all} <small>{found.length}</small></button>)}
         </div>
       )}
       <Alert>{error || failed}</Alert>
@@ -142,10 +149,10 @@ function Sessions({ next }: { next: boolean }) {
       {groups.map(([name, found]) => (
         <section key={name} className="sessions">
           {name && <h3>{name}</h3>}
-          {found.map((x) => <Row key={`${x.number} ${x.id} ${x.start}`} item={x} today={data.today} say={say} />)}
+          {found.map((x) => <Row key={`${x.number} ${x.id} ${x.start}`} item={x} monday={data.from} today={data.today} say={say} />)}
         </section>
       ))}
-      <Coming today={data.today} />
+      <During from={data.from} today={data.today} />
     </>
   );
 }
@@ -155,24 +162,33 @@ const says = (title: string, type: string) => title.toLowerCase().includes(type.
 const about = (s: Pick<Session, "title" | "type" | "optional" | "when" | "duration" | "times">, size: number) =>
   [s.optional && t.program.optional, s.type && !says(s.title, s.type) && capital(s.type), !s.optional && s.when, s.duration, size > 3 && t.session.size(size), s.times && s.times > 1 && t.program.times(s.times)].filter(Boolean).join(" · ");
 
-function DayMark({ days }: { days: number[] }) {
-  return <i className="day" aria-hidden="true">{(days.length && days.length < 4 ? days : [0]).map((d) => <span key={d}>{d ? shortWeekday(dayAt(d)).replace(".", "") : days.length ? `${days.length}×` : "–"}</span>)}</i>;
+/** `choice`: one of these days, not all of them. */
+function DayMark({ days, choice }: { days: number[]; choice: boolean }) {
+  const names = days.map((d) => shortWeekday(dayAt(d)).replace(".", ""));
+  const lines = !days.length || (choice && days.length > 3) ? [t.week.free] : days.length > 3 ? [`${days.length}×`] : names.map((name, i) => (choice && i ? `${t.program.or.trim()} ${name}` : name));
+  return <i className={days.length ? "day" : "day free"} aria-hidden="true">{lines.map((x) => <span key={x}>{x}</span>)}</i>;
 }
 
-function Row({ item, today, say }: { item: WeekItem; today: string; say: Say }) {
-  const { title, type, agreed, state } = item;
+/** When, in words, for what has no day of its own. */
+const whenOf = (x: WeekItem, monday: string) =>
+  x.agreed?.when ? undefined : x.start <= monday && x.end >= addDays(monday, 6) ? t.week.any_day : t.week.between(weekday(x.start), weekday(x.end));
+
+function Row({ item, monday, today, say }: { item: WeekItem; monday: string; today: string; say: Say }) {
+  const { title, type, agreed } = item;
+  const state = stateOf(item, today);
   const [done, off] = [isDone(item), isOff(item)];
-  const optional = !done && item.silence === "optional";
-  const said = change(item) || (state === "supposed" || state === "not_done" ? capital(t.states[state]) : "");
-  const tick = tickable(item, today) && !off && !(item.id === null && state === "unknown");
+  const missed = state === "not_done";
+  const optional = !done && !missed && !item.note && item.silence === "optional";
+  const said = change(item) || (state === "supposed" || state === "not_done" || state === "unknown" ? capital(t.states[state]) : "");
+  const tick = tickable(item, today) && !off;
   return (
-    <div className={done ? "done" : off ? "off" : undefined}>
+    <div className={done ? "done" : off || missed ? "off" : undefined}>
       <a href={linkTo(item)}>
-        <DayMark days={daysIn(item)} />
+        <DayMark days={daysIn(item)} choice={item.start !== item.end} />
         <span>
           <b>{title}</b>
           {(said || item.why) && <span className={change(item) || item.why ? "changed" : "note"}>{[said, item.why].filter(Boolean).join(" · ")}</span>}
-          {!off && <span className="note">{about({ ...agreed, title, type, optional, duration: item.duration ?? undefined, when: done ? undefined : agreed?.when }, item.exercises.length) || (!said && t.session.any_day)}</span>}
+          {!off && <span className="note">{[!done && !missed && isFree(item) && whenOf(item, monday), about({ ...agreed, title, type: item.note ? "" : type, optional, duration: item.duration ?? undefined, when: done || missed ? undefined : agreed?.when }, item.exercises.length)].filter(Boolean).join(" · ")}</span>}
         </span>
         {!tick && <Icon name="next" />}
       </a>

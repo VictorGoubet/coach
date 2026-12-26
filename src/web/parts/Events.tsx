@@ -50,10 +50,10 @@ export function Next({ events, today }: { events: LifeEvent[]; today: string }) 
   return next && <div><p><span className="note">{capital(when(next, today))}</span><b>{next.title}</b></p></div>;
 }
 
-/** What is going on and what is coming, however far. */
-export function Coming({ today }: { today: string }) {
+/** What life brings that week. */
+export function During({ from, today }: { from: string; today: string }) {
   const { data } = useApi<LifeEvent[]>("events");
-  const found = data?.filter((e) => (e.end ?? "9999") >= today && !(e.feeling && e.start <= today)) ?? [];
+  const found = data?.filter((e) => covers(e, from, addDays(from, 6))) ?? [];
   if (!found.length) return null;
   return (
     <>

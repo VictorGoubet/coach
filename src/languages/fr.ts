@@ -251,6 +251,13 @@ export const fr: Texts = {
     instead: (day) => `Au lieu de ${day}`,
     moved_to: (day) => `Déplacée à ${day}`,
     adapted: "Adaptée",
+    free: "libre",
+    free_title: "Quand tu veux",
+    any_day: "Un jour au choix",
+    between: (from, to) => `Un jour entre ${from} et ${to}`,
+    /** The type of what is planned and is no session. */
+    note: "note",
+    notes_title: "À ne pas oublier",
   },
   day: {
     rest: "Repos",

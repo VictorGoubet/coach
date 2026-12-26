@@ -4,6 +4,7 @@ import type { PageData } from "../../server/page/page.ts";
 import type { SourceStatus } from "../../server/sources/index.ts";
 import { addDays } from "../../server/time.ts";
 import type { WeekItem } from "../../server/training/session.ts";
+import { stateOf } from "../../server/training/days.ts";
 import { api, capital, dayMonth, useApi, weekday, weekdayDay, weekdayLetter } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
 import { change, isOff, linkTo } from "../lib/week.ts";
@@ -17,8 +18,8 @@ import { Choices, type Say, SayActions, Tick, useSaid } from "./Session.tsx";
 import { Welcome } from "./Start.tsx";
 
 /** Nobody waits for an optional session: until it is done, it is only possible. */
-const said = (p: WeekItem) =>
-  [p.silence === "optional" && (p.state === "planned" || p.state === "unknown") ? t.program.optional : capital(t.states[p.state]), !isOff(p) && change(p)].filter(Boolean).join(" · ");
+const said = (p: WeekItem, today: string) =>
+  [p.silence === "optional" && p.state === "planned" && stateOf(p, today) === "planned" ? t.program.optional : capital(t.states[stateOf(p, today)]), !isOff(p) && change(p)].filter(Boolean).join(" · ");
 
 /** What there is to do. What will not take place that day stays, smaller, with its reason. */
 function SessionCard({ planned: p, today, say, moved = false }: { planned: WeekItem; today: string; say: Say; moved?: boolean }) {
@@ -26,13 +27,13 @@ function SessionCard({ planned: p, today, say, moved = false }: { planned: WeekI
   if (moved || isOff(p))
     return (
       <a className="off" href={linkTo(p)}>
-        <span><span className="state">{moved ? t.week.moved_to(weekday(p.start)) : said(p)}</span><b>{p.title}</b>{p.why && <span className="note">{p.why}</span>}</span>
+        <span><span className="state">{moved ? t.week.moved_to(weekday(p.start)) : said(p, today)}</span><b>{p.title}</b>{p.why && <span className="note">{p.why}</span>}</span>
         <Icon name="next" />
       </a>
     );
   return (
     <article className="hero">
-      <p className="state"><Dot state={p.state} /> {[said(p), p.time, p.duration].filter(Boolean).join(" · ")}</p>
+      <p className="state"><Dot state={stateOf(p, today)} /> {[said(p, today), p.time, p.duration].filter(Boolean).join(" · ")}</p>
       <h2>{p.title}</h2>
       {(p.why || p.aim || p.content) && <p className="note short">{p.why || p.aim || plain(p.content)}</p>}
       {p.chosen === null && <Choices planned={p} />}
@@ -150,11 +151,11 @@ function Strip({ data, shown, onChoose }: { data: PageData; shown: string; onCho
       {data.week.map(({ day, planned, entries }) => (
         <button
           key={day} onClick={() => onChoose(day)} aria-pressed={day === shown} aria-current={day === data.today ? "date" : undefined}
-          aria-label={`${weekdayDay(day)}, ${[...planned.map((p) => `${p.title} ${t.states[p.state]}`), ...entries.map((e) => e.title)].join(", ") || t.nothing_planned}`}
+          aria-label={`${weekdayDay(day)}, ${[...planned.map((p) => `${p.title} ${t.states[stateOf(p, data.today)]}`), ...entries.map((e) => e.title)].join(", ") || t.nothing_planned}`}
         >
           <span>{weekdayLetter(day)}</span>
           <b>{Number(day.slice(8))}</b>
-          <i>{planned.slice(0, 3).map((p) => <Dot key={`${p.number} ${p.id}`} state={p.state} />)}{!planned.length && entries.slice(0, 3).map((e) => <Dot key={e.id} state="confirmed" />)}</i>
+          <i>{planned.slice(0, 3).map((p) => <Dot key={`${p.number} ${p.id}`} state={stateOf(p, data.today)} />)}{!planned.length && entries.slice(0, 3).map((e) => <Dot key={e.id} state="confirmed" />)}</i>
         </button>
       ))}
       <Span events={data.events} from={data.week[0]!.day} />
@@ -165,7 +166,7 @@ function Strip({ data, shown, onChoose }: { data: PageData; shown: string; onCho
 /** How the week goes, what can still be done in it, and tomorrow. */
 function ThisWeek({ data, isToday, say }: { data: PageData; isToday: boolean; say: Say }) {
   // An optional session only counts once done.
-  const sessions = data.week.flatMap((d) => d.planned).concat(data.this_week).filter((p) => (p.silence === "done" && !isOff(p)) || (p.silence === "optional" && p.state === "confirmed"));
+  const sessions = data.week.flatMap((d) => d.planned).concat(data.this_week).filter((p) => !p.note && ((p.silence === "done" && !isOff(p)) || (p.silence === "optional" && p.state === "confirmed")));
   const [told, supposed] = (["confirmed", "supposed"] as const).map((s) => sessions.filter((p) => p.state === s).length) as [number, number];
   return (
     <section className="rows">
@@ -177,7 +178,7 @@ function ThisWeek({ data, isToday, say }: { data: PageData; isToday: boolean; sa
       )}
       {data.this_week.map((p) => (
         <div key={`${p.number} ${p.id}`}>
-          <a href={linkTo(p)}><Dot state={p.state} /><p><b>{p.title}</b><span className="note">{said(p)}{p.state === "planned" && `, ${t.any_time_until(weekday(p.end))}`}</span></p></a>
+          <a href={linkTo(p)}><Dot state={stateOf(p, data.today)} /><p><b>{p.title}</b><span className="note">{said(p, data.today)}{stateOf(p, data.today) === "planned" && `, ${t.any_time_until(weekday(p.end))}`}</span></p></a>
           <Tick planned={p} today={data.today} say={say} />
         </div>
       ))}

@@ -244,6 +244,13 @@ export const en = {
     instead: (day: string): string => `Instead of ${day}`,
     moved_to: (day: string): string => `Moved to ${day}`,
     adapted: "Adapted",
+    free: "any",
+    free_title: "Whenever you like",
+    any_day: "Any day",
+    between: (from: string, to: string): string => `Any day from ${from} to ${to}`,
+    /** The type of what is planned and is no session. */
+    note: "note",
+    notes_title: "Not to forget",
   },
   day: {
     rest: "Rest day",

@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import type { Planned } from "../../server/data/model.ts";
 import type { Block, Step, Time } from "../../server/training/cards.ts";
 import type { SessionPage, WeekItem } from "../../server/training/session.ts";
+import { lastDay } from "../../server/training/days.ts";
 import { api, amount, capital, dayMonth, shortDay, useApi, weekday } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
 import { daysOf, isDone } from "../lib/week.ts";
@@ -25,7 +26,9 @@ export function useSaid(reload: () => void) {
     // Free within the week: ticked, it takes the day it was done.
     const free = p.start !== p.end && said === "confirmed";
     const { start, end } = p;
-    const days = free ? (end < today ? { start: end, end } : { start: today, end: today }) : said === null && p.id !== null ? moved.current.get(p.id) : undefined;
+    const last = lastDay(p);
+    const done = last < today ? last : today;
+    const days = free ? { start: done, end: done } : said === null && p.id !== null ? moved.current.get(p.id) : undefined;
     // Straight from the program: it takes its place in the calendar now.
     const item = p.id === null ? { title: p.title, type: p.type || p.title, silence: p.silence, start, end, said, ...days } : { id: p.id, said, ...(p.state === "cancelled" ? { why: null } : {}), ...days };
     try {

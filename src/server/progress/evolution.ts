@@ -1,6 +1,6 @@
 import type { Doc } from "../data/model.ts";
 import type { Store } from "../data/store.ts";
-import { label, normal, ofTheTape, watchKey } from "../data/vocabulary.ts";
+import { isNote, label, normal, ofTheTape, watchKey } from "../data/vocabulary.ts";
 import { type ShownView, views } from "../page/views.ts";
 import { addDays, bucketStart, weekStart } from "../time.ts";
 import { lookBacks } from "./lookback.ts";
@@ -34,7 +34,7 @@ async function planAndDone(store: Store, from: string, days: number): Promise<Pl
   const today = await store.today();
   const by = days > 365 ? "month" : "week";
   const first = bucketStart(from, by);
-  const items = (await store.planned(first, today)).filter((p) => p.end >= first && (p.end < today || p.state === "confirmed") && p.state !== "paused" && (p.silence === "done" || (p.silence === "optional" && p.state === "confirmed")));
+  const items = (await store.planned(first, today)).filter((p) => p.end >= first && !isNote(p) && (p.end < today || p.state === "confirmed") && p.state !== "paused" && (p.silence === "done" || (p.silence === "optional" && p.state === "confirmed")));
   const points = [...Map.groupBy(items, (p) => bucketStart(p.end, by))].map(([start, found]) => {
     const live = found.filter((p) => p.state !== "cancelled");
     const lost = found.filter((p) => p.state === "cancelled" && !live.some((x) => normal(x.title) === normal(p.title) && weekStart(x.end) === weekStart(p.end)));
