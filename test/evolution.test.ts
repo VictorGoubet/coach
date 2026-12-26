@@ -60,19 +60,29 @@ test("the period they pick changes the figures, and what the coach says of it", 
   assert.match(await more(store), /look back on the last 365 days\n- 4 sessions/);
 });
 
-test("week after week, what was done next to what was planned, this week left out", async () => {
+test("week after week, what was done next to what was planned, from the first session and before any program", async () => {
   const { store } = await fakeStore();
   const run = (start: string, said?: "not_done") => ({ title: "Course", type: "Course", start, silence: "done" as const, ...(said ? { said } : {}) });
+  const played = (day: string) => ({ type: "tennis", title: "Match", day, measures: [{ name: "durée", value: 60 }] });
+  assert.deepEqual((await rhythm(store)).lines, [{ type: null, weeks: [] }]);
+  await save(store, { measures: [{ name: "durée", unit: "min", daily: "sum" }], entries: [played("2026-12-17")] });
+  const before = await rhythm(store);
+  assert.deepEqual(before.lines[0]!.weeks.map((w) => [w.done, w.agreed, w.over]), [[1, false, true], [0, false, false]], "without a program, what was done shows alone");
   await save(store, {
-    measures: [{ name: "durée", unit: "min", daily: "sum" }],
-    planned: [run("2026-12-01"), run("2026-12-03", "not_done"), run("2026-12-15"), { ...run("2026-12-16"), title: "Nage", type: "natation" }, run("2026-12-22")],
-    entries: [{ type: "tennis", title: "Match", day: "2026-12-17", measures: [{ name: "durée", value: 60 }] }],
+    planned: [run("2026-12-01"), run("2026-12-03", "not_done"), run("2026-12-15"), { ...run("2026-12-16"), title: "Nage", type: "natation" }, run("2026-12-22"), run("2026-12-26")],
+    entries: [played("2026-11-25")],
   });
-  const { lines: [all, ...sports] } = await rhythm(store);
+  const { early, lines: [all, ...sports] } = await rhythm(store);
+  assert.ok(early);
   assert.deepEqual(all, { type: null, weeks: [
-    { start: "2026-11-30", planned: 2, done: 1, supposed: 1 },
-    { start: "2026-12-07", planned: 0, done: 0, supposed: 0 },
-    { start: "2026-12-14", planned: 2, done: 3, supposed: 2 },
+    { start: "2026-11-23", planned: 0, done: 1, supposed: 0, agreed: false, over: true },
+    { start: "2026-11-30", planned: 2, done: 1, supposed: 1, agreed: true, over: true },
+    { start: "2026-12-07", planned: 0, done: 0, supposed: 0, agreed: true, over: true },
+    { start: "2026-12-14", planned: 2, done: 3, supposed: 2, agreed: true, over: true },
+    { start: "2026-12-21", planned: 2, done: 1, supposed: 1, agreed: true, over: false },
   ] });
-  assert.deepEqual(sports.map((x) => [x.type, x.weeks.length]), [["course", 3]], "one week of a sport draws nothing");
+  assert.deepEqual(sports.map((x) => [x.type, x.weeks.length]), [["course", 4], ["tennis", 5], ["natation", 2]]);
+  await save(store, { planned: [run("2026-11-17")] });
+  const later = await rhythm(store);
+  assert.deepEqual([later.early, later.lines[0]!.weeks.at(-1)!.start], [false, "2026-12-14"], "this week would end the curve with a fall");
 });

@@ -36,8 +36,8 @@ interface Props<P extends Point> {
   days: string[];
   told: P[];
   drawn: P[];
-  /** What they aim for at each step, a range or twice the same. */
-  aims: [from: number, to: number][] | null;
+  /** What they aim for at each step, a range or twice the same. Null for a step before there was any aim. */
+  aims: ([from: number, to: number] | null)[] | null;
   /** The side each step is on, or "more" when all that is above the aim is good, and below it bad. */
   judge: ((p: P) => Side) | "more" | null;
   readout: (near: P | null) => { value: string; unit?: string; note: string; said: string | null; side: Side | "" };
@@ -59,7 +59,7 @@ export function Curve<P extends Point>({ days, told, drawn, aims, judge, readout
     return () => observer.disconnect();
   }, []);
 
-  const values = [...(drawn.length ? drawn : told).map((p) => p.value), ...(aims ?? []).flat(), ...(fromZero ? [0] : [])];
+  const values = [...(drawn.length ? drawn : told).map((p) => p.value), ...(aims ?? []).flatMap((a) => a ?? []), ...(fromZero ? [0] : [])];
   const [least, most] = [Math.min(...values), Math.max(...values)];
   const room = (most - least || most || 1) * 0.12;
   const marks = ticks(Math.max(0, least - room), most + room);
@@ -88,13 +88,15 @@ export function Curve<P extends Point>({ days, told, drawn, aims, judge, readout
     const [start, end] = [n ? middle(run[n - 1]!.i, p.i) : x(p.i), n < run.length - 1 ? middle(p.i, run[n + 1]!.i) : x(p.i)];
     return [{ start, end, side: judge(p) }];
   }));
-  const past = { good: (p: P) => p.value > aims![p.i]![1], bad: (p: P) => p.value < aims![p.i]![0] };
+  const past = { good: (p: P) => p.complete && p.value > (aims?.[p.i]?.[1] ?? Infinity), bad: (p: P) => p.complete && p.value < (aims?.[p.i]?.[0] ?? -Infinity) };
   const shades = (["good", "bad"] as const).filter((side) => (judge === "more" ? drawn.some(past[side]) : slices.some((z) => z.side === side)));
-  const range = aims !== null && aims.some(([from, to]) => from < to);
+  const range = aims !== null && aims.some((a) => a && a[0] < a[1]);
   const [from, to] = aims?.[0] ?? [0, 0];
   const edges = range ? [{ edge: () => to, top: y(high), height: y(to) - y(high) }, { edge: () => from, top: y(from), height: y(low) - y(from) }] : [{ edge: (i: number) => aims?.[i]?.[0] ?? 0, top: y(high), height: y(low) - y(high) }];
-  const aimed = (aims ?? []).map(([n], i): At => [x(i), y(n)]);
-  const beside = (side: Side) => `M${aimed[0]}${curve(aimed).join("")}V${y(side === "good" ? high : low)}H${x(0)}z`;
+  const steps = (aims ?? []).flatMap((a, i) => (a ? [{ i, value: a[0], at: [x(i), y(a[0])] as At }] : []));
+  const aimed = steps.map((s) => s.at);
+  const over = steps.filter(({ i }) => drawn.find((p) => p.i === i)?.complete ?? true).map((s) => s.at);
+  const beside = (side: Side) => (over.length ? `M${over[0]}${curve(over).join("")}V${y(side === "good" ? high : low)}H${over[0]![0]}z` : "");
 
   const near = active === null || !told.length ? null : told.reduce((a, p) => (Math.abs(p.i - active) < Math.abs(a.i - active) ? p : a));
   const { value, unit, note, said, side } = readout(near);
@@ -115,9 +117,9 @@ export function Curve<P extends Point>({ days, told, drawn, aims, judge, readout
             <text x={width} y={y(mark) + 4} textAnchor="end">{amount(mark)}</text>
           </g>
         ))}
-        {[0, Math.floor((days.length - 1) / 2), days.length - 1].map((i, n) => <text key={n} x={x(i)} y={HEIGHT - 4} textAnchor={(["start", "middle", "end"] as const)[n]}>{shortDay(days[i]!)}</text>)}
+        {[...new Set([0, Math.floor((days.length - 1) / 2), days.length - 1])].map((i) => <text key={i} x={x(i)} y={HEIGHT - 4} textAnchor={i === 0 ? "start" : i === days.length - 1 ? "end" : "middle"}>{shortDay(days[i]!)}</text>)}
         {range && <rect x={PAD.left} width={right - PAD.left} y={y(to)} height={y(from) - y(to)} className="band" />}
-        {!range && aims && (same(aims.map(([n]) => n)) ? <line x1={PAD.left} x2={right} y1={y(from)} y2={y(from)} className="aim" /> : <path d={`M${aimed[0]}${curve(aimed).join("")}`} className="aim" />)}
+        {!range && aims && aimed.length > 0 && (steps.length === days.length && same(steps.map((s) => s.value)) ? <line x1={PAD.left} x2={right} y1={y(from)} y2={y(from)} className="aim" /> : <path d={aimed.length > 1 ? `M${aimed[0]}${curve(aimed).join("")}` : `M${aimed[0]![0] - 9},${aimed[0]![1]}h18`} className="aim" />)}
         <linearGradient id={`${id}under`} x2="0" y2="1"><stop offset="0" className="tone" /><stop offset="1" className="tone" stopOpacity="0" /></linearGradient>
         <path d={area(() => low)} fill={`url(#${id}under)`} className="under" />
         {shades.flatMap((shade) => edges.map(({ edge, top, height }, i) => (
