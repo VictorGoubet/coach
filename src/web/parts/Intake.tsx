@@ -11,9 +11,24 @@ export const wanted = ({ min, max }: Range, unit: string) => `${max === null ? t
 const HEIGHT = 210;
 const PAD = { top: 12, right: 44, bottom: 26, left: 6 };
 /** Beyond so many days without a word, the line stops. */
-const GAP = 4;
+const GAP = 7;
 /** Of the aim: closer than that, an estimate is on it. */
 const SAME = 0.03;
+type Point = [x: number, y: number];
+/** From each point to the next, a curve that never goes above or below both. */
+function curve(points: Point[]) {
+  const slopes = points.slice(1).map(([x, y], i) => (y - points[i]![1]) / (x - points[i]![0]));
+  const lean = points.map((_, i) => {
+    const [before, after] = [slopes[i - 1], slopes[i]];
+    if (before === undefined || after === undefined) return before ?? after ?? 0;
+    return before * after <= 0 ? 0 : (2 * before * after) / (before + after);
+  });
+  return slopes.map((_, i) => {
+    const [[ax, ay], [bx, by]] = [points[i]!, points[i + 1]!];
+    const third = (bx - ax) / 3;
+    return `C${ax + third},${ay + lean[i]! * third} ${bx - third},${by - lean[i + 1]! * third} ${bx},${by}`;
+  });
+}
 const mean = (values: number[]) => values.reduce((a, x) => a + x, 0) / values.length;
 const inside = (n: number, { min, max }: Range) => n >= min && n <= (max ?? Infinity);
 
@@ -49,7 +64,9 @@ function Against({ days, figure: { key, measure, target, usual, fine, days: eate
   const complete = told.filter((p) => p.complete);
   const aim = target ?? usual;
   const [from, to] = aim ? [aim.min, aim.max ?? aim.min] : [0, 0];
-  const values = [...(complete.length > 1 ? complete : told).map((p) => p.value), ...(aim ? [from, to] : [])];
+  // Today is not over: it would end every curve with a fall.
+  const drawn = told.filter((p) => p.complete || p.i < days.length - 1);
+  const values = [...(drawn.length ? drawn : told).map((p) => p.value), ...(aim ? [from, to] : [])];
   const [least, most] = [Math.min(...values), Math.max(...values)];
   const room = (most - least || most || 1) * 0.12;
   const marks = ticks(Math.max(0, least - room), most + room);
@@ -59,13 +76,15 @@ function Against({ days, figure: { key, measure, target, usual, fine, days: eate
   const y = (n: number) => PAD.top + (bottom - PAD.top) * (1 - (Math.min(high, Math.max(low, n)) - low) / (high - low));
 
   const runs: (typeof told)[] = [];
-  for (const p of complete) {
+  for (const p of drawn) {
     const last = runs.at(-1);
     if (last && p.i - last.at(-1)!.i <= GAP) last.push(p);
     else runs.push([p]);
   }
-  const line = (run: typeof told) => run.map((p) => `${x(p.i)},${y(p.value)}`).join("L");
-  const area = (edge: number) => runs.map((run) => `M${x(run[0]!.i)},${y(edge)}L${line(run)}L${x(run.at(-1)!.i)},${y(edge)}z`).join("");
+  const points = (run: typeof told) => run.map((p): Point => [x(p.i), y(p.value)]);
+  const area = (edge: number) => runs.map((run) => `M${x(run[0]!.i)},${y(edge)}L${points(run)[0]}${curve(points(run)).join("")}L${x(run.at(-1)!.i)},${y(edge)}z`).join("");
+  const line = (whole: boolean) => runs.flatMap((run) => curve(points(run)).map((piece, n) => ((run[n]!.complete && run[n + 1]!.complete) === whole ? `M${points(run)[n]}${piece}` : ""))).join("");
+  const alone = runs.filter((run) => run.length === 1).flat();
   const beyond = (n: number) => {
     const past = !aim ? 0 : n > to ? n - to : n < from ? n - from : 0;
     return Math.abs(past) < SAME * to ? 0 : past;
@@ -73,9 +92,10 @@ function Against({ days, figure: { key, measure, target, usual, fine, days: eate
   const judge = (n: number) => (!beyond(n) || (fine && inside(n, fine)) ? "good" : "bad");
   const middle = (one: number, other: number) => (x(one) + x(other)) / 2;
   // One colour for each day, from halfway since the day before to halfway to the next.
-  const slices = !aim || !fine ? [] : runs.flatMap((run) => run.map((p, n) => {
+  const slices = !aim || !fine ? [] : runs.flatMap((run) => run.flatMap((p, n) => {
+    if (!p.complete) return [];
     const [start, end] = [n ? middle(run[n - 1]!.i, p.i) : x(p.i), n < run.length - 1 ? middle(p.i, run[n + 1]!.i) : x(p.i)];
-    return { start, end, side: judge(p.value) };
+    return [{ start, end, side: judge(p.value) }];
   }));
   const shades = (["good", "bad"] as const).filter((side) => slices.some((z) => z.side === side));
 
@@ -90,7 +110,7 @@ function Against({ days, figure: { key, measure, target, usual, fine, days: eate
     setActive(Math.round(((at - PAD.left - 5) / (right - PAD.left - 10)) * (days.length - 1)));
   };
   return (
-    <div ref={box} className="chart against">
+    <div ref={box} className={`chart against ${key ?? ""}`}>
       <p className="readout">
         <strong>{value === null ? "–" : about(value)} <small>{measure.unit}</small></strong>
         <span>{near ? shortDay(near.day) : value === null ? t.nutrition.no_average : t.nutrition.a_day}{near && !near.complete ? `, ${t.nutrition.part.toLowerCase()}` : ""}<b className={judged}>{(!near || near.complete) && said}</b></span>
@@ -104,6 +124,8 @@ function Against({ days, figure: { key, measure, target, usual, fine, days: eate
         ))}
         {[0, Math.floor((days.length - 1) / 2), days.length - 1].map((i, n) => <text key={i} x={x(i)} y={HEIGHT - 4} textAnchor={(["start", "middle", "end"] as const)[n]}>{shortDay(days[i]!.day)}</text>)}
         {aim && (from < to ? <rect x={PAD.left} width={right - PAD.left} y={y(to)} height={y(from) - y(to)} className="band" /> : <line x1={PAD.left} x2={right} y1={y(from)} y2={y(from)} className="aim" />)}
+        <linearGradient id={`${id}under`} x2="0" y2="1"><stop offset="0" className="tone" /><stop offset="1" className="tone" stopOpacity="0" /></linearGradient>
+        <path d={area(low)} fill={`url(#${id}under)`} className="under" />
         {shades.flatMap((side) => [{ edge: to, top: y(high), height: y(to) - y(high) }, { edge: from, top: y(from), height: y(low) - y(from) }].map(({ edge, top, height }, i) => (
           <g key={`${side}${i}`}>
             <clipPath id={`${id}${side}${i}`}>{slices.filter((z) => z.side === side).map((z) => <rect key={z.start} x={z.start} width={z.end - z.start} y={top} height={height} />)}</clipPath>
@@ -111,13 +133,14 @@ function Against({ days, figure: { key, measure, target, usual, fine, days: eate
           </g>
         )))}
         {near && <line x1={x(near.i)} x2={x(near.i)} y1={PAD.top} y2={bottom} className="axis" />}
-        <path className="line" d={runs.map((run) => `M${line(run)}`).join("")} />
-        {told.map((p) => <circle key={p.i} cx={x(p.i)} cy={y(p.value)} r={p === near ? 5 : p.complete ? 3 : 2.6} className={p.complete ? "full" : "hollow"} />)}
+        <path className="line part" d={line(false)} />
+        <path className="line" d={line(true)} />
+        {[...alone, ...(near ? [near] : [])].map((p, n) => <circle key={n} cx={x(p.i)} cy={y(p.value)} r={p === near ? 5 : 3} className={p.complete ? "full" : "full part"} />)}
       </svg>
       <p className="legend">
         {complete.length > 0 && <span><i className="key eaten-line" /> {t.nutrition.eaten}</span>}
         {aim && <span><i className={`key ${from < to ? "band" : "aim"}`} /> {t.nutrition[target ? "target" : "usual"](wanted(aim, measure.unit))}</span>}
-        {told.some((p) => !p.complete) && <span><i className="key hollow" /> {t.nutrition.part}</span>}
+        {drawn.some((p) => !p.complete) && <span><i className="key part" /> {t.nutrition.part}</span>}
         {shades.map((side) => <span key={side}><i className={`key ${side}`} /> {t.nutrition.sides[side]}</span>)}
       </p>
       {burned.length > 0 && <p className="note">{t.nutrition.burn(`${about(mean(burned))} ${measure.unit}`)}</p>}
