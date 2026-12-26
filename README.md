@@ -16,12 +16,13 @@ Coach turns the AI agent you already use into your sports and nutrition coach. Y
 
 - **A coach**: instructions that teach your agent the job and, most of all, a knowledge base drawn from [about 500 scientific papers](knowledge/README.md).
 - **Tools for the coach**: a database it uses as a notebook, so nothing is lost across conversations and years, and your real data from your devices (Garmin for now). Your sessions, sleep and heart rate sync by themselves.
-- **A dashboard for you**: today's session step by step, your plan and what changed in it, your progress, your full history, a check-up of your body, and everything the coach knows about you, which you can correct. It works on your phone too.
+- **A dashboard for you**: today's session step by step, your plan and what changed in it, what you eat next to your targets, your progress, your full history, a check-up of your body, and everything the coach knows about you, which you can correct. It works on your phone too.
 
 <p align="center">
-  <img src="docs/images/today.png" alt="Today's session, and how the goal is going" width="32%" />
-  <img src="docs/images/program.png" alt="The week, with one session moved because of a late day at work" width="32%" />
-  <img src="docs/images/progress.png" alt="Progress on the bench press over three months" width="32%" />
+  <img src="docs/images/today.png" alt="What the coach decided this morning, and today's session" width="24%" />
+  <img src="docs/images/program.png" alt="The week, with one session moved because of a late day at work" width="24%" />
+  <img src="docs/images/nutrition.png" alt="What was eaten today, next to the targets" width="24%" />
+  <img src="docs/images/progress.png" alt="Progress on the bench press over three months" width="24%" />
 </p>
 
 ## Quick start
