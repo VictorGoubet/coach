@@ -214,7 +214,10 @@ export const en = {
     meals: "Meals",
     aim: (range: string, agreed: boolean) => `${agreed ? "target" : "guide"} ${range}`,
     detail: "Details",
-    plan: "What you agreed on",
+    tabs: { day: "Day", plan: "Plan" },
+    each_day: "Every day",
+    advised: "usual advice",
+    no_plan: "No plan yet. Tell your coach what you want, and they will suggest one.",
     a_day: "a day on average",
     no_average: "No complete day yet. Tell your coach when you have told everything.",
     /** How the coach names what a meal is made of. */

@@ -6,7 +6,6 @@ import { capital, localToday, shortDay, useApi } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
 
 import { During } from "../parts/Events.tsx";
-import { Goals } from "../parts/Goals.tsx";
 import { ANY, DayMark, SessionRows, about } from "../parts/SessionRows.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Alert, Waiting } from "../ui/State.tsx";
@@ -55,7 +54,6 @@ function Base() {
           ))}
         </section>
       ))}
-      {data !== undefined && <Goals />}
       {data === null && <section><h3>{t.program.empty_title}</h3><p>{t.program.empty}</p></section>}
       {data && (
         <>

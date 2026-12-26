@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Body, Profile } from "../../server/progress/profile.ts";
 import { amount, capital, useApi } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
+import { Goals } from "../parts/Goals.tsx";
 import { Silhouette, shapeOf } from "../parts/Silhouette.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Waiting } from "../ui/State.tsx";
@@ -32,6 +33,7 @@ export function Me() {
               </section>
             )}
           </div>
+          <Goals />
           <LatestPhotos quiet={data.minor || !data.person.body} />
           {data.person.body && !data.minor && asked.length > 0 && (
             <section>

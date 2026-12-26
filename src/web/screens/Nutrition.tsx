@@ -13,7 +13,7 @@ const WEEK = 7;
 const since = (days: NutritionDay[], figures: Eaten[]) => days.slice(Math.min(days.findIndex((d) => figures.some((f) => f.days[d.day])), days.length - WEEK));
 
 /** What they told of what they eat. The coach does the counting: nothing is typed here. */
-export function Nutrition() {
+export function Nutrition({ plan: planned }: { plan: boolean }) {
   const { data, error, reload } = useApi<Found>("nutrition");
   const [chosen, setChosen] = useKept<string | null>("nutrition", null);
   const [back, setBack] = useKept("nutrition weeks", 0);
@@ -27,6 +27,13 @@ export function Nutrition() {
         <section className="nothing"><Icon name="nutrition" /><h2>{t.nutrition.none}</h2><p className="note">{t.nutrition.empty}</p></section>
       </>
     );
+  const tabs = (
+    <div className="segments" role="group">
+      <a href="#nutrition" aria-current={!planned}>{t.nutrition.tabs.day}</a>
+      <a href="#diet" aria-current={planned}>{t.nutrition.tabs.plan}</a>
+    </div>
+  );
+  if (planned) return <><header className="turn"><div><p>{t.nutrition.each_day}</p><h1>{t.tabs.nutrition}</h1></div></header>{tabs}<Plan found={data} reload={reload} /></>;
   const shown = days.find((d) => d.day === (chosen ?? today))!;
   const monday = addDays(weekStart(today), -WEEK * back);
   const strip = Array.from({ length: WEEK }, (_, i) => addDays(monday, i));
@@ -48,6 +55,7 @@ export function Nutrition() {
         <button aria-label={t.nutrition.earlier} disabled={addDays(monday, -WEEK) < days[0]!.day} onClick={() => move(1)}><Icon name="back" /></button>
         <button aria-label={t.nutrition.later} disabled={!back} onClick={() => move(-1)}><Icon name="next" /></button>
       </header>
+      {tabs}
 
       <div className="week">
         {strip.map((day) => {
@@ -89,7 +97,26 @@ export function Nutrition() {
 
       {drawn.length > 0 && <><h2 className="group">{t.nutrition.by_day}</h2><Intake days={since(days, drawn)} figures={drawn} quiet={quiet} /></>}
       {counted.length > 0 && figures.some((f) => f.usual) && <Balanced balance={shown.balance ?? week} of={shown.balance ? "day" : "week"} />}
-      {plan && <><h2 className="group">{t.nutrition.plan}</h2><section><Correctable doc={plan} onChange={reload} brief="undated" /></section></>}
+    </>
+  );
+}
+
+/** What they agreed to eat, whatever the day: what to aim for, then the rest in words. */
+function Plan({ found: { figures, plan }, reload }: { found: Found; reload: () => void }) {
+  const aims = figures.filter((f) => f.usual);
+  return (
+    <>
+      {aims.length > 0 && (
+        <section className="aims">
+          {aims.map((f) => (
+            <p key={f.measure.id}>
+              <span>{measureName({ ...f.measure, key: null })}{!f.target && <small>{t.nutrition.advised}</small>}</span>
+              <b>{wanted(f.usual!, f.measure.unit)}</b>
+            </p>
+          ))}
+        </section>
+      )}
+      {plan ? <section><h3>{plan.title}</h3><Correctable doc={plan} onChange={reload} /></section> : !aims.some((f) => f.target) && <section><p className="note">{t.nutrition.no_plan}</p></section>}
     </>
   );
 }

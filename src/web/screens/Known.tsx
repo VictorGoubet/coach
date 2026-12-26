@@ -14,7 +14,7 @@ export function Known() {
   const [archives, setArchives] = useState(false);
   const isArchive = (d: Doc) => !d.active || d.load === "search";
   const order = { always: 0, session: 1, search: 2 };
-  // The goal is in Program, where they are in Me, what they eat in Nutrition.
+  // The goal and where they are stand in Me, what they eat in Nutrition.
   const elsewhere = new Set(["goal", "assessment", "nutrition"].map((kind) => data?.findLast((d) => d.active && d.kind.toLowerCase() === kind)?.id));
   const listed = (data ?? []).filter((d) => !elsewhere.has(d.id) && d.kind.toLowerCase() !== "look_back");
   const shown = listed.filter((d) => archives || !isArchive(d)).sort((a, b) => order[a.load] - order[b.load] || a.id - b.id);
