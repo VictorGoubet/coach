@@ -247,6 +247,8 @@ export const en = {
     times: (n: number): string => `${n} times`,
     /** The type of what is planned and is no session. */
     note: "note",
+    /** Words of a type that make it no session, whoever chose them. */
+    asides: ["note", "photo", "photos", "measurement", "measurements", "measures", "weighing", "reminder", "errand", "purchase"],
     notes_title: "Not to forget",
   },
   day: {

@@ -120,19 +120,15 @@ function Sessions({ next }: { next: boolean }) {
   const { data, error } = useApi<Awaited<ReturnType<typeof lived>>>(next ? "week?next=1" : "week");
   const [chosen, setChosen] = useState("");
   if (!data) return <Waiting data={data} error={error} />;
-  const types = [...Map.groupBy(data.items.filter((x) => x.type && !x.note), (x) => x.type.toLowerCase())];
+  const types = [...Map.groupBy(data.items.filter((x) => x.type), (x) => x.type.toLowerCase())];
   const items = data.items.filter((x) => !chosen || x.type.toLowerCase() === chosen);
-  const sessions = items.filter((x) => !x.note);
-  const groups = [
-    ...Map.groupBy(sessions, (x) => x.agreed?.group ?? ""),
-    [t.week.notes_title, items.filter((x) => x.note)] as const,
-  ].filter(([, found]) => found.length);
+  const groups = [...Map.groupBy(items, (x) => x.agreed?.group ?? "")];
   return (
     <>
       <p className="lead">{[t.range(shortDay(data.from), shortDay(addDays(data.from, 6))), data.program && (data.adjusted ? t.week.adjusted : t.week.as_usual)].filter(Boolean).join(" · ")}</p>
       {types.length > 1 && data.items.length > MANY && (
         <div className="chips">
-          {[["", data.items.filter((x) => !x.note)] as const, ...types].map(([type, found]) => <button key={type} aria-pressed={chosen === type} onClick={() => setChosen(type)}>{type ? capital(found[0]!.type) : t.all} <small>{found.length}</small></button>)}
+          {[["", data.items] as const, ...types].map(([type, found]) => <button key={type} aria-pressed={chosen === type} onClick={() => setChosen(type)}>{type ? capital(found[0]!.type) : t.all} <small>{found.length}</small></button>)}
         </div>
       )}
       <Alert>{error}</Alert>
@@ -140,7 +136,7 @@ function Sessions({ next }: { next: boolean }) {
       {groups.map(([name, found]) => (
         <section key={name} className="sessions">
           {name && <h3>{name}</h3>}
-          <SessionRows items={found} monday={data.from} today={data.today} />
+          <SessionRows items={found} monday={data.from} today={data.today} mark />
         </section>
       ))}
       <During from={data.from} today={data.today} />

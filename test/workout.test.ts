@@ -217,7 +217,7 @@ test("the coach sees the picture an exercise has, next to others close to it", a
 });
 
 test("what was done is told apart from what was said, whatever the sport", async () => {
-  const { store } = await fakeStore();
+  const { store, ids } = await fakeStore();
   const day = "2026-12-22";
   await save(store, {
     measures: [{ name: "rounds", unit: "", daily: "sum" }, { name: "calories", unit: "kcal", daily: "sum" }, { name: "weight", unit: "kg", daily: "mean" }],
@@ -230,6 +230,9 @@ test("what was done is told apart from what was said, whatever the sport", async
   const { entries } = (await page(store)).week.find((d) => d.day === day)!;
   assert.deepEqual(entries.filter((e) => e.activity).map((e) => e.title).sort(), ["Sparring", "Wall"]);
   assert.deepEqual((await lived(store)).items.filter((x) => x.start === day && x.start === x.end).map((x) => [x.title, x.state]).sort(), [["Sparring", "confirmed"], ["Wall", "confirmed"]], "the program shows it too");
+  const [photo] = ids(await save(store, { planned: [{ title: "Front and side", type: "photo", start: day, silence: "optional" }] }), "planned");
+  await save(store, { entries: [{ type: "photo", title: "Front and side", day, planned_id: photo! }, { type: "body", title: "Tape", day, measures: [1, 2].map((group) => ({ name: "weight", value: 70, group })) }] });
+  assert.deepEqual((await lived(store)).items.filter((x) => x.start === day && x.start === x.end).map((x) => x.title).sort(), ["Sparring", "Wall"], "a photo or a tape measure is no session");
   assert.equal((await lived(store, "2026-12-28")).items.some((x) => x.entry_id !== null), false);
   await save(store, { planned: [{ title: "Run", type: "running", start: "2026-12-21", end: "2026-12-27", silence: "done" }] });
   const { id } = (await lived(store)).items.find((x) => x.title === "Run")!;

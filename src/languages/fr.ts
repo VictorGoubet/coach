@@ -254,6 +254,7 @@ export const fr: Texts = {
     times: (n) => `${n} fois`,
     /** The type of what is planned and is no session. */
     note: "note",
+    asides: ["note", "photo", "photos", "mensuration", "mensurations", "mesure", "mesures", "pesée", "rappel", "achat"],
     notes_title: "À ne pas oublier",
   },
   day: {

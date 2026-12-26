@@ -1,25 +1,29 @@
 import type { AgreedSession } from "../../server/data/model.ts";
-import { dayNumber } from "../../server/time.ts";
+import { addDays, dayNumber } from "../../server/time.ts";
 import { possibleDays, stateOf } from "../../server/training/days.ts";
 import type { Lived } from "../../server/training/done.ts";
-import { capital, shortWeekday, spoken, weekday } from "../lib/client.ts";
+import { capital, shortWeekday, spoken, weekday, weekdayDay } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
 import { dayAt, isDone, linkTo } from "../lib/week.ts";
 import { says } from "../lib/words.ts";
 import { Icon } from "../ui/Icon.tsx";
 
-/** What has fewer days to choose from comes first. */
-const rank = (x: Lived, monday: string) => {
+/** Where it stands in the week: what is still to do is not behind. What has fewer days to choose from comes first. */
+const rank = (x: Lived, monday: string, today: string) => {
   const days = possibleDays(x, monday);
-  return days.length === 7 ? 99 : dayNumber(days[0]!) * 10 + days.length;
+  const left = stateOf(x, today) === "planned" ? days.filter((day) => day >= today) : [];
+  return days.length === 7 ? 99 : dayNumber((left[0] ?? days[0])!) * 10 + days.length;
 };
 /** The same thing to do several times over the same days is one line. */
 const sameAs = (x: Lived) => (x.start === x.end ? `${x.number} ${x.id} ${x.entry_id} ${x.start}` : [x.title, x.start, x.end, x.state, x.why].join("|"));
 
-/** The sessions of a week, the same line on every screen. */
-export function SessionRows({ items, monday, today }: { items: Lived[]; monday: string; today: string }) {
-  const sorted = items.toSorted((a, b) => rank(a, monday) - rank(b, monday));
-  return [...Map.groupBy(sorted, sameAs)].map(([key, same]) => <Row key={key} item={same[0]!} times={same.length} monday={monday} today={today} />);
+/** The sessions of a week, the same line on every screen. `mark` says where today is among them. */
+export function SessionRows({ items, monday, today, mark = false }: { items: Lived[]; monday: string; today: string; mark?: boolean }) {
+  const placed = items.map((item) => ({ item, at: rank(item, monday, today) })).toSorted((a, b) => a.at - b.at);
+  const rows = [...Map.groupBy(placed, (x) => sameAs(x.item))].map(([key, same]) => ({ at: same[0]!.at, row: <Row key={key} item={same[0]!.item} times={same.length} monday={monday} today={today} /> }));
+  if (!mark || today < monday || today > addDays(monday, 6)) return rows.map((x) => x.row);
+  const past = rows.filter((x) => x.at < dayNumber(today) * 10);
+  return [...past.map((x) => x.row), <p key="today" className="now"><b>{t.today}</b> {weekdayDay(today)}</p>, ...rows.slice(past.length).map((x) => x.row)];
 }
 
 export const about = (s: Pick<AgreedSession, "title" | "type" | "optional" | "when" | "duration" | "times">, size: number) =>

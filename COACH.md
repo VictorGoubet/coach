@@ -239,7 +239,7 @@ no `was` adds one (`after` says where). `was` can also name one of an `or`: only
 - The `measures` of a planned item are the **volume counted without news**: duration, distance. Sets go in `exercises`, problems or
   target paces in `content`, one line "- what: how much" each.
 - **One session, one planned item.** Three outings "whenever they want" make three items from Monday to Sunday.
-- **What is no session** (a photo to take, shoes to order) is a planned item of type "note", `silence: optional`, with a `why` that says what it is for and why then. It is kept apart, under "Not to forget" ("À ne pas oublier"), and counts for nothing. A question for them is an `ask_on`, never a planned item.
+- **What is no session** (a photo to take, shoes to order) is a planned item of type "note", `silence: optional`, with a `why` that says what it is for and why then. It never shows among the sessions: Today has it that day, under "Not to forget" ("À ne pas oublier"), and it counts for nothing. The same goes for body measurements: their own type, never a session. A question for them is an `ask_on`, never a planned item.
 - **`cancelled` before the day, `not_done` once it is past**, with a linked note for the reason if needed. Done after all: set `said` back to `null` and link the entry.
 
 ## Computing

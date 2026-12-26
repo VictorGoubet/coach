@@ -52,7 +52,7 @@ function DoneCard({ entry: e }: { entry: Carded }) {
 }
 
 /** What was noted that day. What answers a planned item already shows with it. */
-const beside = ({ planned, entries }: PageData["week"][number]) => entries.filter((e) => !planned.some((p) => p.id !== null && p.id === e.planned_id));
+const beside = ({ planned, entries }: PageData["week"][number]) => entries.filter((e) => !planned.some((p) => !p.note && p.id !== null && p.id === e.planned_id));
 
 const isOpen = (p: WeekItem, today: string) =>
   stateOf(p, today) === "planned" && possibleDays(p, weekStart(today)).includes(today);
@@ -89,8 +89,11 @@ export function Today() {
   const activities = extra.filter((e) => e.activity);
   const notes = extra.filter((e) => !e.activity);
   // Not only that day: a line each, as in the program.
-  const free = isToday ? data.this_week.filter((p) => isOpen(p, data.today)) : [];
-  const empty = !shown.planned.length && !free.length && !activities.length;
+  const open = isToday ? data.this_week.filter((p) => isOpen(p, data.today)) : [];
+  const free = open.filter((p) => !p.note);
+  const sessions = shown.planned.filter((p) => !p.note);
+  const reminders = [...shown.planned, ...open].filter((p) => p.note && p.state === "planned");
+  const empty = !sessions.length && !free.length && !activities.length;
   return (
     <>
       <header>
@@ -106,13 +109,14 @@ export function Today() {
 
       <div key={shown.day} className="agenda">
         {isToday && data.morning && !data.morning.undone && <Decided morning={data.morning} reload={reload} />}
-        {shown.planned.map((p) => {
+        {sessions.map((p) => {
           const entry = shown.entries.find((e) => p.id !== null && e.planned_id === p.id);
           return entry ? <DoneCard key={entry.id} entry={entry} /> : <SessionCard key={`${p.number} ${p.id}`} planned={p} today={data.today} say={say} />;
         })}
         {activities.map((e) => <DoneCard key={e.id} entry={e} />)}
         {free.length > 0 && <section className="sessions"><SessionRows items={free} monday={data.week[0]!.day} today={data.today} /></section>}
         {empty && shown.day >= data.today && !(isToday && data.active_today) && <div className="off"><span><b>{t.day.rest}</b></span></div>}
+        {reminders.length > 0 && <section className="sessions"><h3>{t.week.notes_title}</h3><SessionRows items={reminders} monday={data.week[0]!.day} today={data.today} /></section>}
       </div>
 
       {empty && !notes.length && shown.day < data.today && <section><p className="note">{t.nothing_noted}</p></section>}
