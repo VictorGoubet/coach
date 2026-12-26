@@ -6,6 +6,7 @@ import { addDays, weekStart } from "../../server/time.ts";
 import type { WeekItem } from "../../server/training/session.ts";
 import { possibleDays, stateOf } from "../../server/training/days.ts";
 import { api, capital, dayMonth, spoken, useApi, useKept, weekday, weekdayDay, weekdayLetter } from "../lib/client.ts";
+import { changed } from "../lib/answers.ts";
 import { t } from "../lib/language.ts";
 import { linkTo } from "../lib/week.ts";
 import { plain } from "../lib/words.ts";
@@ -68,7 +69,7 @@ function useSync(sources: SourceStatus[] | undefined, reload: () => void) {
   const synced = sources?.some((s) => s.connected) ? freshness(sources) : undefined;
   useEffect(() => {
     if (synced === undefined) return;
-    const sync = () => api<SourceStatus[]>("sources/sync", { method: "POST" }).then((s) => freshness(s) !== synced && reload(), () => {});
+    const sync = () => api<SourceStatus[]>("sources/sync", { method: "POST" }).then((s) => freshness(s) !== synced && (changed(api), reload()), () => {});
     void sync();
     if (!filling) return;
     const timer = setInterval(sync, 125_000);

@@ -148,6 +148,7 @@ export function createApp(database: Database, credentials: Credentials, options:
   app.post("/api/logout", async (c) => {
     await withAuth((auth) => auth.logout(getCookie(c, COOKIE) ?? ""));
     deleteCookie(c, COOKIE, COOKIE_OPTIONS);
+    c.header("Clear-Site-Data", '"cache"');
     return c.json({ ok: true });
   });
 
@@ -253,7 +254,8 @@ export function createApp(database: Database, credentials: Credentials, options:
   });
   app.get("/api/photos/:id/file", async (c) => {
     const { mime, bytes } = await c.get("store").readPhoto(number(c, "id"));
-    return c.body(new Uint8Array(bytes), 200, { "Content-Type": mime });
+    // A photo never changes. The browser lets go of it as the nightly copies do.
+    return c.body(new Uint8Array(bytes), 200, { "Content-Type": mime, "Cache-Control": "private, max-age=2592000, immutable" });
   });
 
   // --- for the page ---

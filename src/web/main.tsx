@@ -1,7 +1,8 @@
 import { StrictMode, useEffect, useReducer, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Person } from "../server/data/model.ts";
-import { startAfresh, useApi } from "./lib/client.ts";
+import { askAhead, changed } from "./lib/answers.ts";
+import { api, startAfresh, useApi } from "./lib/client.ts";
 import { setLanguage, t } from "./lib/language.ts";
 import { Known } from "./screens/Known.tsx";
 import { Me } from "./screens/Me.tsx";
@@ -61,6 +62,14 @@ function Pages({ onSignOut }: { onSignOut: () => void }) {
   useEffect(() => {
     if (person) setLanguage(person.language);
   }, [person]);
+  // Told to the coach meanwhile, it is there whichever tab they open.
+  useEffect(() => {
+    const onReturn = () => document.visibilityState === "visible" && changed(api);
+    askAhead(api);
+    // Before the screens ask again themselves.
+    document.addEventListener("visibilitychange", onReturn, true);
+    return () => document.removeEventListener("visibilitychange", onReturn, true);
+  }, []);
   useEffect(() => {
     const onTab = () => {
       const next = currentScreen();

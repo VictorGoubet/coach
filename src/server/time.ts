@@ -2,16 +2,22 @@
 
 const DAY_MS = 86_400_000;
 
+/** Slow to make, and there are only so many time zones. */
+const formats = new Map<string, Intl.DateTimeFormat>();
 function parts(at: Date, tz: string): Record<string, string> {
-  const format = new Intl.DateTimeFormat("en-CA", {
-    timeZone: tz,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  });
+  let format = formats.get(tz);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-CA", {
+      timeZone: tz,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    formats.set(tz, format);
+  }
   return Object.fromEntries(format.formatToParts(at).map((p) => [p.type, p.value]));
 }
 

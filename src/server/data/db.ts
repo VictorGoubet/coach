@@ -12,12 +12,15 @@ interface Connection {
 export class Db {
   private readonly connection: Connection;
   private depth = 0;
+  /** How many times something may have changed: what was read before is then out of date. */
+  changes = 0;
 
   constructor(connection: Connection) {
     this.connection = connection;
   }
 
   async all<T = Record<string, unknown>>(sql: string, ...args: Value[]): Promise<T[]> {
+    if (/\b(INSERT|UPDATE|DELETE|ROLLBACK)\b/i.test(sql)) this.changes++;
     let n = 0;
     // Postgres cannot store the NUL character, and one in a message must not block it for ever.
     const clean = args.map((a) => (typeof a === "string" ? a.replaceAll("\0", "") : a));

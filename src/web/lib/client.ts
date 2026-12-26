@@ -1,8 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { type ErrorCode, LANGUAGES, type WatchKey } from "../../languages/index.ts";
+import { ask, changed, forgetAnswers, listen, openOn, recall } from "./answers.ts";
 import { t } from "./language.ts";
 
+export { localToday } from "./day.ts";
+/** These say who is there, and change nothing of what the screens show. */
+const SIGN_IN = ["login", "start", "key"];
+
 export async function api<T>(path: string, init?: { method: string; body?: unknown }): Promise<T> {
+  if (path === "logout") forgetAnswers();
   const body = init?.body;
   let response: Response;
   try {
@@ -14,31 +20,38 @@ export async function api<T>(path: string, init?: { method: string; body?: unkno
   } catch {
     throw new Error(t.errors.offline);
   }
-  if (response.ok) return response.json() as Promise<T>;
+  if (response.ok) {
+    if (init && path !== "sources/sync" && path !== "logout" && !SIGN_IN.includes(path)) changed(api);
+    return response.json() as Promise<T>;
+  }
   const error = await response.json().catch(() => ({}));
-  if (response.status === 401 && !["login", "start", "key"].includes(path)) window.dispatchEvent(new Event("signed-out"));
+  if (response.status === 401 && !SIGN_IN.includes(path)) {
+    forgetAnswers();
+    window.dispatchEvent(new Event("signed-out"));
+  }
   throw new Error(t.errors[(error as { code?: ErrorCode }).code ?? "unknown"]);
 }
 
-/** Loads on mount and again each time the person comes back to the page. An answer that comes after the path changed is dropped. */
+/** Shows what is already known at once, asks again on mount and each time the person comes back to the page. Until a new path answers, the old one stays. */
 export function useApi<T>(path: string) {
-  const [state, setState] = useState<{ path?: string; data?: T; error?: string }>({});
-  const wanted = useRef(path);
-  wanted.current = path;
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  const [failed, setFailed] = useState<{ path: string; error: string }>();
+  useState(() => openOn(path));
+  const last = useRef<{ path: string; data: T }>(undefined);
+  const known = recall(path);
+  if (known) last.current = { path, data: known.data as T };
   const reload = useCallback(() => {
-    const answer = (next: (old: typeof state) => typeof state) => wanted.current === path && setState(next);
-    api<T>(path).then(
-      (data) => answer(() => ({ path, data })),
-      (error: Error) => answer((old) => ({ ...(old.path === path ? old : { path }), error: error.message })),
-    );
+    ask(path, api).then(() => setFailed(undefined), (error: Error) => setFailed({ path, error: error.message }));
   }, [path]);
   useEffect(() => {
+    const stop = listen(path, redraw);
     reload();
     const onReturn = () => document.visibilityState === "visible" && reload();
     document.addEventListener("visibilitychange", onReturn);
-    return () => document.removeEventListener("visibilitychange", onReturn);
-  }, [reload]);
-  return { ...state, reload };
+    return () => (stop(), document.removeEventListener("visibilitychange", onReturn));
+  }, [path, reload]);
+  const error = failed?.path === path ? failed.error : undefined;
+  return { data: error !== undefined && last.current?.path !== path ? undefined : last.current?.data, error, reload };
 }
 
 /** What was chosen on a screen, found again on the way back from what it opened. A tab starts afresh. */
@@ -48,9 +61,6 @@ export function useKept<T>(name: string, initial: T) {
   const [value, setValue] = useState<T>(() => (kept.has(name) ? (kept.get(name) as T) : initial));
   return [value, (next: T) => (kept.set(name, next), setValue(next))] as const;
 }
-
-/** Where the person is, not in UTC. */
-export const localToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 
 const formatDay = (options: Intl.DateTimeFormatOptions) => {
   const formats = new Map<string, Intl.DateTimeFormat>();

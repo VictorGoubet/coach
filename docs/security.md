@@ -26,5 +26,8 @@ If the **key** may have leaked, change `COACH_TOKEN` on Vercel, redeploy, then `
 ## Notifications
 Off until you turn them on. The text goes through the service of your browser, encrypted: it cannot read it. It shows on your locked screen, like any other: your phone can hide its content.
 
+## What stays on your device
+So that the page opens at once, your browser keeps what the tabs last showed, until the next day, and your photos for 30 days. Sign out, in the settings, and all of it goes: do it on a device that is not yours.
+
 ## What is erased
 It leaves the page right away, Neon's history within 6 hours, and the nightly copies within 30 days. The conversation itself is deleted in the tool where it took place.

@@ -113,9 +113,12 @@ export class Auth {
     return failures.mine > mine || failures.total > total;
   }
 
+  /** On every request, so in one go: the hash is the one of `sessionHash`. */
   async checkSession(session: string): Promise<boolean> {
     const found = await this.db.get(
-      "SELECT 1 FROM web_session WHERE hash = ? AND expires_at > ?", await this.sessionHash(session), this.clock().toISOString(),
+      `SELECT 1 FROM web_session WHERE expires_at > ?
+         AND hash = encode(sha256(convert_to(?::text || ':' || coalesce((SELECT hash FROM page_password), ?::text), 'UTF8')), 'hex')`,
+      this.clock().toISOString(), session, this.credentials.password ?? null,
     );
     return found !== undefined;
   }

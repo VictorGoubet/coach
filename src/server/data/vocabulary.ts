@@ -37,10 +37,12 @@ export const ALL_DAY: (WatchKey | null)[] = [...NIGHT, "resting_heart_rate", "bo
 
 /** Which of the watch's figures a measure holds, whatever the language it was named in. */
 export const watchKey = (m: MeasureRow): WatchKey | null => {
-  const names = new Set([m.name, ...m.aliases].map(normal));
-  const known = (key: WatchKey) => LANGUAGE_CODES.some((l) => [false, true].some((suffixed) => names.has(normal(watchName({ key }, l, suffixed).name))));
-  return (Object.keys(LANGUAGES.en.watch.measures) as WatchKey[]).find(known) ?? null;
+  const found = [m.name, ...m.aliases].flatMap((name) => RANKS.get(normal(name)) ?? []);
+  return found.length ? WATCH_KEYS[Math.min(...found)]! : null;
 };
+const WATCH_KEYS = Object.keys(LANGUAGES.en.watch.measures) as WatchKey[];
+/** Every name of each figure, the first one that claims a name keeping it. */
+const RANKS = new Map(WATCH_KEYS.flatMap((key, i) => LANGUAGE_CODES.flatMap((l) => [false, true].map((suffixed) => [normal(watchName({ key }, l, suffixed).name), i] as const))).toReversed());
 
 /** The domain of the lengths of a body that hardly move: kept together on Me, and drawn nowhere. */
 const TAPE = "body";

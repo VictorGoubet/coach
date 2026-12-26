@@ -1,6 +1,6 @@
 import type { LifeEvent, MeasureRow, Target } from "../data/model.ts";
 import { type Reduction, type StatsInput, parse, statsSchema } from "../data/schemas.ts";
-import { type Store, COUNTS } from "../data/store.ts";
+import { type Store, type Told } from "../data/store.ts";
 import { label, ofTheTape } from "../data/vocabulary.ts";
 import { addDays, bucketStart, diffDays } from "../time.ts";
 
@@ -65,19 +65,14 @@ const combine = (items: Pick<Contribution, "value" | "low" | "high" | "estimated
 });
 
 async function contributions(store: Store, measureId: number, from: string, to: string, type?: string, checked = false): Promise<Contribution[]> {
-  type Row = { day: string; value: number; low: number | null; high: number | null; estimated?: boolean };
-  const told = await store.db.all<Row>(
-    `SELECT e.day, v.value, v.low, v.high, e.estimated OR coalesce(v.guessed, false) AS estimated FROM measure_value v JOIN entry e ON e.id = v.entry_id
-     WHERE v.measure_id = ? AND ${COUNTS} AND ${await store.trusted()} AND e.day BETWEEN ? AND ? ${type === undefined ? "" : "AND e.type = ?"} ${checked ? "AND NOT coalesce(v.guessed, false)" : ""} ORDER BY e.day, e.time NULLS FIRST, e.id, v.id`,
-    measureId, from, to, ...(type === undefined ? [] : [type]),
-  );
-  const contribution = (r: Row, supposed: boolean): Contribution => ({
+  const { told, planned } = await store.figures(measureId, from);
+  const contribution = (r: Pick<Told, "day" | "value" | "low" | "high"> & { estimated?: boolean }, supposed: boolean): Contribution => ({
     day: r.day, value: r.value, low: r.low ?? r.value, high: r.high ?? r.value, supposed, estimated: r.estimated ?? false,
   });
-  const found = told.map((r) => contribution(r, false));
+  const found = told.filter((r) => (type === undefined || r.type === type) && !(checked && r.guessed)).map((r) => contribution(r, false));
   const today = await store.today();
   // "Done, legs were heavy" says nothing of the distance: the planned one fills the gap.
-  for (const p of await store.plannedWith(measureId, from, to)) {
+  for (const p of planned) {
     if ((p.state !== "confirmed" && p.state !== "supposed") || (type !== undefined && p.type !== type)) continue;
     const day = p.told_on ?? (p.start <= today && today < p.end ? today : p.end);
     for (const v of p.measures)
@@ -159,6 +154,9 @@ const tenth = (n: number) => Math.round(n * 10) / 10;
 /** How `stats` is asked for a measure. */
 export const named = (m: MeasureRow) => ({ name: m.name, ...(m.subject === null ? {} : { subject: m.subject }) });
 
+/** How far `currentValue` looks for the latest day of a measure. */
+export const LOOKS_BACK = 364;
+
 /** Where a measure is now, said the way its target is: by week or month, the best of late, or the latest days. */
 export async function currentValue(store: Store, m: MeasureRow, per: Target["per"], checked = false): Promise<number | null> {
   const today = await store.today();
@@ -168,6 +166,6 @@ export async function currentValue(store: Store, m: MeasureRow, per: Target["per
   }
   if (m.daily === "sum" || m.daily === "max" || m.daily === "min")
     return (await stats(store, { ...named(m), agg: m.daily === "min" ? "min" : "max", from: addDays(today, -89) }, checked)).value;
-  const last = (await stats(store, { ...named(m), agg: "last", by: "day", from: addDays(today, -364) }, checked)).buckets.at(-1)?.start;
+  const last = (await stats(store, { ...named(m), agg: "last", by: "day", from: addDays(today, -LOOKS_BACK) }, checked)).buckets.at(-1)?.start;
   return last ? (await stats(store, { ...named(m), agg: "mean", from: addDays(last, -6), to: last }, checked)).value : null;
 }

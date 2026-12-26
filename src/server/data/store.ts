@@ -38,6 +38,17 @@ const DOCUMENT_QUERY = `
     ON v.id = (SELECT max(id) FROM document_version WHERE document_id = d.id)`;
 export const PHOTO_QUERY = "SELECT id, mime, day, caption, entry_id FROM photo";
 
+/** One figure given by an entry. */
+export type Told = { measure_id: number; day: string; type: string; value: number; low: number | null; high: number | null; estimated: boolean; guessed: boolean };
+/** `given`: the measures its own entries already give. */
+type PlannedFigures = Planned & { told_on: string | null; given: number[] };
+interface Figures {
+  ids: Set<number>;
+  from: string;
+  told: Map<number, Told[]>;
+  planned: PlannedFigures[];
+}
+
 type PlannedRow = Omit<Planned, "state"> & { said: PlannedState | null };
 
 export class Store {
@@ -45,7 +56,8 @@ export class Store {
   readonly personId = 1;
   private readonly clock: () => Date;
   /** Read on almost every call, so kept until something here changes them. */
-  private known: { person?: Person; measures?: MeasureRow[]; events?: LifeEvent[]; sessions?: AgreedSession[] } = {};
+  private known: { person?: Person; measures?: MeasureRow[]; events?: LifeEvent[]; sessions?: AgreedSession[]; ignored?: number[] } = {};
+  private read: { changes: number; figures?: Figures; coverage?: Map<string, { day: string; state: "complete" | "partial" }[]> } = { changes: 0 };
 
   constructor(db: Db, clock: () => Date = () => new Date()) {
     this.db = db;
@@ -292,17 +304,40 @@ export class Store {
     );
   }
 
-  /** Items around a period whose planned volume counts, because no entry gives the measure itself. */
-  async plannedWith(measureId: number, from: string, to: string): Promise<(Planned & { told_on: string | null })[]> {
-    const rows = await this.db.all<PlannedRow>(
-      `SELECT * FROM (${PLANNED_QUERY}
-         WHERE p.id IN (SELECT planned_id FROM measure_value WHERE measure_id = ?)
-           AND NOT EXISTS (SELECT 1 FROM entry e JOIN measure_value v ON v.entry_id = e.id
-                           WHERE e.planned_id = p.id AND e.replaced_by IS NULL AND v.measure_id = ? AND ${BELIEVED})) AS item
-       WHERE coalesce(told_on, "end") >= ? AND coalesce(told_on, "start") <= ?`,
-      measureId, measureId, from, to,
+  /** Reads many measures at once, before `figures` is asked for each. */
+  async gather(ids: number[], from: string): Promise<void> {
+    const kept = this.reading().figures;
+    if (kept && kept.from <= from && ids.every((id) => kept.ids.has(id))) return;
+    if (ids.length) this.reading().figures = { ids: new Set(ids), from, ...(await this.readFigures(ids, from)) };
+  }
+
+  /** What was told of a measure from a day on, and the planned items whose volume counts because no entry gives the measure itself. */
+  async figures(id: number, from: string): Promise<{ told: Told[]; planned: PlannedFigures[] }> {
+    const kept = this.reading().figures;
+    const { told, planned } = kept?.ids.has(id) && kept.from <= from ? kept : await this.readFigures([id], from);
+    return { told: (told.get(id) ?? []).filter((r) => r.day >= from), planned: planned.filter((p) => (p.told_on ?? p.end) >= from && !p.given.includes(id) && p.measures.some((v) => v.measure_id === id)) };
+  }
+
+  private async readFigures(ids: number[], from: string): Promise<Pick<Figures, "told" | "planned">> {
+    const wanted = ids.join(", ");
+    const told = await this.db.all<Told>(
+      `SELECT v.measure_id, e.day, e.type, v.value, v.low, v.high, e.estimated OR coalesce(v.guessed, false) AS estimated, coalesce(v.guessed, false) AS guessed
+       FROM measure_value v JOIN entry e ON e.id = v.entry_id
+       WHERE v.measure_id IN (${wanted}) AND ${COUNTS} AND ${await this.trusted()} AND e.day >= ? ORDER BY e.day, e.time NULLS FIRST, e.id, v.id`, from,
     );
-    return (await this.toPlanned(rows)).map((p, i) => ({ ...p, told_on: rows[i]!.told_on }));
+    const rows = await this.db.all<PlannedRow & { given: number[] }>(
+      `SELECT item.*, (SELECT coalesce(json_agg(DISTINCT v.measure_id), '[]'::json) FROM entry e JOIN measure_value v ON v.entry_id = e.id
+                       WHERE e.planned_id = item.id AND e.replaced_by IS NULL AND ${BELIEVED}) AS given
+       FROM (${PLANNED_QUERY} WHERE p.id IN (SELECT planned_id FROM measure_value WHERE measure_id IN (${wanted}))) AS item
+       WHERE coalesce(told_on, "end") >= ? ORDER BY id`, from,
+    );
+    return { told: Map.groupBy(told, (r) => r.measure_id), planned: (await this.toPlanned(rows)).map((p, i) => ({ ...p, told_on: rows[i]!.told_on, given: rows[i]!.given })) };
+  }
+
+  /** What was read since the last change. */
+  private reading() {
+    if (this.read.changes !== this.db.changes) this.read = { changes: this.db.changes };
+    return this.read;
   }
 
   async entries(from: string, to: string, type?: string, limit = 500): Promise<Entry[]> {
@@ -326,7 +361,7 @@ export class Store {
 
   /** The measures a watch only worn for sport cannot fill. What the person says of them still counts. */
   private async ignored(): Promise<number[]> {
-    return (await this.person()).watch === "always" ? [] : (await this.measures()).filter((m) => ALL_DAY.includes(watchKey(m))).map((m) => m.id);
+    return (this.known.ignored ??= (await this.person()).watch === "always" ? [] : (await this.measures()).filter((m) => ALL_DAY.includes(watchKey(m))).map((m) => m.id));
   }
 
   /** A condition on values `v` and their entry `e`, for whoever reads them without `watchDays`. */
@@ -388,11 +423,10 @@ export class Store {
   }
 
   async coverage(domain: string, from: string, to: string): Promise<Map<string, "complete" | "partial">> {
-    const rows = await this.db.all<{ day: string; state: "complete" | "partial" }>(
-      "SELECT day, state FROM day_coverage WHERE person_id = ? AND domain = ? AND day BETWEEN ? AND ?",
-      this.personId, normal(domain), from, to,
-    );
-    return new Map(rows.map((r) => [r.day, r.state]));
+    const kept = (this.reading().coverage ??= new Map<string, { day: string; state: "complete" | "partial" }[]>());
+    const rows = kept.get(normal(domain)) ?? await this.db.all<{ day: string; state: "complete" | "partial" }>("SELECT day, state FROM day_coverage WHERE person_id = ? AND domain = ?", this.personId, normal(domain));
+    kept.set(normal(domain), rows);
+    return new Map(rows.filter((r) => r.day >= from && r.day <= to).map((r) => [r.day, r.state]));
   }
 
   async views(): Promise<{ id: number; position: number; spec: ViewSpec }[]> {

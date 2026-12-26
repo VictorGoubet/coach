@@ -100,6 +100,7 @@ test("photos: real images only, served back whole", async () => {
   const photo = (await (await post("/api/photos?day=2026-12-01&caption=Front", JPEG)).json()) as { id: number; day: string };
   assert.equal(photo.day, "2026-12-01");
   const file = await app.request(`/api/photos/${photo.id}/file`, { headers: bearer });
+  assert.match(file.headers.get("Cache-Control")!, /^private, max-age/);
   assert.equal(file.headers.get("content-type"), "image/jpeg");
   assert.deepEqual(new Uint8Array(await file.arrayBuffer()), JPEG);
 });

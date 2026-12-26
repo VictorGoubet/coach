@@ -1,15 +1,15 @@
 import type { WatchKey } from "../../languages/index.ts";
 import type { Doc, MeasureRow, Person, Target } from "../data/model.ts";
 import type { Store } from "../data/store.ts";
-import { watchKey } from "../data/vocabulary.ts";
-import { bucketStart } from "../time.ts";
+import { ALL_DAY, watchKey } from "../data/vocabulary.ts";
+import { addDays, bucketStart } from "../time.ts";
 import {
   ANKLES_ENOUGH, HEALTHY_WAIST, LEAN_INDEX, type LiftPart, REACH_ENOUGH, SAID_IN, STAMINA_BEST, type Standing, anklesStanding, chairStanding, fatFromBmi, fatFromTape, fatStanding, gripStanding, healthyFat, heartStanding, jumpStanding, leanStanding, longJumpStanding, reachStanding, sprintStanding, staminaStanding,
   strengthStanding, vo2Standing, waistStanding,
 } from "./norms.ts";
 import { GIRTHS, type GirthKey, type Tape, tapeOf } from "./girths.ts";
 import { type Effort, staminaOf } from "./stamina.ts";
-import { currentValue, named, stats } from "./stats.ts";
+import { LOOKS_BACK, currentValue, named, stats } from "./stats.ts";
 import { strengthOf } from "./strength.ts";
 import { type Trend, trends } from "./trends.ts";
 
@@ -138,10 +138,12 @@ export function ageOn(born: string, today: string): number {
   return Number(today.slice(0, 4)) - Number(born.slice(0, 4)) - (today.slice(5) < born.slice(5) ? 1 : 0);
 }
 
-async function goals(store: Store): Promise<Goal[]> {
+async function goals(store: Store, wanted: (target: Target) => boolean = () => true): Promise<Goal[]> {
   const found: Goal[] = [];
   const today = await store.today();
-  for (const { measure: m, value, max, per, by, start_value: start } of await store.targets()) {
+  const targets = (await store.targets()).filter(wanted);
+  await store.gather(targets.map((x) => x.measure.id), addDays(today, -LOOKS_BACK));
+  for (const { measure: m, value, max, per, by, start_value: start } of targets) {
     const now = await currentValue(store, m, per);
     const since = bucketStart(today, per ?? "day");
     const so_far = m.daily === "sum" && per && per !== "day" ? ((await stats(store, { ...named(m), agg: "sum", from: since })).value ?? 0) : null;
@@ -291,11 +293,11 @@ export function discretion({ born, body }: Pick<Person, "born" | "body">, today:
   return { minor, quiet: minor || !body };
 }
 
-/** Where the person wants to go: in words, and as figures. */
+/** Where the person wants to go: in words, and as figures. A rhythm to keep is only a means. */
 export async function goalsOf(store: Store): Promise<{ aim: Doc | null; goals: Goal[] }> {
   const { quiet } = discretion(await store.person(), await store.today());
   const aim = (await store.documents({ activeOnly: true })).filter((d) => d.kind.toLowerCase() === "goal").at(-1) ?? null;
-  return { aim, goals: (await goals(store)).filter((g) => !quiet || !OF_THE_BODY.includes(g.key)) };
+  return { aim, goals: (await goals(store, (x) => x.per === null)).filter((g) => !quiet || !OF_THE_BODY.includes(g.key)) };
 }
 
 /** Where the person is: their body, their level for their age, and what the coach says of it. */
@@ -309,6 +311,7 @@ export async function profile(store: Store): Promise<Profile> {
     const key = watchKey(m);
     if (key && (!measures.has(key) || (m.subject === null && measures.get(key)!.subject !== null))) measures.set(key, m);
   }
+  await store.gather([...measures].filter(([key, m]) => m.daily !== "sum" && (key === "resting_heart_rate" || !ALL_DAY.includes(key))).map(([, m]) => m.id), addDays(today, -LOOKS_BACK));
   const health = await trends(store, "28", { wanted: (m) => watchKey(m) === "resting_heart_rate" });
   const { minor, quiet } = discretion(person, today);
   const allowed = <T extends { key: WatchKey | null }>(found: T[]) => (quiet ? found.filter((x) => !OF_THE_BODY.includes(x.key)) : found);

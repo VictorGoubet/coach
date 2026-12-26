@@ -28,7 +28,7 @@ export function Settings({ onSignOut }: { onSignOut: () => void }) {
       <h2 className="group">{t.about_you.title}</h2>
       {person && (
         <>
-          <section><AboutYou person={person} onSaved={reload} /></section>
+          <section><AboutYou key={`${person.born} ${person.sex} ${person.height}`} person={person} onSaved={reload} /></section>
           <Toggle label={t.about_you.show_body} note={t.about_you.show_body_note} checked={person.body} onChange={(body) => change({ body })} />
           <Toggle label={t.about_you.watch} note={t.about_you.watch_note} checked={person.watch === "sport"} onChange={(sport) => change({ watch: sport ? "sport" : "always" })} />
           <Toggle label={t.about_you.watch_exercises} note={t.about_you.watch_exercises_note} checked={person.watch_exercises} onChange={(watch_exercises) => change({ watch_exercises })} />

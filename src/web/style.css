@@ -151,7 +151,6 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 3px; }
 .goals > div { display: grid; gap: 8px; padding: 14px 0; }
 .goals h3, .goals .below { margin: 0; }
 .toward { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; font-variant-numeric: tabular-nums; }
-.goals .intake { margin: 0; }
 .toward b { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; }
 .toward span { font-weight: 600; }
 @media (min-width: 720px) {

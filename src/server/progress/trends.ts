@@ -51,6 +51,9 @@ function howToSum(m: MeasureRow, days: number, span: number): Reduction {
   return m.daily === "max" && days < span * 0.6 ? "max" : m.daily === "min" ? "min" : "mean";
 }
 
+/** The first day `compute` needs, the period before included. */
+const startOf = (today: string, days: number) => addDays(bucketStart(addDays(today, 1 - days), bucketOf(days)), days === PERIODS.at(-1) ? 0 : -days);
+
 async function compute(store: Store, m: MeasureRow, days: number, type?: string): Promise<Trend & { stats: StatsResult }> {
   const today = await store.today();
   const by = bucketOf(days);
@@ -83,10 +86,13 @@ export async function trends(store: Store, input: string | undefined, { type, wa
     addDays(today, 1 - days), today, ...(type === undefined ? [] : [type]),
   );
   const worth = new Set(filled.map((r) => r.measure_id));
-  const found: Trend[] = [];
-  for (const m of await store.measures()) {
+  const kept = (await store.measures()).filter((m) => {
     const key = watchKey(m);
-    if (!worth.has(m.id) || !wanted(m) || key === "all_out" || (DETAILS.includes(key) && !LISTED.includes(key))) continue;
+    return worth.has(m.id) && wanted(m) && key !== "all_out" && (!DETAILS.includes(key) || LISTED.includes(key));
+  });
+  await store.gather(kept.map((m) => m.id), startOf(today, days));
+  const found: Trend[] = [];
+  for (const m of kept) {
     const { stats: _, ...one } = await compute(store, m, days, type);
     if (one.value !== null) found.push(one);
   }

@@ -12,9 +12,22 @@ export const FIGURES = {
 } as const satisfies Record<string, { key: WatchKey; unit: string; daily: Reduction }>;
 export type ExerciseFigure = keyof typeof FIGURES;
 
+/** The same few names are compared thousands of times. */
+function remembered(work: (name: string) => string, most = 5000) {
+  const known = new Map<string, string>();
+  return (name: string) => {
+    let found = known.get(name);
+    if (found === undefined) {
+      if (known.size >= most) known.clear();
+      known.set(name, (found = work(name)));
+    }
+    return found;
+  };
+}
+
 const words = (name: string) => normal(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((w) => (w.length > 3 && !w.endsWith("ss") ? w.replace(/s$/, "") : w));
 /** One or several, "tractions" are "traction". */
-const plain = (name: string) => words(name).join(" ") || normal(name);
+const plain = remembered((name: string) => words(name).join(" ") || normal(name));
 
 let kinds: Map<string, string> | undefined;
 /** The word sources use for a name written in any language. */

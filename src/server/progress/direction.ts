@@ -6,7 +6,7 @@ import { addDays, diffDays } from "../time.ts";
 import { known } from "../training/cards.ts";
 import { optionsOf } from "../training/names.ts";
 import { OF_THE_BODY, discretion } from "./profile.ts";
-import { currentValue, lineThrough, named, stats } from "./stats.ts";
+import { LOOKS_BACK, currentValue, lineThrough, named, stats } from "./stats.ts";
 import { MOST_REPS, oneRep } from "./strength.ts";
 
 /** Whether the work was done, and whether it did anything: one does not go without the other. */
@@ -150,6 +150,8 @@ async function resultsOf(store: Store): Promise<Pick<Direction, "results" | "goa
   const measures = (await store.measures()).filter((m) => !(quiet && OF_THE_BODY.includes(watchKey(m))));
   const targets = (await store.targets()).filter((x) => x.per === null);
   const seen = new Set<number>();
+  const vo2 = measures.find((m) => watchKey(m) === "vo2_max");
+  await store.gather([...new Set([...person.goals.flatMap((g) => g.measures.map((x) => x.id)), ...targets.map((x) => x.measure.id), ...(vo2 ? [vo2.id] : [])])], addDays(await store.today(), -LOOKS_BACK));
   const resultOf = async (m: MeasureRow, better: Person["goals"][number]["measures"][number]["better"]) => {
     seen.add(m.id);
     const target = targets.find((x) => x.measure.id === m.id);
@@ -172,8 +174,7 @@ async function resultsOf(store: Store): Promise<Pick<Direction, "results" | "goa
   for (const { measure } of targets) if (!seen.has(measure.id) && measures.some((m) => m.id === measure.id)) left.push(await resultOf(measure, null));
   if (!person.goals.some((g) => g.strength)) left.push(loads);
   const others = left.filter((x) => x !== null);
-  const vo2 = measures.find((m) => watchKey(m) === "vo2_max" && !seen.has(m.id));
-  const beside = [vo2 ? await trend(store, vo2, "up") : null].filter((x) => x !== null);
+  const beside = [vo2 && !seen.has(vo2.id) ? await trend(store, vo2, "up") : null].filter((x) => x !== null);
   return goals.length
     ? { results: goals[0]!.results, goals, beside: [...others, ...beside], unsure, strong }
     : { results: others, goals, beside, unsure, strong: true };

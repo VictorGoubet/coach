@@ -4,7 +4,7 @@ import type { Store } from "../data/store.ts";
 import { isMeal, normal, watchKey } from "../data/vocabulary.ts";
 import { type Burned, burnedBy } from "../progress/energy.ts";
 import { discretion } from "../progress/profile.ts";
-import { currentValue, named, stats } from "../progress/stats.ts";
+import { LOOKS_BACK, currentValue, named, stats } from "../progress/stats.ts";
 import { addDays } from "../time.ts";
 
 const DOMAIN = "nutrition";
@@ -130,9 +130,11 @@ export async function nutrition(store: Store): Promise<Nutrition> {
   const { quiet } = discretion(await store.person(), today);
   const targets = quiet ? [] : (await store.targets()).filter((x) => x.per === "day");
   const scale = measures.find((m) => watchKey(m) === "weight" && m.unit === "kg");
+  const spending = measures.filter((m) => ["energy", "activity_energy"].includes(watchKey(m) ?? ""));
+  await store.gather([...ours, ...spending, ...(scale ? [scale] : [])].map((m) => m.id), addDays(today, -LOOKS_BACK));
   const weight = scale ? await currentValue(store, scale, null) : null;
 
-  const figures: Eaten[] = [];
+    const figures: Eaten[] = [];
   for (const m of ours) {
     const { buckets } = await stats(store, { ...named(m), agg: "sum", by: "day", from });
     const wanted = targets.find((x) => x.measure.id === m.id);
