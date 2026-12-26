@@ -42,6 +42,10 @@ export const watchKey = (m: MeasureRow): WatchKey | null => {
   return (Object.keys(LANGUAGES.en.watch.measures) as WatchKey[]).find(known) ?? null;
 };
 
+/** The domain of the lengths of a body that hardly move: kept together on Me, and drawn nowhere. */
+const TAPE = "body";
+export const ofTheTape = (m: Pick<MeasureRow, "domain">) => m.domain !== null && normal(m.domain) === TAPE;
+
 /** A figure the person erased: it stops coming from the watch until they connect it again. */
 export const unwanted = (m: { name: string; subject?: string | null | undefined }) => `measure-${normal(label(m))}`;
 

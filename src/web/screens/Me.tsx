@@ -9,6 +9,7 @@ import { Correctable } from "./Known.tsx";
 import { LatestPhotos } from "./Photos.tsx";
 import { RankCard } from "./Rank.tsx";
 import { AboutYou } from "./Settings.tsx";
+import { TapeCard } from "./Tape.tsx";
 
 export function Me() {
   const { data, error, reload } = useApi<Profile>("profile");
@@ -40,6 +41,7 @@ export function Me() {
             </section>
           )}
           {data.person.body && !data.minor && !asked.length && data.missing.includes("weight") && <p className="note">{t.about_you.weight_missing}</p>}
+          {data.tape && <TapeCard tape={data.tape} />}
           {data.rank && <RankCard rank={data.rank} onChange={reload} />}
           <a className="latest" href="#known">
             <Icon name="known" />

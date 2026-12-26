@@ -1,7 +1,7 @@
 import type { LifeEvent, MeasureRow, Target } from "../data/model.ts";
 import { type Reduction, type StatsInput, parse, statsSchema } from "../data/schemas.ts";
 import { type Store, COUNTS } from "../data/store.ts";
-import { label } from "../data/vocabulary.ts";
+import { label, ofTheTape } from "../data/vocabulary.ts";
 import { addDays, bucketStart, diffDays } from "../time.ts";
 
 interface Contribution {
@@ -97,7 +97,7 @@ export async function stats(store: Store, input: StatsInput, checked = false): P
   const from = q.from ?? all[0]?.day ?? null;
   let incomplete = 0;
   const counted = q.agg === "sum";
-  if (measure.domain && from) {
+  if (measure.domain && !ofTheTape(measure) && from) {
     const coverage = await store.coverage(measure.domain, from, to);
     for (const day of [...byDay.keys()])
       if (coverage.get(day) !== "complete") {

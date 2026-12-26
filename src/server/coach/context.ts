@@ -246,13 +246,16 @@ const PARTS: Record<PartKey, string> = {
   grip: "grip", jump: "jump", long_jump: "long jump", sprint: "50 m sprint", chair: "five chair rises", ankles: "knee to wall", hips: "hip opening", wrists: "wrist bend", waist: "waist over height", toes: "reach past the toes", back: "hands behind the back", lean: "lean mass over height squared", fat: "body fat",
 };
 
-function checkUp({ person, age, minor, missing, body, rank, goals }: Profile, language: Person["language"]): string[] {
+function checkUp({ person, age, minor, missing, body, rank, tape, goals }: Profile, language: Person["language"]): string[] {
   if (minor) return ["Under 18: their page shows no silhouette, no body fat and no rank. Do not bring them up."];
   if (!person.body) return ["The silhouette and the rank are turned off. Do not bring up weight, body fat or rank."];
   return [
     `Age ${age ?? "unknown"}, sex ${person.sex ?? "not given"}, height ${person.height === null ? "unknown" : `${person.height} cm`}.`,
     missing.length && `Still missing for the page: ${missing.join(", ")}.`,
     body && `Body: ${body.weight} kg, fat ${body.low} to ${body.high} % (${body.from}), healthy ${body.healthy.join(" to ")} %.`,
+    tape && (tape.girths.some((g) => g.value !== null)
+      ? `Tape, cm: ${tape.girths.filter((g) => g.value !== null).map((g) => `${LANGUAGES[language].watch.measures[g.key]} ${g.value} on ${g.day}${g.last ? ` (${g.last.by > 0 ? "+" : ""}${g.last.by} since ${g.last.day})` : ""}`).join(", ")}. Not measured: ${tape.girths.filter((g) => g.value === null).map((g) => LANGUAGES[language].watch.measures[g.key]).join(", ") || "none"}.`
+      : "No girth taken with a tape."),
     rank && `Rank ${rank.grade + 1} of ${rank.ladder.length}, ${LANGUAGES[language].me.tier(LANGUAGES[language].me.grades[rank.grade]!.name, rank.tier)}, ${rank.score}/100${rank.next === null ? "" : `, ${rank.next.missing} points before the next tier`}. ${rank.axes.map((a) => `${a.key} ${a.score} (${[...a.parts.map((x) => `${PARTS[x.key]} ${x.weight ? x.score : "(not scored)"}: ${x.value} ${x.unit}${x.rough ? ", estimated" : ""}${x.ask.length ? `, at least: nobody said whether ${x.ask.map((e) => `entry ${e.entry} (${e.km} km on ${e.day})`).join(" and ")} was given in full` : ""}${x.weight ? `, ahead of ${x.ahead} %` : ""}${x.step ? `, a step: ${x.step.value} for +${x.step.points}` : ""}`), a.unknown.length && `not known: ${a.unknown.map((key) => PARTS[key]).join(", ")}`].filter(Boolean).join("; ")})`).join(", ")}.${rank.unknown.length ? ` Not known: ${rank.unknown.map((a) => a.key).join(", ")}.` : ""}`,
     ...goals.map((g) => `- Target: ${g.name}${g.subject ? ` / ${g.subject}` : ""} ${wanted(g)}.`),
   ].filter((x) => typeof x === "string");

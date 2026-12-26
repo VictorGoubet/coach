@@ -71,7 +71,7 @@ The rank is half the mean of the axes that are known, at least two, and half tha
 and the number of known axes each rank asks for, each rank has three tiers, their names are in the language files and their emblems and colours in `web/ui/Emblem.tsx`. The coach gives what a formula cannot: the text (a
 document of kind `assessment`), the targets, a share of fat seen in photos, and the proportions of the silhouette.
 `web/parts/Silhouette.tsx` draws the body in a WebGL shader, without a library: a lean core sized by lean mass, and around it a
-layer whose volume is the kilos of fat. Nothing about the body is sent for someone under 18 or who turned it off.
+layer whose volume is the kilos of fat. The girths of a tape (`progress/girths.ts`) size each part: `partsOf` holds, for each one, the straight line that ties the girth of the drawing to its core and its fat. Change a shape of the shader, and that line must be fitted again. Nothing about the body is sent for someone under 18 or who turned it off.
 
 ## Add a language
 Copy `src/languages/en.ts`, translate it, and add it to `src/languages/index.ts`. `npm run typecheck` says what is

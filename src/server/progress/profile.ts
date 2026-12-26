@@ -7,6 +7,7 @@ import {
   ANKLES_ENOUGH, HEALTHY_WAIST, LEAN_INDEX, type LiftPart, REACH_ENOUGH, SAID_IN, STAMINA_BEST, type Standing, anklesStanding, chairStanding, fatFromBmi, fatFromTape, fatStanding, gripStanding, healthyFat, heartStanding, jumpStanding, leanStanding, longJumpStanding, reachStanding, sprintStanding, staminaStanding,
   strengthStanding, vo2Standing, waistStanding,
 } from "./norms.ts";
+import { GIRTHS, type GirthKey, type Tape, tapeOf } from "./girths.ts";
 import { type Effort, staminaOf } from "./stamina.ts";
 import { currentValue, named, stats } from "./stats.ts";
 import { strengthOf } from "./strength.ts";
@@ -24,7 +25,7 @@ export interface Body {
   lean_index: number;
   lean_median: number;
   /** With a tape, in centimetres. */
-  waist: number | null;
+  girths: Partial<Record<GirthKey, number>>;
   /** What else a scale says: guesses of its own, only worth their trend. */
   scale: { key: WatchKey; value: number; unit: string }[];
 }
@@ -95,6 +96,8 @@ export interface Profile {
   /** The body once the targets of weight and fat are reached. */
   body_goal: { weight: number; fat: number } | null;
   rank: Rank | null;
+  /** Null for someone too young, or who does not want to see their body. */
+  tape: Tape | null;
   goals: Goal[];
   assessment: Doc | null;
 }
@@ -118,10 +121,10 @@ const STEP = 10;
 const FEWEST_AXES = 2;
 /** A great strength never hides what is left behind: the mean of the weakest axes makes half of the score. */
 const WEAKEST = 2;
-export const HEALTH: (WatchKey | null)[] = ["weight", "body_fat", "muscle_mass", "body_water", "bone_mass", "visceral_fat", "waist", "vo2_max", "resting_heart_rate", "hrv", "sleep", "sleep_score", "body_battery", "stress", "steps", "pushes", "energy"];
+export const HEALTH: (WatchKey | null)[] = ["weight", "body_fat", "muscle_mass", "body_water", "bone_mass", "visceral_fat", ...GIRTHS, "vo2_max", "resting_heart_rate", "hrv", "sleep", "sleep_score", "body_battery", "stress", "steps", "pushes", "energy"];
 
 /** What says something of the body itself: never shown to a minor, or to someone who turned it off. */
-export const OF_THE_BODY: (WatchKey | null)[] = ["weight", "body_fat", "muscle_mass", "body_water", "bone_mass", "visceral_fat", "waist", "neck", "hips"];
+export const OF_THE_BODY: (WatchKey | null)[] = ["weight", "body_fat", "muscle_mass", "body_water", "bone_mass", "visceral_fat", ...GIRTHS];
 
 /** What a scale works out from a small current, besides the share of fat. */
 const SCALE: WatchKey[] = ["muscle_mass", "body_water", "bone_mass", "visceral_fat"];
@@ -159,8 +162,12 @@ async function bodyOf(store: Store, { sex, height }: Person, age: number, measur
   const bmi = weight / (height / 100) ** 2;
   const told = measures.get("body_fat");
   const row = told?.unit === "%" ? await store.latestValue(told.id) : undefined;
-  const waist = await now("waist");
-  const tape = fatFromTape({ waist, neck: await now("neck"), hips: await now("hips") }, height, sex);
+  const girths: Body["girths"] = {};
+  for (const key of GIRTHS) {
+    const value = measures.get(key)?.unit === "cm" ? await now(key) : undefined;
+    if (value !== undefined) girths[key] = value;
+  }
+  const tape = fatFromTape(girths, height, sex);
   const [fat, from] = row
     ? [row.value, row.estimated ? "coach" as const : "measured" as const]
     : tape !== null ? [tape, "tape" as const] : [fatFromBmi(bmi, age, sex), "formula" as const];
@@ -172,7 +179,7 @@ async function bodyOf(store: Store, { sex, height }: Person, age: number, measur
   const kept = Math.min(60, Math.max(3, fat));
   return {
     weight, fat: round(kept), low: round(row?.low ?? Math.max(3, kept - MARGIN)), high: round(row?.high ?? kept + MARGIN), from, healthy: healthyFat(age, sex),
-    lean_index: round(bmi * (1 - kept / 100)), lean_median: LEAN_INDEX[sex], waist: waist ?? null, scale,
+    lean_index: round(bmi * (1 - kept / 100)), lean_median: LEAN_INDEX[sex], girths, scale,
   };
 }
 
@@ -326,6 +333,7 @@ export async function profile(store: Store): Promise<Profile> {
       ? { weight: weight ?? body.weight, fat: fat ?? round(Math.min(60, Math.max(3, 100 - (body.weight * (100 - body.fat)) / weight!))) }
       : null,
     rank: shown ? await rankOf(store, person, age, body, measures, health) : null,
+    tape: quiet ? null : await tapeOf(store, measures),
     goals: allowed(all),
     assessment: latest("assessment"),
   };

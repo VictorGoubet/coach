@@ -406,6 +406,14 @@ export class Store {
     );
   }
 
+  /** One value for each day, from the latest. */
+  async dailyMeans(measureId: number): Promise<{ day: string; value: number }[]> {
+    return this.db.all(
+      `SELECT e.day, avg(v.value)::float8 AS value FROM measure_value v JOIN entry e ON e.id = v.entry_id
+       WHERE v.measure_id = ? AND e.replaced_by IS NULL AND ${BELIEVED} GROUP BY e.day ORDER BY e.day DESC`, measureId,
+    );
+  }
+
   /** What was done: an activity a source saw, a session told, or one planned and not denied. */
   private readonly ACTIVITIES = `
     SELECT e.day, e.type FROM entry e WHERE e.person_id = ? AND ${COUNTS} AND e.auto IS DISTINCT FROM 'day'

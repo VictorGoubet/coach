@@ -64,7 +64,7 @@ test("the body rests on the best that is known, and says on what", async () => {
   assert.equal((await profile(store)).body?.from, "tape");
   await save(store, { entries: [{ type: "photo", title: "Photos", estimated: true, measures: [{ name: "masse grasse", value: 17, low: 14, high: 20 }] }] });
   const { body } = await profile(store);
-  assert.deepEqual([body?.from, body?.low, body?.high, body?.waist], ["coach", 14, 20, 84]);
+  assert.deepEqual([body?.from, body?.low, body?.high, body?.girths.waist], ["coach", 14, 20, 84]);
 });
 
 test("a rank needs enough to compare, and only counts what is known", async () => {
@@ -244,4 +244,20 @@ test("open hips are shown without a score, and change nothing to the rank", asyn
   const after = await mobility();
   assert.deepEqual([after.score, after.axes.map((a) => a.score)], [before.score, before.axes.map((a) => a.score)]);
   assert.deepEqual(after.axes.find((a) => a.key === "mobility")!.parts.map((x) => [x.key, x.weight, x.value]), [["ankles", 2, 11], ["hips", 0, 6]]);
+});
+
+test("the tape shows each girth and how it moved, and keeps the other lengths apart", async () => {
+  const { store } = await fakeStore();
+  const cm = (name: string, domain?: string) => ({ name, unit: "cm", daily: "mean" as const, ...(domain ? { domain } : {}) });
+  await save(store, { person, measures: [...measures!, cm("tour de cuisse"), cm("entrejambe", "body")] });
+  for (const [day, waist, thigh] of [["2026-10-01", 90, 55], ["2026-11-15", 88, 55.5], ["2026-12-20", 86.5, 56]] as const)
+    await save(store, { entries: [said(day, ["poids", 80], ["tour de taille", waist], ["tour de cuisse", thigh], ["entrejambe", 81])] });
+  const { tape, body } = await profile(store);
+  const waist = tape!.girths.find((g) => g.key === "waist")!;
+  assert.deepEqual([waist.value, waist.last, waist.first], [86.5, { by: -1.5, day: "2026-11-15" }, { by: -3.5, day: "2026-10-01" }]);
+  assert.deepEqual([body?.girths, tape!.others], [{ waist: 86.5, thigh: 56 }, [{ name: "entrejambe", value: 81, unit: "cm" }]]);
+  const shown = [...(await evolution(store, { days: "90" })).trends, ...(await evolution(store, { days: "90", health: "" })).trends].map((x) => x.name);
+  assert.deepEqual([shown.includes("tour de cuisse"), shown.includes("entrejambe")], [true, false]);
+  await save(store, { person: { body: false } });
+  assert.equal((await profile(store)).tape, null);
 });

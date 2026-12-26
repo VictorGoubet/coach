@@ -93,6 +93,32 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 3px; }
 .grade .round { width: 40px; height: 40px; flex: none; align-self: start; display: grid; place-items: center; border-radius: 50%; background: var(--fill); }
 .rank a.wide { display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--fill); margin-top: 4px; }
 
+/* The tape */
+.tape header { display: flex; align-items: center; justify-content: space-between; margin: 0; }
+.tape h3 { font-size: 1.0625rem; margin: 0; }
+.tape .round { width: 40px; height: 40px; background: var(--fill); color: var(--ink); }
+.tape table { font-variant-numeric: tabular-nums; }
+.tape td, .tape thead th { text-align: right; padding: 9px 0 9px 8px; }
+.tape tbody th { color: var(--ink); font-size: 0.9375rem; padding: 9px 0; }
+.tape tbody tr:last-child > * { border-bottom: 0; }
+.tape td, .tape thead th:nth-child(2) { white-space: nowrap; }
+.tape thead th { width: 23%; line-height: 1.25; vertical-align: bottom; }
+.tape thead th:nth-child(2) { width: 16%; }
+.tape td small { color: var(--soft); font-size: 0.75rem; }
+.tape td + td small { display: block; }
+.tape details { border-top: 1px solid var(--line); padding-top: 8px; }
+.tape summary { display: flex; justify-content: space-between; align-items: center; min-height: 36px; font-size: 0.9375rem; font-weight: 600; }
+.tape dd small { display: inline; }
+.places { display: block; width: 100%; max-width: 300px; margin: 0 auto 16px; }
+.places path { fill: none; stroke: var(--ink); stroke-width: 0.0028; }
+.places circle { fill: var(--accent); }
+.places text { fill: #fff; font-size: 0.021px; font-weight: 700; text-anchor: middle; }
+.guide ol { display: grid; gap: 12px; margin-bottom: 18px; }
+.guide li { display: grid; grid-template-columns: 26px 1fr; gap: 12px; }
+.guide li i { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; font-style: normal; font-size: 0.8125rem; font-weight: 700; color: #fff; background: var(--accent); }
+.guide li p { display: grid; }
+.guide > .note { margin-top: 8px; }
+
 /* The ranks */
 .cosmos { color-scheme: dark; color: var(--ink); padding: 22px 16px; background:
   radial-gradient(circle at 12% 9%, #fff 0 1px, transparent 1.6px), radial-gradient(circle at 46% 4%, #fffa 0 1px, transparent 1.6px), radial-gradient(circle at 88% 13%, #fffc 0 1.2px, transparent 1.8px), radial-gradient(circle at 5% 34%, #fff9 0 1px, transparent 1.6px),

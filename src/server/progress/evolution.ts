@@ -1,6 +1,6 @@
 import type { Doc } from "../data/model.ts";
 import type { Store } from "../data/store.ts";
-import { label, normal, watchKey } from "../data/vocabulary.ts";
+import { label, normal, ofTheTape, watchKey } from "../data/vocabulary.ts";
 import { type ShownView, views } from "../page/views.ts";
 import { addDays, bucketStart, weekStart } from "../time.ts";
 import { lookBacks } from "./lookback.ts";
@@ -51,8 +51,8 @@ export async function evolution(store: Store, { days, type, health }: { days?: s
   const known = await store.measures();
   const types = await store.activityTypes();
   const names = new Set(types.map((x) => x.type));
-  const isHealth = new Set(known.filter((m) => HEALTH.includes(watchKey(m))).map((m) => m.id));
-  const hidden = new Set(quiet ? known.filter((m) => OF_THE_BODY.includes(watchKey(m))).map((m) => m.id) : []);
+  const isHealth = new Set(known.filter((m) => HEALTH.includes(watchKey(m)) || ofTheTape(m)).map((m) => m.id));
+  const hidden = new Set(known.filter((m) => ofTheTape(m) || (quiet && OF_THE_BODY.includes(watchKey(m)))).map((m) => m.id));
   const from = addDays(today, 1 - period(days));
   const common = { types, health: [...isHealth].some((id) => !hidden.has(id)) };
   if (health !== undefined) {

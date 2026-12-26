@@ -9,6 +9,7 @@ import { Nutrition } from "./screens/Nutrition.tsx";
 import { Photos } from "./screens/Photos.tsx";
 import { Program } from "./screens/Program.tsx";
 import { Ranks } from "./screens/Rank.tsx";
+import { TapeGuide } from "./screens/Tape.tsx";
 import { type Back, Session } from "./screens/Session.tsx";
 import { Settings } from "./screens/Settings.tsx";
 import { Share } from "./screens/Share.tsx";
@@ -20,7 +21,7 @@ import { Icon } from "./ui/Icon.tsx";
 
 const TABS = ["today", "program", "nutrition", "trends", "me"] as const;
 /** These open from a tab, without one of their own. */
-const UNDER = { next: "program", agreed: "program", history: "trends", photos: "me", known: "me", rank: "me", share: "me", settings: "me" } as const;
+const UNDER = { next: "program", agreed: "program", history: "trends", photos: "me", known: "me", rank: "me", tape: "me", share: "me", settings: "me" } as const;
 const SCREENS = [...TABS, ...(Object.keys(UNDER) as (keyof typeof UNDER)[]), "session", "planned"] as const;
 /** "#session-2" opens the second session of the program, "#planned-12" one planned item. */
 const currentScreen = () => {
@@ -78,6 +79,7 @@ function Pages({ onSignOut }: { onSignOut: () => void }) {
         {tab === "photos" && <Photos />}
         {tab === "me" && <Me />}
         {tab === "rank" && <Ranks />}
+        {tab === "tape" && <TapeGuide />}
         {tab === "share" && <Share />}
         {from && <Session from={tab === "session" ? "program" : "planned"} id={id} back={from} />}
         {tab === "settings" && <Settings onSignOut={onSignOut} />}
