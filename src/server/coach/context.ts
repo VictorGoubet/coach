@@ -16,7 +16,7 @@ import { addDays, diffDays, longDay, localDay, localTime, weekStart } from "../t
 import { describeExercise } from "../training/exercises.ts";
 import { ahead, describeProgram, program, unplanned } from "../training/program.ts";
 import { type Week, unsaid, week } from "../training/session.ts";
-import { start } from "./start.ts";
+import { describeMeeting, start } from "./start.ts";
 
 /** Claude Code cuts a hook's output at 10,000 characters. */
 export const HOOK_LIMIT = 9_000;
@@ -109,7 +109,7 @@ async function mornings(store: Store, now: Week, started: boolean): Promise<stri
   return [
     await morningAlert(store, now),
     ...(await ideas(store)).slice(0, 1).map((x) => `Your review of ${short(x.day)} had an idea for the program: "${oneLine(x.idea, 300)}". Talk about it once if it still holds. A yes changes the program, a no is worth keeping.`),
-    started && !morning && 'Nobody chose what starts the review of the day: offer it once, as "Every morning" of COACH.md says, then save `person.morning`.',
+    started && !morning && 'Nobody chose what starts the review of the day. After what they came for, offer to look at their day every morning by yourself, as "What starts it" of COACH.md says, then save `person.morning`.',
   ].filter((x) => typeof x === "string");
 }
 
@@ -118,9 +118,9 @@ async function alerts(store: Store, documents: Doc[]): Promise<string[]> {
   const found: string[] = [];
   const silence = await silenceAlert(store);
   if (silence) found.push(silence);
-  const { fresh, missing: toAsk } = await start(store);
-  if (fresh) found.push('FIRST START, THEIR VERY FIRST CONVERSATION. Whatever they wrote, even a simple hello: welcome them the way "First start" says in COACH.md.');
-  else if (!documents.some((d) => d.load === "always")) found.push(`FIRST START, NOT FINISHED. Go on where you left off, and never ask again what you know. Still missing: ${toAsk.join(", ")}.`);
+  const { fresh, meeting } = await start(store);
+  if (fresh) found.push('FIRST MEETING, THEIR VERY FIRST CONVERSATION. Whatever they wrote, even a simple hello: you lead it from start to end, the way "The first meeting" says in COACH.md.');
+  else if (meeting) found.push(`FIRST MEETING, NOT FINISHED: ${await describeMeeting(store)} Answer them first, then take it up where it stopped, and never ask again what you know.`);
   else {
     // One far-off race is not a programme: what matters is whether next week holds anything.
     const planned = async (from: number, to: number) =>
@@ -132,7 +132,7 @@ async function alerts(store: Store, documents: Doc[]): Promise<string[]> {
       found.push(`${last ? `The last planned item is on ${longDay(last)}` : "Nothing is planned for the next two weeks"}. Suggest what comes next at the right moment.`);
   }
   const thisWeek = await week(store);
-  found.unshift(...(await mornings(store, thisWeek, documents.some((d) => d.load === "always"))));
+  found.unshift(...(await mornings(store, thisWeek, !meeting)));
   const expected = unsaid(thisWeek);
   if (expected.length) found.push(`Their page shows these sessions of the program this week, though nothing is planned for them: ${expected.map((x) => `${oneLine(x.title, 80)} (${short(x.start)})`).join(", ")}. If they hold, plan them. If something in life changes them, save it now, moved or \`cancelled\`, with its \`why\`.`);
   if (documents.some((d) => d.kind.toLowerCase() === "goal") && !(await store.person()).goals.length)
@@ -284,7 +284,7 @@ function checkUp({ person, age, minor, missing, body, rank, tape, goals }: Profi
 const join = (parts: (string | undefined | false)[]) => parts.filter(Boolean).join("\n\n");
 
 /** What the coach must know before saying anything. */
-export async function essential(store: Store): Promise<string> {
+export async function essential(store: Store, address?: string): Promise<string> {
   const today = await store.today();
   const documents = await store.documents({ activeOnly: true });
   const waiting = await store.leftover();
@@ -295,7 +295,7 @@ export async function essential(store: Store): Promise<string> {
   const heading = await direction(store);
 
   const head = join([
-    `# Coach context${name ? ` for ${oneLine(name, 60)}` : ""}\n${await clockLine(store)}`,
+    `# Coach context${name ? ` for ${oneLine(name, 60)}` : ""}\n${await clockLine(store)}${address ? `\nTheir page: ${address}` : ""}`,
     section("To know now", await alerts(store, documents)),
     section(
       `Pending messages (${pending.length})`,

@@ -1,3 +1,4 @@
+import type { Topic } from "../server/data/model.ts";
 import type { Texts } from "./en.ts";
 
 const s = (n: number) => (n > 1 ? "s" : "");
@@ -258,6 +259,13 @@ export const fr: Texts = {
     restore: "La faire quand même",
     noted_today: "Noté aujourd'hui",
     noted: "Noté ce jour-là",
+  },
+  meeting: {
+    title: "Premier rendez-vous",
+    count: (n, of) => `${n} sur ${of}`,
+    topics: { you: "Toi", sport: "Ton sport", goal: "Ce que tu veux", health: "Ton corps et ta santé", week: "Ta semaine", food: "Ton alimentation", recovery: "Sommeil et énergie", together: "Comment on travaille ensemble" } as Record<Topic, string>,
+    go_on: "Dis « on continue » à ton coach, quand tu veux.",
+    close: "Il ne reste que ton programme : vois-le avec ton coach.",
   },
   morning: {
     title: "Ton coach, aujourd'hui",

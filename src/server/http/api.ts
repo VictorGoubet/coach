@@ -117,7 +117,7 @@ export function createApp(database: Database, credentials: Credentials, options:
     if (!bearer || !(await withAuth(async (auth) => auth.checkToken(bearer)))) return c.json({ error: "The coach's key is missing or wrong." }, 401, { "WWW-Authenticate": "Bearer" });
     if (c.req.method !== "POST") return c.body(null, 405, { Allow: "POST" });
     const request = async (method: string, route: string, body?: string | Uint8Array) => {
-      const response = await app.request(`/api/${route}`, { method, headers: { Authorization: `Bearer ${bearer}` }, ...(body === undefined ? {} : { body: body as BodyInit }) });
+      const response = await app.request(new URL(`/api/${route}`, c.req.url).href, { method, headers: { Authorization: `Bearer ${bearer}` }, ...(body === undefined ? {} : { body: body as BodyInit }) });
       if (response.ok) return response;
       const { error } = (await response.json().catch(() => ({}))) as { error?: string };
       throw response.status < 500 && error ? new Refused(error) : new Error(error ?? String(response.status));
@@ -204,7 +204,7 @@ export function createApp(database: Database, credentials: Credentials, options:
     c.text(
       c.req.query("level") === "more"
         ? await more(c.get("store"), c.req.query("hook") ? HOOK_LIMIT : undefined)
-        : await essential(c.get("store")),
+        : await essential(c.get("store"), new URL(c.req.url).origin),
     ),
   );
   app.post("/api/messages", json, async (c) => {

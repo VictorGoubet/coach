@@ -1,5 +1,5 @@
 import { start } from "../coach/start.ts";
-import type { Carded, LifeEvent, Morning } from "../data/model.ts";
+import type { Carded, LifeEvent, Meeting, Morning } from "../data/model.ts";
 import type { Store } from "../data/store.ts";
 import { morningOf } from "../memory/morning.ts";
 import { type SourceStatus, sourceStatus } from "../sources/index.ts";
@@ -10,6 +10,8 @@ import { type ShownView, views } from "./views.ts";
 export interface PageData {
   /** Nobody has talked to the coach yet. */
   fresh: boolean;
+  /** How far the first meeting went, while it is not over. */
+  meeting: Meeting | null;
   today: string;
   /** `moved` holds what the program has that day, and that takes another one this week. */
   week: { day: string; planned: WeekItem[]; moved: WeekItem[]; entries: Carded[] }[];
@@ -37,8 +39,10 @@ export async function page(store: Store): Promise<PageData> {
   // Nobody knows what became of a past day of the program that nothing was said of.
   const known = items.filter((x) => x.id !== null || x.state !== "unknown");
   const done = await store.withCards(await store.entries(monday, today));
+  const { fresh, meeting } = await start(store);
   return {
-    fresh: (await start(store)).fresh,
+    fresh,
+    meeting,
     today,
     // The strip shows dated items; those left open within the week are listed apart.
     week: Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((day) => ({

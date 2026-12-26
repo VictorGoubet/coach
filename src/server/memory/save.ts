@@ -1,3 +1,4 @@
+import { describeMeeting } from "../coach/start.ts";
 import { createHash } from "node:crypto";
 import { inOrder } from "../data/db.ts";
 import type { Author, Person } from "../data/model.ts";
@@ -84,6 +85,7 @@ export async function save(store: Store, input: SaveInput, author: Author = "coa
         noted_as_planned: noted,
         ask_what_the_watch_saw: guesses,
         program_summary_still_says: !s.program && s.adjust.some((a) => a.set) ? (await program(store))?.summary : undefined,
+        first_meeting: s.person?.meeting ? ((await describeMeeting(store)) ?? "Over.") : undefined,
         to_do: s.program ? await unplanned(store) : undefined,
       }),
       ...(s.adjust.length ? { planned_changed: adjusted } : {}),
@@ -95,8 +97,9 @@ export async function save(store: Store, input: SaveInput, author: Author = "coa
 /** Only what has something to say. */
 const filled = (answer: Record<string, unknown>) => Object.fromEntries(Object.entries(answer).filter(([, v]) => (Array.isArray(v) ? v.length : v)));
 
-async function savePerson(store: Store, { language, ...person }: NonNullable<Save["person"]>): Promise<void> {
+async function savePerson(store: Store, { language, meeting, ...person }: NonNullable<Save["person"]>): Promise<void> {
   if (language) await setLanguage(store, language);
+  if (meeting) await store.db.all("UPDATE person SET meeting = coalesce(meeting, '{}') || ?::jsonb WHERE id = ?", JSON.stringify(meeting), store.personId);
   for (const [key, value] of Object.entries(person))
     if (value !== undefined) await store.db.all(`UPDATE person SET ${key} = ? WHERE id = ?`, value !== null && typeof value === "object" ? JSON.stringify(value) : value, store.personId);
   store.changed();

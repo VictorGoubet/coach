@@ -21,6 +21,7 @@ ALTER TABLE person ADD COLUMN IF NOT EXISTS watch TEXT NOT NULL DEFAULT 'always'
 ALTER TABLE person ADD COLUMN IF NOT EXISTS watch_exercises BOOLEAN NOT NULL DEFAULT true;
 -- Whether a schedule starts the review of the morning, or their first message of the day. Null until they were asked.
 ALTER TABLE person ADD COLUMN IF NOT EXISTS morning TEXT CHECK (morning IN ('scheduled', 'talk'));
+ALTER TABLE person ADD COLUMN IF NOT EXISTS meeting JSONB;
 ALTER TABLE person ADD COLUMN IF NOT EXISTS goals JSONB NOT NULL DEFAULT '[]';
 INSERT INTO person (id) VALUES (1) ON CONFLICT DO NOTHING;
 

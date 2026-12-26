@@ -11,7 +11,7 @@ const constraints = { kind: "constraints", title: "Constraints", body: "Fixed vo
 test("a first start asks for the setup and knows the date", async () => {
   const text = await essential((await fakeStore()).store);
   assert.match(text, /Thursday,? 24 December 2026, 10:00/);
-  assert.match(text, /FIRST START/);
+  assert.match(text, /FIRST MEETING/);
 });
 
 test("today, tomorrow and the constraints are there", async () => {
@@ -22,7 +22,7 @@ test("today, tomorrow and the constraints are there", async () => {
   assert.match(text, /## Today\n- \[planned 1\].*Run 10 km \(planned\)\nEasy pace/);
   assert.match(text, /## Tomorrow\n- \[planned 2\].*Strength B/);
   assert.match(text, /Fixed volume: 4 × 2 km/);
-  assert.doesNotMatch(text, /FIRST START|program ends/);
+  assert.doesNotMatch(text, /FIRST MEETING|program ends/);
 });
 
 test("a program about to run out and a review due are announced", async () => {

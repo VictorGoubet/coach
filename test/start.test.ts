@@ -57,19 +57,32 @@ test("the password is chosen on the page, from a link that works once", async ()
   assert.equal((await store.person()).language, "en", "only the first visit sets the language");
 });
 
-test("a newcomer is welcomed, then the first start goes on until it is finished", async () => {
+test("the first meeting goes on, subject by subject, until the program is agreed", async () => {
   const { store, say } = await platform();
   const { page } = await import("../src/server/page/page.ts");
   await say("hello");
   assert.match(await essential(store), /VERY FIRST CONVERSATION/);
   assert.equal((await page(store)).fresh, true);
-  await save(store, { person: { name: "Sam", born: "1990-01-01", height: 170 }, documents: [{ kind: "goal", title: "Goal", body: "Swim 1 km", load: "session" }] });
+  const saved = await save(store, { person: { name: "Sam", born: "1990-01-01", height: 170, meeting: { you: "done" } }, documents: [{ kind: "goal", title: "Goal", body: "Swim 1 km", load: "session" }] });
+  assert.match(String(saved.first_meeting), /^1 of 8 subjects done\. Next: .*`sport`/);
   const text = await essential(store);
-  assert.match(text, /NOT FINISHED.*constraints.*portrait.*program/);
-  assert.doesNotMatch(text, /VERY FIRST|what to call them|date of birth|`goal`/);
-  assert.equal((await page(store)).fresh, false);
-  await save(store, { documents: [{ kind: "constraints", title: "Rules", body: "No jumping", load: "always" }] });
-  assert.doesNotMatch(await essential(store), /FIRST START/);
+  assert.match(text, /NOT FINISHED: 1 of 8.*constraints.*portrait.*program/);
+  assert.doesNotMatch(text, /VERY FIRST|what to call them|date of birth|document `goal`|every morning/);
+  const { fresh, meeting } = await page(store);
+  assert.deepEqual([fresh, meeting?.count, meeting?.topics[0]], [false, 1, { key: "you", state: "done" }]);
+
+  await save(store, { person: { meeting: { sport: "done", goal: "done", health: "done", week: "done", food: "skipped", recovery: "skipped", together: "done" } }, documents: [{ kind: "constraints", title: "Rules", body: "No jumping", load: "always" }] });
+  assert.match(await essential(store), /8 of 8.*close the meeting/);
+  const last = await save(store, { person: { meeting: {} }, documents: [{ kind: "portrait", title: "Sam", body: "Swims.", load: "session" }], program: { title: "P", sessions: [{ title: "Swim", type: "swimming", days: [1] }] } });
+  assert.equal(last.first_meeting, "Over.");
+  assert.doesNotMatch(await essential(store), /FIRST MEETING/);
+  assert.equal((await page(store)).meeting, null);
+});
+
+test("someone the coach has known for a while is not met again", async () => {
+  const { store } = await platform();
+  await save(store, { person: { name: "Sam" }, documents: [{ kind: "constraints", title: "Rules", body: "No jumping", load: "always" }] });
+  assert.doesNotMatch(await essential(store), /FIRST MEETING/);
 });
 
 test("any app that speaks the protocol gets the coach, its brief, its knowledge and its memory", async () => {
@@ -85,6 +98,7 @@ test("any app that speaks the protocol gets the coach, its brief, its knowledge 
   assert.ok(!names.includes("add_photo"), "an app has no disk");
 
   const begun = await call("start");
+  assert.match(begun.text, /Their page: http:\/\/localhost\n/);
   assert.match(begun.text, /# You are the coach[\s\S]*VERY FIRST CONVERSATION/);
   assert.match((await call("hear", { words: "I ran 10 km" })).text, /Message 1 recorded/);
   assert.equal((await store.pending())[0]!.text, "I ran 10 km");

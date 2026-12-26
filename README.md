@@ -38,7 +38,7 @@ Or run it yourself:
 git clone https://github.com/VictorGoubet/coach && cd coach && bin/coach setup
 ```
 
-Then choose a password on the page that opens, start a **new** conversation in that folder, and say hello.
+Then choose a password on the page that opens, start a **new** conversation in that folder, and say hello. Your coach leads a first meeting, eight subjects one by one, then builds your program with you.
 
 ## How it works
 

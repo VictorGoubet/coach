@@ -1,3 +1,4 @@
+import { TOPICS, type Topic } from "./model.ts";
 import { z } from "zod";
 import { type ErrorCode, LANGUAGE_CODES } from "../../languages/index.ts";
 import { isDay, isTimeZone } from "../time.ts";
@@ -372,6 +373,8 @@ const saveSchema = z.strictObject({
       watch_exercises: z.boolean().optional(),
       /** What starts the review of the morning. */
       morning: z.enum(["scheduled", "talk"]).optional(),
+      /** The subjects of the first meeting that were just talked about, or left aside. Null of one takes it up again. */
+      meeting: z.strictObject(Object.fromEntries(TOPICS.map((key) => [key, z.enum(["done", "skipped"]).nullable().optional()])) as Record<Topic, z.ZodOptional<z.ZodNullable<z.ZodEnum<{ done: "done"; skipped: "skipped" }>>>>).optional(),
     })
     .optional(),
   /** The review of the day, or taking back what it changed. */

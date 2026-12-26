@@ -19,8 +19,17 @@ export interface Person {
   watch_exercises: boolean;
   /** What starts the review of the morning. Null until they were asked. */
   morning: "scheduled" | "talk" | null;
+  /** Where each subject of the first meeting stands. Null when it never began. */
+  meeting: Partial<Record<Topic, "done" | "skipped">> | null;
   /** What they want, the most important first, with what tells whether it comes. */
   goals: { title: string; measures: { id: number; better: "up" | "down" | null }[]; /** The loads of the program tell it too. */ strength: boolean }[];
+}
+/** The subjects of the first meeting, in the order they are talked about. */
+export const TOPICS = ["you", "sport", "goal", "health", "week", "food", "recovery", "together"] as const;
+export type Topic = (typeof TOPICS)[number];
+export interface Meeting {
+  topics: { key: Topic; state: "done" | "skipped" | null }[];
+  count: number;
 }
 /** What the coach decided for today. */
 export interface Morning {

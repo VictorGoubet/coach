@@ -1,3 +1,4 @@
+import type { Topic } from "../server/data/model.ts";
 const s = (n: number) => (n === 1 ? "" : "s");
 
 /** Every word of the page, and the names a watch's figures take. Each language is one file with the same keys. */
@@ -251,6 +252,13 @@ export const en = {
     restore: "Do it after all",
     noted_today: "Noted today",
     noted: "Noted that day",
+  },
+  meeting: {
+    title: "First meeting",
+    count: (n: number, of: number) => `${n} of ${of}`,
+    topics: { you: "You", sport: "Your sport", goal: "What you want", health: "Your body and health", week: "Your week", food: "Your food", recovery: "Sleep and energy", together: "How we work together" } as Record<Topic, string>,
+    go_on: "Tell your coach \"let's go on\", whenever you like.",
+    close: "All that is left is your program: see it with your coach.",
   },
   morning: {
     title: "Your coach, today",

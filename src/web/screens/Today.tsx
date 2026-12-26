@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Morning } from "../../server/data/model.ts";
+import type { Meeting, Morning } from "../../server/data/model.ts";
 import type { PageData } from "../../server/page/page.ts";
 import type { SourceStatus } from "../../server/sources/index.ts";
 import { addDays } from "../../server/time.ts";
@@ -85,6 +85,8 @@ export function Today() {
       </header>
       <Alert>{error ?? refused}</Alert>
 
+      {data.meeting && <FirstMeeting {...data.meeting} />}
+
       <Strip data={data} shown={shown.day} onChoose={setChosen} />
 
       <div key={shown.day} className="agenda">
@@ -112,6 +114,18 @@ export function Today() {
         <Views views={data.views} />
       </div>
     </>
+  );
+}
+
+/** How far the first meeting went. It goes on in the conversation, never here. */
+function FirstMeeting({ topics, count }: Meeting) {
+  return (
+    <section className="meeting">
+      <h3>{t.meeting.title}<small>{t.meeting.count(count, topics.length)}</small></h3>
+      <progress value={count} max={topics.length} aria-label={t.meeting.title} />
+      <p>{topics.map((x) => <span key={x.key} className={x.state ?? ""}>{x.state === "done" && <Icon name="check" />}{t.meeting.topics[x.key]}</span>)}</p>
+      <p className="note">{count < topics.length ? t.meeting.go_on : t.meeting.close}</p>
+    </section>
   );
 }
 

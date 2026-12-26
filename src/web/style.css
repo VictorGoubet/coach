@@ -290,6 +290,12 @@ section > dl > div:first-child { padding-top: 0; }
 dd small { display: block; font-size: 0.8125rem; }
 
 .agenda > * { margin-bottom: 12px; }
+.meeting h3 { display: flex; justify-content: space-between; }
+.meeting h3 small { font-weight: 400; color: var(--soft); }
+.meeting p:not(.note) { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.meeting span { display: inline-flex; align-items: center; gap: 5px; padding: 5px 12px; border-radius: 999px; background: var(--fill); font-size: 14px; }
+.meeting span svg { width: 14px; height: 14px; }
+.meeting .skipped { color: var(--soft); }
 .idea { margin-top: 18px; }
 .agenda > .off { display: flex; align-items: center; gap: 14px; background: var(--card); border-radius: 22px; padding: 14px 18px; }
 .agenda .off > span { flex: 1; min-width: 0; display: grid; }
