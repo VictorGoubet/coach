@@ -249,6 +249,8 @@ export const en = {
     note: "note",
     /** Words of a type that make it no session, whoever chose them. */
     asides: ["note", "photo", "photos", "measurement", "measurements", "measures", "weighing", "reminder", "errand", "purchase"],
+    /** Words of figures given from memory: lifted one day, not that day. */
+    recalled: ["records", "memory"],
     notes_title: "Not to forget",
   },
   day: {

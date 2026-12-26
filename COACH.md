@@ -469,6 +469,7 @@ Then leave it alone, unless they ask or the way they note this activity changes.
 - `spec: null`: the plain layout is enough. Use it for notes, or for what will hardly come back.
 - Use the same type for the same activity, or it will be learnt twice.
 - **Something they did has a duration**, `estimated` when you guess it: this is how the page tells a session from a note, for a sport it has never seen.
+- **Figures from memory are no session**: "I once squatted 120" is an entry of the type "records", without a duration, on the day it was lifted when they know it. It then feeds the cards of the exercises, and never shows among what they did this week.
 - The type is what they read first on Today: say what it is, in one or two words of their language (an injury, a feeling, an illness, a meal, body measures). "Note" is only for what is nothing else.
 
 ## Scheduled task

@@ -1,6 +1,6 @@
 import type { Carded, Entry } from "../data/model.ts";
 import type { Store } from "../data/store.ts";
-import { isMeal, isNote, normal, ofTheTape, watchKey } from "../data/vocabulary.ts";
+import { isMeal, isNote, isRecalled, normal, ofTheTape, watchKey } from "../data/vocabulary.ts";
 import { OF_THE_BODY } from "../progress/profile.ts";
 import { addDays } from "../time.ts";
 import { type Week, type WeekItem, week } from "./session.ts";
@@ -21,7 +21,7 @@ export async function noted(store: Store, { today, from }: Pick<Week, "today" | 
     if (e.auto === "waiting" || e.auto === "activity") return true;
     const planned = answered.get(e.planned_id ?? 0);
     if (isMeal(e) || isNote(e) || (planned && isNote(planned)) || (e.measures.length > 0 && e.measures.every((m) => body.has(m.measure_id)))) return false;
-    return planned !== undefined || kinds.has(normal(e.type)) || e.measures.some((m) => EFFORT.includes(m.unit) || m.group !== null);
+    return planned !== undefined || e.measures.some((m) => EFFORT.includes(m.unit)) || (!isRecalled(e) && (kinds.has(normal(e.type)) || e.measures.some((m) => m.group !== null)));
   };
   return (await store.withCards(entries)).map((e) => ({ ...e, activity: did(e) }));
 }

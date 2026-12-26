@@ -56,9 +56,14 @@ const MEALS = LANGUAGE_CODES.map((l) => normal(LANGUAGES[l].nutrition.meal));
 /** A meal is no session, however it was planned. */
 export const isMeal = ({ type, silence }: { type: string; silence?: Planned["silence"] }) => silence === "unknown" || MEALS.includes(normal(type));
 
-const ASIDES = new Set(LANGUAGE_CODES.flatMap((l) => LANGUAGES[l].week.asides.map(normal)));
+const wordsOf = (key: "asides" | "recalled") => new Set(LANGUAGE_CODES.flatMap((l) => LANGUAGES[l].week[key].map(normal)));
+const says = (text: string, words: Set<string>) => normal(text).split(/[^\p{L}]+/u).some((word) => words.has(word));
+const ASIDES = wordsOf("asides");
+const RECALLED = wordsOf("recalled");
 /** Something to think of, next to the sessions: a photo to take, a tape measure, an order to place. */
-export const isNote = ({ type }: { type: string }) => normal(type).split(/[^\p{L}]+/u).some((word) => ASIDES.has(word));
+export const isNote = ({ type }: { type: string }) => says(type, ASIDES);
+/** Figures given from memory, and not what was done that day. */
+export const isRecalled = ({ type, title }: { type: string; title: string }) => says(`${type} ${title}`, RECALLED);
 
 /** It depends on how they are, and nobody said yet. */
 export const undecided = ({ choices, chosen }: Pick<Planned, "choices" | "chosen">) => choices.length > 0 && chosen === null;

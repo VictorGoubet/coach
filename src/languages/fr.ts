@@ -255,6 +255,7 @@ export const fr: Texts = {
     /** The type of what is planned and is no session. */
     note: "note",
     asides: ["note", "photo", "photos", "mensuration", "mensurations", "mesure", "mesures", "pesée", "rappel", "achat"],
+    recalled: ["records", "mémoire"],
     notes_title: "À ne pas oublier",
   },
   day: {
