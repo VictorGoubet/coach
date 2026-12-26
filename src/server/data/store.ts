@@ -28,6 +28,7 @@ export const ENTRY_QUERY = `
 const PLANNED_QUERY = `
   SELECT p.id, p.title, p.type, p.start_day AS "start", p.end_day AS "end", p.time, p.aim, p.duration, p.content, p.exercises, p.silence, p.said, p.why, p.choices, p.chosen,
          (SELECT min(e.day) FROM entry e WHERE e.planned_id = p.id AND e.replaced_by IS NULL) AS told_on,
+         (SELECT e.id FROM entry e WHERE e.planned_id = p.id AND e.replaced_by IS NULL ORDER BY e.day, e.id LIMIT 1) AS entry_id,
          ${valuesOf("planned_id", "p")}
   FROM planned p`;
 const DOCUMENT_QUERY = `
@@ -37,7 +38,7 @@ const DOCUMENT_QUERY = `
     ON v.id = (SELECT max(id) FROM document_version WHERE document_id = d.id)`;
 export const PHOTO_QUERY = "SELECT id, mime, day, caption, entry_id FROM photo";
 
-type PlannedRow = Omit<Planned, "state" | "told"> & { said: PlannedState | null; told_on: string | null };
+type PlannedRow = Omit<Planned, "state"> & { said: PlannedState | null; told_on: string | null };
 
 export class Store {
   readonly db: Db;
@@ -254,7 +255,6 @@ export class Store {
       ...(open ? { measures: [] } : {}),
       aim: row.aim ?? (follows ? (agreed?.aim ?? null) : null),
       duration: row.duration ?? (follows ? (agreed?.duration ?? null) : null),
-      told: told_on !== null,
       state,
       why: row.why || (state === "paused" ? pause!.title : ""),
       adapted: Boolean(agreed) && !open && ((!asAgreed && Boolean(agreed!.content || agreed!.exercises?.length)) || (row.duration !== null && row.duration !== (agreed!.duration ?? null))),
@@ -463,9 +463,17 @@ export class Store {
     return new Map(rows.map((r) => [r.type, r.spec]));
   }
 
+  /** What answers a session goes by the name of that session, wherever it shows. */
+  async namesOf(entries: Pick<Entry, "title" | "planned_id">[]): Promise<string[]> {
+    const ids = entries.flatMap((e) => e.planned_id ?? []);
+    const titles = new Map(ids.length ? (await this.db.all<{ id: number; title: string }>(`SELECT id, title FROM planned WHERE id IN (${ids.map(() => "?").join(", ")})`, ...ids)).map((p) => [p.id, p.title]) : []);
+    return entries.map((e) => (e.planned_id !== null && titles.get(e.planned_id)) || e.title);
+  }
+
   async withCards(entries: Entry[]): Promise<Carded[]> {
     const layouts = await this.layouts();
-    return entries.map((e) => ({ ...e, card: card(e.measures, layouts.get(normal(e.type))) }));
+    const names = await this.namesOf(entries);
+    return entries.map((e, i) => ({ ...e, name: names[i]!, card: card(e.measures, layouts.get(normal(e.type))) }));
   }
 
   /** The types still shown the plain way, the most frequent first, with the measures there are to choose from. */

@@ -13,6 +13,7 @@ export async function show(store: Store, kind: string, id: number, brief = false
     const entry = (await store.db.get<Entry>(`${ENTRY_QUERY} WHERE e.id = ?`, id))!;
     return {
       ...entry,
+      ...(brief ? {} : { name: (await store.namesOf([entry]))[0]! }),
       ...draw(entry, (await store.layouts()).get(normal(entry.type))),
       ...(entry.planned_id === null ? {} : { compared: await comparedWith(store, entry.planned_id, entry.measures) }),
       ...(brief ? extracts(await store.linkedMessages("entry", id), `${entry.type} ${entry.title}`, [entry.text, ...entry.measures.map((m) => `${m.name} ${m.subject ?? ""}`)].join("\n")) : { said: await store.linkedMessages("entry", id) }),

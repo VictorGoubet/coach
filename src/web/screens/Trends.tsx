@@ -2,7 +2,7 @@ import { type ReactNode, useState } from "react";
 import type { Evolution as Found, Plan } from "../../server/progress/evolution.ts";
 import type { StatsResult } from "../../server/progress/stats.ts";
 import type { Trend } from "../../server/progress/trends.ts";
-import { amount, capital, measureName, quantity, rounded, spoken, subjectName, useApi } from "../lib/client.ts";
+import { amount, capital, measureName, quantity, rounded, spoken, subjectName, useApi, useKept } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
 import { Chart } from "../parts/Chart.tsx";
 import { Views } from "../parts/Views.tsx";
@@ -21,7 +21,7 @@ const HEALTH = "#health";
 
 /** What happened: how it moves, and one by one. The same filter serves both. */
 export function Stats({ journal }: { journal: boolean }) {
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useKept("trends", "");
   const top = (
     <>
       <header><h1>{t.tabs.trends}</h1></header>

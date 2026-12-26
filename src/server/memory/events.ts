@@ -1,9 +1,10 @@
 import { isDeepStrictEqual } from "node:util";
 import type { Value } from "../data/db.ts";
-import type { Pain, Planned, PlannedState } from "../data/model.ts";
+import type { Pain, PlannedState } from "../data/model.ts";
 import { type Save, UserError } from "../data/schemas.ts";
 import type { Store } from "../data/store.ts";
 import { addDays } from "../time.ts";
+import { type WeekItem, usual } from "../training/session.ts";
 
 /** How far to look when nobody knows when it ends. */
 const OPEN_DAYS = 9;
@@ -46,10 +47,13 @@ export async function saveEvent(store: Store, input: Save["events"][number]): Pr
 }
 
 /** The sessions an event falls on, so that the coach settles them at once. Without a known end, or when it only changed, only the next ones. */
-export async function sessionsDuring(store: Store, ids: number[], from: string | null): Promise<{ planned: number; title: string; start: string; end: string; state: PlannedState }[]> {
-  const found = new Map<number, Planned>();
+export async function sessionsDuring(store: Store, ids: number[], from: string | null): Promise<{ planned: number | null; title: string; start: string; end: string; state: PlannedState }[]> {
+  const found = new Map<string, Pick<WeekItem, "id" | "title" | "start" | "end" | "state">>();
   const today = await store.today();
-  for (const e of (await store.events()).filter((x) => ids.includes(x.id) && x.effect !== "none"))
-    for (const p of await store.planned(e.start, e.end ?? addDays(e.start > today ? e.start : today, OPEN_DAYS))) if (p.silence !== "unknown" && p.state !== "cancelled" && p.state !== "confirmed" && (from === null || p.end >= from)) found.set(p.id, p);
+  for (const e of (await store.events()).filter((x) => ids.includes(x.id) && x.effect !== "none")) {
+    const to = e.end ?? addDays(e.start > today ? e.start : today, OPEN_DAYS);
+    const planned = (await store.planned(e.start, to)).filter((p) => p.silence !== "unknown" && p.state !== "cancelled" && p.state !== "confirmed");
+    for (const p of [...planned, ...(await usual(store, e.start > today ? e.start : today, to))]) if (from === null || p.end >= from) found.set(`${p.id} ${p.title} ${p.start}`, p);
+  }
   return [...found.values()].slice(0, 30).map(({ id, title, start, end, state }) => ({ planned: id, title, start, end, state }));
 }

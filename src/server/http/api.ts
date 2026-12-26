@@ -262,7 +262,7 @@ export function createApp(database: Database, credentials: Credentials, options:
     const store = c.get("store");
     return c.json(await week(store, c.req.query("next") ? addDays(await store.today(), 7) : undefined));
   });
-  app.get("/api/session/:from/:id", async (c) => c.json(await sessionPage(c.get("store"), c.req.param("from"), number(c, "id"))));
+  app.get("/api/session/:from/:id", async (c) => c.json(await sessionPage(c.get("store"), c.req.param("from"), number(c, "id"), c.req.query("day"))));
   app.get("/api/goals", async (c) => c.json(await goalsOf(c.get("store"))));
   app.get("/api/direction", async (c) => c.json(await direction(c.get("store"))));
   app.get("/api/profile", async (c) => c.json(await profile(c.get("store"))));

@@ -2,10 +2,10 @@ import { useRef, useState } from "react";
 import type { Planned } from "../../server/data/model.ts";
 import type { Block, Step, Time } from "../../server/training/cards.ts";
 import type { SessionPage, WeekItem } from "../../server/training/session.ts";
-import { lastDay } from "../../server/training/days.ts";
+import { lastDay, possibleDays, stateOf } from "../../server/training/days.ts";
 import { api, amount, capital, dayMonth, shortDay, useApi, weekday } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
-import { daysOf, isDone } from "../lib/week.ts";
+import { daysOf } from "../lib/week.ts";
 import { Content, did, dose, restTime } from "../parts/Plan.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Alert, Waiting } from "../ui/State.tsx";
@@ -15,8 +15,8 @@ type Item = Planned | WeekItem;
 type Said = "confirmed" | "not_done" | null;
 export type Say = ReturnType<typeof useSaid>["say"];
 
-/** A tick is for what could have taken place, and that no entry already tells. */
-export const tickable = (p: Item, today: string) => p.start <= today && !p.told && p.silence !== "unknown" && p.state !== "cancelled";
+/** For what could have taken place, and that no entry already tells. Cancelled, it can still have been done. */
+const sayable = (p: Item, today: string) => p.start <= today && p.entry_id === null && p.silence !== "unknown" && (p.state !== "cancelled" || p.end < today);
 
 /** Says how a session went, and takes it back. */
 export function useSaid(reload: () => void) {
@@ -43,20 +43,11 @@ export function useSaid(reload: () => void) {
   return { say, error };
 }
 
-export function Tick({ planned, today, say }: { planned: Item; today: string; say: Say }) {
-  const done = isDone(planned);
-  if (!tickable(planned, today)) return null;
-  return (
-    <button className={`tick ${planned.state}`} aria-pressed={done} aria-label={(done ? t.session.untick : t.session.tick)(planned.title)} onClick={() => say(planned, today, planned.state === "confirmed" ? null : "confirmed")}>
-      <Icon name="check" />
-    </button>
-  );
-}
-
 export function SayActions({ planned, today, say }: { planned: Item; today: string; say: Say }) {
-  if (!tickable(planned, today)) return null;
+  if (!sayable(planned, today)) return null;
+  const state = stateOf(planned, today);
   const answer = (said: "confirmed" | "not_done") => (
-    <button aria-pressed={planned.state === said} onClick={() => say(planned, today, planned.state === said ? null : said)}>{planned.state === said && <Icon name="check" />}{said === "confirmed" ? t.session.done : t.session.not_done}</button>
+    <button aria-pressed={state === said} onClick={() => say(planned, today, planned.state === said ? null : said)}>{state === said && <Icon name="check" />}{said === "confirmed" ? t.session.done : t.session.not_done}</button>
   );
   return <div className="actions say">{answer("confirmed")}{answer("not_done")}</div>;
 }
@@ -71,17 +62,16 @@ export function Choices({ planned: { choices, chosen } }: { planned: Item }) {
   );
 }
 
-/** The screen it was opened from. */
-export type Back = "today" | "program" | "next" | "agreed";
-
-export function Session({ from, id, back }: { from: "program" | "planned"; id: string; back: Back }) {
-  const { data, error, reload } = useApi<SessionPage>(`session/${from}/${id}`);
+export function Session({ kind, id, from, back }: { kind: "program" | "planned"; id: string; from: string; back: string }) {
+  const { data, error, reload } = useApi<SessionPage>(`session/${kind}/${id.replace("@", "?day=")}`);
   const { say, error: refused } = useSaid(reload);
   const head = data?.agreed;
-  const day = data?.planned ? (data.planned.start === data.planned.end ? capital(dayMonth(data.planned.start)) : t.any_time_until(weekday(data.planned.end))) : head && daysOf(head);
+  const placed = data?.planned && { ...data.planned, agreed: head ?? null };
+  const [first, ...others] = placed ? possibleDays(placed) : [];
+  const day = placed ? (others.length ? t.any_time_until(weekday(lastDay(placed))) : dayMonth(first!)) : head && daysOf(head);
   return (
     <>
-      <a className="back" href={`#${back}`}><Icon name="back" />{back === "today" ? t.tabs.today : t.tabs.program}</a>
+      <a className="back" href={`#${back}`}><Icon name="back" />{from}</a>
       <Waiting data={data} error={error} />
       <Alert>{refused}</Alert>
       {data && (

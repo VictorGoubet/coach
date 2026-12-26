@@ -579,8 +579,8 @@ test("an activity ticks the only session it can be, without the coach", async ()
   ];
   await connect();
   const { week, this_week } = (await send("GET", "page")).json;
-  const all = [...week.flatMap((d: { planned: object[] }) => d.planned), ...this_week] as { title: string; state: string; told: boolean }[];
-  assert.deepEqual(all.map((p) => [p.title, p.told]).sort(), [[session, true], ["Haut du corps", true], ["Natation 1", false], ["Natation 2", false], [long, true]].sort());
+  const all = [...week.flatMap((d: { planned: object[] }) => d.planned), ...this_week] as { title: string; state: string; entry_id: number | null }[];
+  assert.deepEqual(all.map((p) => [p.title, p.entry_id !== null]).sort(), [[session, true], ["Haut du corps", true], ["Natation 1", false], ["Natation 2", false], [long, true]].sort());
 
   const run = (await send("GET", "pending")).json.find((m: { text: string }) => /type running/.test(m.text)).id;
   await send("POST", "save", { messages: [run], entries: [{ type: "course à pied", title: "Boucle du lac", measures: [{ name: "durée", value: 60 }] }] });

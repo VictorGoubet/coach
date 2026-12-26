@@ -1,12 +1,16 @@
-import { addDays, weekStart } from "../time.ts";
+import { addDays, dayNumber, weekStart } from "../time.ts";
 import type { WeekItem } from "./session.ts";
 
-/** The last day it could take place, when the program leaves a choice of days. */
-export const lastDay = (x: Pick<WeekItem, "start" | "end"> & { agreed?: WeekItem["agreed"] }): string => {
-  const days = [...(x.agreed?.days ?? []), ...(x.agreed?.or_days ?? [])];
-  const last = days.length && x.start !== x.end ? addDays(weekStart(x.start), Math.max(...days) - 1) : x.end;
-  return last < x.end ? last : x.end;
-};
+type Placed = Pick<WeekItem, "start" | "end"> & { agreed?: WeekItem["agreed"] };
+
+/** The days of a week it can take place: its own, those the program leaves to choose from, or all those it covers. */
+export function possibleDays(x: Placed, monday = weekStart(x.start)): string[] {
+  const covered = Array.from({ length: 7 }, (_, i) => addDays(monday, i)).filter((day) => day >= x.start && day <= x.end);
+  const among = [...(x.agreed?.days ?? []), ...(x.agreed?.or_days ?? [])];
+  return covered.length === 7 && among.length ? covered.filter((day) => among.includes(dayNumber(day))) : covered;
+}
+export const lastDay = (x: Placed): string => (x.end > addDays(weekStart(x.start), 6) ? x.end : possibleDays(x).at(-1)!);
+
 /** Optional, its day is over and nobody said a word: it was not done. */
-export const stateOf = (x: WeekItem, today: string): WeekItem["state"] =>
+export const stateOf = (x: Placed & Pick<WeekItem, "silence" | "state">, today: string): WeekItem["state"] =>
   x.silence === "optional" && (x.state === "planned" || x.state === "unknown") && lastDay(x) < today ? "not_done" : x.state;

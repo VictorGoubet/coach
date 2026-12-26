@@ -248,12 +248,10 @@ export const fr: Texts = {
     agreed: "Programme",
     changed: (n) => (n === 0 ? "comme dans ton programme" : `${n} changement${s(n)}`),
     instead: (day) => `Au lieu de ${day}`,
-    moved_to: (day) => `Déplacée à ${day}`,
     adapted: "Adaptée",
-    free: "libre",
-    free_title: "Quand tu veux",
     any_day: "Un jour au choix",
-    between: (from, to) => `Un jour entre ${from} et ${to}`,
+    to: "à",
+    times: (n) => `${n} fois`,
     /** The type of what is planned and is no session. */
     note: "note",
     notes_title: "À ne pas oublier",
@@ -280,8 +278,6 @@ export const fr: Texts = {
   session: {
     done: "C'est fait",
     not_done: "Pas faite",
-    tick: (title) => `Marquer « ${title} » comme faite`,
-    untick: (title) => `« ${title} » est faite : annuler`,
     see: "Voir la séance",
     size: (n) => (n === 1 ? "1 exercice" : `${n} exercices`),
     any_day: "N'importe quand",

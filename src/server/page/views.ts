@@ -1,4 +1,4 @@
-import type { Entry, Planned } from "../data/model.ts";
+import type { Carded, Planned } from "../data/model.ts";
 import { UserError, type ViewSpec } from "../data/schemas.ts";
 import type { Store } from "../data/store.ts";
 import { type StatsResult, stats } from "../progress/stats.ts";
@@ -9,7 +9,7 @@ export type ResolvedView =
   | { type: "line" | "bars"; title: string; by: "day" | "week" | "month"; /** Not the step its title may name. */ regrouped: boolean; stats: StatsResult }
   | { type: "number"; title: string; days: number; stats: StatsResult; previous: number | null }
   | { type: "calendar"; title: string; from: string; to: string; planned: Planned[]; /** The days with an activity, planned or not. */ active: string[] }
-  | { type: "list"; title: string; items: string[]; entries: Entry[] }
+  | { type: "list"; title: string; items: string[]; entries: Carded[] }
   | { type: "text"; title: string; body: string }
   | { type: "error"; title: string; message: string };
 
@@ -47,7 +47,7 @@ async function resolve(store: Store, spec: ViewSpec, period?: number): Promise<R
         type: "list",
         title,
         items: spec.items ?? [],
-        entries: spec.entry_type ? await store.entries("0000-01-01", today, spec.entry_type, spec.limit ?? 10) : [],
+        entries: spec.entry_type ? await store.withCards(await store.entries("0000-01-01", today, spec.entry_type, spec.limit ?? 10)) : [],
       };
     case "text":
       return { type: "text", title, body: spec.body };

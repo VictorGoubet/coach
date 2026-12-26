@@ -2,35 +2,30 @@ import { useEffect, useState } from "react";
 import type { Carded, Meeting, Morning } from "../../server/data/model.ts";
 import type { PageData } from "../../server/page/page.ts";
 import type { SourceStatus } from "../../server/sources/index.ts";
-import { addDays, dayNumber } from "../../server/time.ts";
+import { addDays, weekStart } from "../../server/time.ts";
 import type { WeekItem } from "../../server/training/session.ts";
-import { lastDay, stateOf } from "../../server/training/days.ts";
-import { api, capital, dayMonth, spoken, useApi, weekday, weekdayDay, weekdayLetter } from "../lib/client.ts";
+import { possibleDays, stateOf } from "../../server/training/days.ts";
+import { api, capital, dayMonth, spoken, useApi, useKept, weekday, weekdayDay, weekdayLetter } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
-import { change, daysIn, isOff, linkTo } from "../lib/week.ts";
+import { change, isOff, linkTo } from "../lib/week.ts";
+import { plain } from "../lib/words.ts";
 import { Direction } from "../parts/Direction.tsx";
-import { Going, Span } from "../parts/Events.tsx";
-import { Noted } from "../parts/Noted.tsx";
+import { EntryRow } from "../parts/EntryRow.tsx";
+import { Going } from "../parts/Events.tsx";
+import { SessionRows } from "../parts/SessionRows.tsx";
 import { Views } from "../parts/Views.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Alert, Dot, Waiting } from "../ui/State.tsx";
-import { Choices, type Say, SayActions, Tick, useSaid } from "./Session.tsx";
+import { Choices, type Say, SayActions, useSaid } from "./Session.tsx";
 import { Welcome } from "./Start.tsx";
 
 /** Nobody waits for an optional session: until it is done, it is only possible. */
 const said = (p: WeekItem, today: string) =>
-  [p.silence === "optional" && p.state === "planned" && stateOf(p, today) === "planned" ? t.program.optional : capital(t.states[stateOf(p, today)]), !isOff(p) && change(p)].filter(Boolean).join(" · ");
+  [p.silence === "optional" && p.state === "planned" && stateOf(p, today) === "planned" ? t.program.optional : capital(t.states[stateOf(p, today)]), change(p)].filter(Boolean).join(" · ");
 
-/** What there is to do. What will not take place that day stays, smaller, with its reason. */
-function SessionCard({ planned: p, today, say, moved = false }: { planned: WeekItem; today: string; say: Say; moved?: boolean }) {
+/** What there is to do. */
+function SessionCard({ planned: p, today, say }: { planned: WeekItem; today: string; say: Say }) {
   const size = p.exercises.length;
-  if (moved || isOff(p))
-    return (
-      <a className="off" href={linkTo(p)}>
-        <span><span className="state">{moved ? t.week.moved_to(weekday(p.start)) : said(p, today)}</span><b>{p.title}</b>{p.why && <span className="note">{p.why}</span>}</span>
-        <Icon name="next" />
-      </a>
-    );
   return (
     <article className="hero">
       <p className="state"><Dot state={stateOf(p, today)} /> {[said(p, today), p.time, p.duration].filter(Boolean).join(" · ")}</p>
@@ -48,7 +43,7 @@ function DoneCard({ entry: e, planned: p }: { entry: Carded; planned?: WeekItem 
   return (
     <article className="hero">
       <p className="state"><Dot state="confirmed" /> {[capital(t.states.confirmed), p && change(p), e.time].filter(Boolean).join(" · ")}</p>
-      <h2>{p?.title ?? e.title}</h2>
+      <h2>{e.name}</h2>
       {e.card.length > 0 && <p className="did">{e.card.map(spoken).join(" · ")}</p>}
       {e.text && <p className="note short">{plain(e.text)}</p>}
       <a className="open" href={`#entry-${e.id}`}>{t.session.see}<Icon name="next" /></a>
@@ -56,20 +51,8 @@ function DoneCard({ entry: e, planned: p }: { entry: Carded; planned?: WeekItem 
   );
 }
 
-/** Free within the week, and possible today. */
-function FreeCard({ planned: p, today, say }: { planned: WeekItem; today: string; say: Say }) {
-  return (
-    <div className="off">
-      <a href={linkTo(p)}><span className="state">{capital(t.any_time_until(weekday(lastDay(p))))}</span><b>{p.title}</b></a>
-      <Tick planned={p} today={today} say={say} />
-    </div>
-  );
-}
 const isOpen = (p: WeekItem, today: string) =>
-  stateOf(p, today) === "planned" && p.start <= today && (!daysIn(p).length || daysIn(p).includes(dayNumber(today)));
-
-/** The words alone: how they are laid out is for the activity itself. */
-const plain = (text: string) => text.replace(/[*_#`]+/g, "").replace(/^\s*- /, "").replace(/\s*\n+\s*(- )?/g, " · ").trim();
+  stateOf(p, today) === "planned" && possibleDays(p, weekStart(today)).includes(today);
 
 const dayName = (day: string, today: string) =>
   ({ [today]: t.today, [addDays(today, 1)]: t.tomorrow, [addDays(today, -1)]: t.yesterday })[day] ?? capital(weekday(day));
@@ -93,7 +76,7 @@ function useSync(sources: SourceStatus[] | undefined, reload: () => void) {
 export function Today() {
   const { data, error, reload } = useApi<PageData>("page");
   const { say, error: refused } = useSaid(reload);
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [chosen, setChosen] = useKept<string | null>("today", null);
   useSync(data?.sources, reload);
   if (!data) return <Waiting data={data} error={error} />;
   if (data.fresh) return <Welcome />;
@@ -104,7 +87,9 @@ export function Today() {
   const activities = extra.filter((e) => e.activity);
   const notes = extra.filter((e) => !e.activity);
   const free = isToday ? data.this_week.filter((p) => isOpen(p, data.today)) : [];
-  const empty = !shown.planned.length && !shown.moved.length && !activities.length && !free.length;
+  // Not to do that day, or not only then: a line each, as in the program.
+  const lines = [...shown.planned.filter(isOff), ...shown.moved, ...free];
+  const empty = !shown.planned.length && !lines.length && !activities.length;
   return (
     <>
       <header>
@@ -120,28 +105,27 @@ export function Today() {
 
       <div key={shown.day} className="agenda">
         {isToday && data.morning && !data.morning.undone && <Decided morning={data.morning} reload={reload} />}
-        {shown.planned.map((p) => {
+        {shown.planned.filter((p) => !isOff(p)).map((p) => {
           const entry = shown.entries.find((e) => p.id !== null && e.planned_id === p.id);
           return entry ? <DoneCard key={entry.id} entry={entry} planned={p} /> : <SessionCard key={`${p.number} ${p.id}`} planned={p} today={data.today} say={say} />;
         })}
         {activities.map((e) => <DoneCard key={e.id} entry={e} />)}
-        {shown.moved.map((p) => <SessionCard key={p.id} planned={p} today={data.today} say={say} moved />)}
-        {free.map((p) => <FreeCard key={`${p.number} ${p.id}`} planned={p} today={data.today} say={say} />)}
+        {lines.length > 0 && <section className="sessions"><SessionRows items={lines} monday={data.week[0]!.day} today={data.today} /></section>}
         {empty && shown.day >= data.today && !(isToday && data.active_today) && <div className="off"><span><b>{t.day.rest}</b></span></div>}
       </div>
 
       {empty && !notes.length && shown.day < data.today && <section><p className="note">{t.nothing_noted}</p></section>}
 
       <div className="board">
-        <div className="side"><Direction /></div>
+        <Direction />
         <Views views={data.views} />
       </div>
 
       {notes.length > 0 && (
-        <section key={`notes ${shown.day}`} className="noted folded">
+        <section key={`notes ${shown.day}`} className="entries folded">
           <details>
             <summary><b>{isToday ? t.day.noted_today : t.day.noted}</b><small>{notes.length}</small><Icon name="next" /></summary>
-            {notes.map((e) => <Noted key={e.id} entry={e} />)}
+            {notes.map((e) => <EntryRow key={e.id} entry={e} />)}
           </details>
         </section>
       )}
@@ -189,7 +173,6 @@ function Strip({ data, shown, onChoose }: { data: PageData; shown: string; onCho
           <i>{planned.slice(0, 3).map((p) => <Dot key={`${p.number} ${p.id}`} state={stateOf(p, data.today)} />)}{!planned.length && entries.slice(0, 3).map((e) => <Dot key={e.id} state="confirmed" />)}</i>
         </button>
       ))}
-      <Span events={data.events} from={data.week[0]!.day} />
     </div>
   );
 }

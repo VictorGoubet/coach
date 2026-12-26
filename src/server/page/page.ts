@@ -23,7 +23,7 @@ export interface PageData {
   this_week: WeekItem[];
   /** What the coach decided for today, once it did. */
   morning: Morning | null;
-  /** Those of the week, then what comes. */
+  /** Those of the week. */
   events: LifeEvent[];
   /** Something was done today already. */
   active_today: boolean;
@@ -57,7 +57,7 @@ export async function page(store: Store): Promise<PageData> {
     })),
     this_week: known.filter((x) => x.start !== x.end && (x.id !== null || x.silence !== "optional")),
     morning: await morningOf(store),
-    events: (await store.events()).filter((e) => (e.end ?? "9999") >= monday && e.start <= addDays(today, 21)),
+    events: (await store.events()).filter((e) => (e.end ?? "9999") >= monday && e.start <= addDays(monday, 6)),
     active_today: (await store.activeDays(today, today)).length > 0,
     sources: await sourceStatus(store.db),
     views: await views(store, false),

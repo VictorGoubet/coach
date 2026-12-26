@@ -5,6 +5,7 @@ import { t } from "../lib/language.ts";
 import { Dot, Legend } from "../ui/State.tsx";
 import { Text } from "../ui/Text.tsx";
 import { Basis, Chart } from "./Chart.tsx";
+import { EntryRow } from "./EntryRow.tsx";
 
 /** What the coach chose to show. */
 export function Views({ views }: { views: ShownView[] }) {
@@ -69,11 +70,11 @@ function ViewBody({ view }: { view: ResolvedView }) {
     }
     case "list":
       return (
-        <ul className="plain">
-          {view.items.map((item, i) => <li key={i}>{item}</li>)}
-          {view.entries.map((e) => <li key={`e${e.id}`}><span className="note">{weekdayDay(e.day)}</span> {e.title}</li>)}
-          {!view.items.length && !view.entries.length && <li className="note">{t.nothing_yet}</li>}
-        </ul>
+        <>
+          {view.items.length > 0 && <ul className="plain">{view.items.map((item, i) => <li key={i}>{item}</li>)}</ul>}
+          {view.entries.length > 0 && <div className="entries">{view.entries.map((e) => <EntryRow key={e.id} entry={e} dated />)}</div>}
+          {!view.items.length && !view.entries.length && <p className="note">{t.nothing_yet}</p>}
+        </>
       );
     case "text":
       return <Text>{view.body}</Text>;

@@ -1,10 +1,9 @@
-import { useState } from "react";
 import type { Balance, Eaten, Nutrition as Found, NutritionDay } from "../../server/page/nutrition.ts";
 import { addDays } from "../../server/time.ts";
-import { capital, dayMonth, measureName, useApi, weekdayDay, weekdayLetter } from "../lib/client.ts";
+import { capital, dayMonth, measureName, useApi, useKept, weekdayDay, weekdayLetter } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
 import { Intake, about, wanted } from "../parts/Intake.tsx";
-import { Noted } from "../parts/Noted.tsx";
+import { EntryRow } from "../parts/EntryRow.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Dot, Waiting } from "../ui/State.tsx";
 import { Correctable } from "./Known.tsx";
@@ -16,8 +15,8 @@ const since = (days: NutritionDay[], figures: Eaten[]) => days.slice(Math.min(da
 /** What they told of what they eat. The coach does the counting: nothing is typed here. */
 export function Nutrition() {
   const { data, error, reload } = useApi<Found>("nutrition");
-  const [chosen, setChosen] = useState<string | null>(null);
-  const [back, setBack] = useState(0);
+  const [chosen, setChosen] = useKept<string | null>("nutrition", null);
+  const [back, setBack] = useKept("nutrition weeks", 0);
   if (!data) return <Waiting data={data} error={error} />;
   const { days, figures, plan, quiet, today, week } = data;
   const told = figures.some((f) => Object.keys(f.days).length) || days.some((d) => d.meals.length);
@@ -64,10 +63,10 @@ export function Nutrition() {
       ) : !shown.meals.length && !shown.planned.length && <section><p><b>{t.nutrition.none}</b></p></section>}
 
       {(shown.meals.length > 0 || shown.planned.length > 0) && (
-        <section className="noted">
+        <section className="entries">
           <h3>{t.nutrition.meals}</h3>
-          {shown.meals.map((e) => <Noted key={e.id} entry={e} photos={e.photos} meal />)}
-          {shown.planned.map((p) => <div key={`p${p.id}`}><i><Icon name="program" /></i><span><span className="note">{[t.states.planned, p.time].filter(Boolean).join(" · ")}</span><b>{p.title}</b></span></div>)}
+          {shown.meals.map((e) => <EntryRow key={e.id} entry={e} photo={e.photos[0]} />)}
+          {shown.planned.map((p) => <div key={`p${p.id}`}><i><Icon name="program" /></i><span><b>{p.title}</b><span className="note">{[capital(t.states.planned), p.time].filter(Boolean).join(" · ")}</span></span></div>)}
         </section>
       )}
 

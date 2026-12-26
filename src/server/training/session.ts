@@ -3,6 +3,7 @@ import { UserError } from "../data/schemas.ts";
 import { type Store, pausing } from "../data/store.ts";
 import { isMeal, isNote, normal, sessionNamed } from "../data/vocabulary.ts";
 import { addDays, dayNumber, weekStart } from "../time.ts";
+import { possibleDays } from "./days.ts";
 import { type Block, blocks } from "./cards.ts";
 import { program } from "./program.ts";
 
@@ -18,6 +19,9 @@ export interface WeekItem extends Omit<Planned, "id"> {
   /** Something to think of, that is no session. */
   note: boolean;
 }
+/** Further than that, the program may change before. */
+const WEEKS_AHEAD = 4;
+
 export interface Week {
   today: string;
   from: string;
@@ -25,7 +29,6 @@ export interface Week {
   program: boolean;
   items: WeekItem[];
 }
-
 
 /** The program laid over a week, with what was changed that week only, then what was added to it. */
 export async function week(store: Store, from?: string): Promise<Week> {
@@ -57,11 +60,19 @@ export async function week(store: Store, from?: string): Promise<Week> {
       const item = { id: null, start, end, state: pause ? "paused" as const : end >= today ? "planned" as const : "unknown" as const };
       return {
         ...item, ...base, title: session.title, type: session.type ?? "", time: null, content, exercises, aim, duration: session.duration ?? null,
-        silence: session.optional ? "optional" : "done", told: false, measures: [], why: pause?.title ?? "", adapted: false, usual: null, choices: [], chosen: null,
+        silence: session.optional ? "optional" : "done", entry_id: null, measures: [], why: pause?.title ?? "", adapted: false, usual: null, choices: [], chosen: null,
       };
     })];
   });
   return { today, from: monday, program: items.length > 0, items: [...items, ...left.filter((p) => p.state !== "cancelled" || p.why).map((p) => ({ ...p, number: null, agreed: null, usual: null, note: isNote(p) }))] };
+}
+
+/** What the program puts on these days by itself, that nobody planned, moved or cancelled. */
+export async function usual(store: Store, from: string, to: string): Promise<WeekItem[]> {
+  const found: WeekItem[] = [];
+  for (let monday = weekStart(from), n = 0; monday <= to && n < WEEKS_AHEAD; monday = addDays(monday, 7), n++)
+    found.push(...(await week(store, monday)).items.filter((x) => x.id === null && x.state === "planned" && possibleDays(x).some((day) => day >= from && day <= to)));
+  return found;
 }
 
 /** What the program expects from today to Sunday, and that nothing planned, moved or cancelled yet. */
@@ -72,7 +83,8 @@ export interface SessionPage {
   type: string;
   today: string;
   agreed: AgreedSession | null;
-  planned: Planned | null;
+  /** With a day, a session of the program that nobody planned stands there too. */
+  planned: Planned | WeekItem | null;
   aim: string | null;
   duration: string | null;
   content: string;
@@ -80,10 +92,11 @@ export interface SessionPage {
 }
 
 /** A session to follow: as agreed in the program, or as it stands for one day. */
-export async function sessionPage(store: Store, from: string, id: number): Promise<SessionPage> {
+export async function sessionPage(store: Store, from: string, id: number, day?: string): Promise<SessionPage> {
   if (from !== "program" && from !== "planned") throw new UserError("Unknown kind. Use program or planned.");
   const sessions = await store.agreedSessions();
-  const planned = from === "planned" ? ((await store.plannedById([id]))[0] ?? null) : null;
+  const own = from === "program" && day ? (await week(store, day)).items.filter((x) => x.number === id) : [];
+  const planned = from === "planned" ? ((await store.plannedById([id]))[0] ?? null) : (own.find((x) => x.start === day) ?? own[0] ?? null);
   const agreed = (from === "program" ? sessions[id - 1] : planned && sessionNamed(sessions, planned.title)) ?? null;
   const shown = planned ?? agreed;
   if (!shown) throw new UserError("This session does not exist.", 404);

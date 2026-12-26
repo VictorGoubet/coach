@@ -113,8 +113,8 @@ export interface Planned {
   exercises: Exercise[];
   silence: "done" | "optional" | "unknown";
   state: PlannedState;
-  /** An entry tells how it went, so ticking it would say nothing more. */
-  told: boolean;
+  /** The entry that tells how it went: ticking it would say nothing more. */
+  entry_id: number | null;
   /** From the session of the same name in the program. */
   aim: string | null;
   duration: string | null;
@@ -223,7 +223,11 @@ export interface WatchToday {
   values: { key: WatchKey | null; name: string; subject: string | null; unit: string; value: number; usual: number | null; unreliable: boolean }[];
 }
 /** With the figures its type of activity shows first. */
-export type Carded = Entry & { card: Figure[] };
+export interface Carded extends Entry {
+  /** Its title, or the one of the session it answers. */
+  name: string;
+  card: Figure[];
+}
 export interface Journal {
   entries: Carded[];
   types: { type: string; count: number }[];

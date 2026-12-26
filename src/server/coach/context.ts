@@ -15,7 +15,7 @@ import { sourceStatus } from "../sources/index.ts";
 import { addDays, diffDays, longDay, localDay, localTime, weekStart } from "../time.ts";
 import { describeExercise } from "../training/exercises.ts";
 import { ahead, describeProgram, program, unplanned } from "../training/program.ts";
-import { type Week, unsaid, week } from "../training/session.ts";
+import { unsaid, usual, type Week, week } from "../training/session.ts";
 import { describeMeeting, start } from "./start.ts";
 
 /** Claude Code cuts a hook's output at 10,000 characters. */
@@ -31,6 +31,9 @@ const STATE: Record<PlannedState, string> = {
   paused: "paused, not expected",
 };
 const SILENT_DAYS = 7;
+/** A trip, a rush at work: what is over soon, and starts soon. An injury has its own pace. */
+const AWAY = 21;
+const AHEAD = 13;
 /** How far ahead an event is worth knowing, and how long it still explains things. */
 const EVENTS_AHEAD = 120;
 const EVENTS_BEHIND = 14;
@@ -135,6 +138,10 @@ async function alerts(store: Store, documents: Doc[]): Promise<string[]> {
   found.unshift(...(await mornings(store, thisWeek, !meeting)));
   const expected = unsaid(thisWeek);
   if (expected.length) found.push(`Their page shows these sessions of the program this week, though nothing is planned for them: ${expected.map((x) => `${oneLine(x.title, 80)} (${short(x.start)})`).join(", ")}. If they hold, plan them. If something in life changes them, save it now, moved or \`cancelled\`, with its \`why\`.`);
+  for (const e of (await store.events()).filter((x) => (x.effect === "lighter" || x.effect === "adapt") && x.end && x.end >= today && x.start <= addDays(today, AHEAD) && diffDays(x.start, x.end) <= AWAY)) {
+    const kept = await usual(store, e.start > today ? e.start : today, e.end!);
+    if (kept.length) found.unshift(`"${oneLine(e.title, 100)}" [event ${e.id}], ${short(e.start)} to ${short(e.end!)}: their page still shows the usual sessions of the program on these days, on top of what you planned: ${kept.map((x) => `${oneLine(x.title, 80)} (${x.start}${x.start === x.end ? "" : ` to ${x.end}`})`).join(", ")}. In your next save, without asking again what they already told you, save as \`cancelled\` with its \`why\` each one that cannot take place, and plan each one that holds.`);
+  }
   if (documents.some((d) => d.kind.toLowerCase() === "goal") && !(await store.person()).goals.length)
     found.push("Their goals are only in words: save them in `goals`, the most important first, each with the measures that tell whether it comes, or none when nothing does.");
   for (const d of documents) {

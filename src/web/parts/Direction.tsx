@@ -39,11 +39,11 @@ export function Direction() {
   return (
     <details className="direction">
       <summary>
-        <span className="note">{goals[0] ? t.direction.toward(goals[0].title) : t.direction.title}<Icon name="next" /></span>
         <b>{said.title}</b>
         {verdict !== "paused" && verdict !== "unsure" && <span className="gauge" aria-hidden="true"><i /><i /><i /><em style={{ left: `${Math.min(98, Math.max(2, (position + 1) * 50))}%` }} /></span>}
+        <Icon name="next" />
       </summary>
-      <p>{said.text}</p>
+      <p>{goals[0] && <span className="note">{t.direction.toward(goals[0].title)}</span>}{said.text}</p>
       <dl>
         {work && <div><dt>{t.direction.work}<small>{t.direction.over(4)}</small></dt><dd>{work.basis === "plan" ? t.direction.planned(work.done, work.expected) : t.direction.usual(work.done, work.expected)}{work.supposed > 0 && <small>{t.direction.supposed(work.supposed)}</small>}</dd></div>}
         {goals.length ? goals.map((g) => <Goal key={g.title} goal={g} />) : results.map((r) => <Line key={keyOf(r)} result={r} />)}

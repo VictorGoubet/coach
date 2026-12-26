@@ -3,6 +3,7 @@ import { beforeEach, test } from "node:test";
 import { essential, turn } from "../src/server/coach/context.ts";
 import { forget } from "../src/server/memory/forget.ts";
 import { save } from "../src/server/memory/save.ts";
+import { show } from "../src/server/memory/show.ts";
 import { type Result, type Work, direction, judge, move } from "../src/server/progress/direction.ts";
 import { profile } from "../src/server/progress/profile.ts";
 import { stats } from "../src/server/progress/stats.ts";
@@ -144,4 +145,25 @@ test("the loads of the program tell whether the strength moves", async () => {
   const found = await direction(t.store);
   assert.deepEqual(found?.results.map((r) => [r.kind, r.way, r.kind === "strength" && r.up]), [["strength", 1, ["squat"]]]);
   assert.match(await essential(t.store), /FORWARD\. Keep the plan/);
+});
+
+test("a trip names the usual sessions of the program, until each one is settled, and what replaces them does not hide them", async () => {
+  await save(t.store, { program: { title: "Base", sessions: [{ title: "Haut", days: [3] }, { title: "Footing", days: [5], or_days: [6] }, { title: "Bas", days: [1] }] } });
+  const trip = await save(t.store, {
+    events: [{ title: "À la mer", start: "2026-12-30", end: "2027-01-03", effect: "lighter" }],
+    planned: ["a", "b"].map(() => ({ title: "Course en bord de mer", type: "course", start: "2026-12-30", end: "2027-01-02", silence: "done" as const })),
+  });
+  const during = trip.sessions_during as { planned: number | null; title: string; start: string }[];
+  assert.deepEqual(during.filter((x) => x.planned === null).map((x) => x.title), ["Haut", "Footing"]);
+  assert.match(await essential(t.store), /"À la mer".*usual sessions of the program.*Haut.*Footing/);
+  await save(t.store, { planned: during.filter((x) => x.planned === null).map((x) => ({ title: x.title, type: "sport", start: x.start, silence: "done" as const, said: "cancelled" as const, why: "À la mer" })) });
+  assert.doesNotMatch(await essential(t.store), /usual sessions of the program/);
+});
+
+test("a session has one page and one name, from the program as from the journal", async () => {
+  const [planned] = t.ids(await save(t.store, { planned: [session(TODAY)] }), "planned");
+  const [entry] = t.ids(await save(t.store, { entries: [{ type: "sport", title: "Tour du lac", planned_id: planned! }] }), "entries");
+  assert.equal((await t.store.plannedById([planned!]))[0]!.entry_id, entry);
+  assert.equal((await t.store.withCards(await t.store.entries(TODAY, TODAY)))[0]!.name, "Séance");
+  assert.equal((await show(t.store, "entry", entry!)).name, "Séance");
 });

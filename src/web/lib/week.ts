@@ -1,4 +1,4 @@
-import { addDays, dayNumber } from "../../server/time.ts";
+import { addDays } from "../../server/time.ts";
 import type { Program } from "../../server/training/program.ts";
 import type { WeekItem } from "../../server/training/session.ts";
 import { capital, weekday } from "./client.ts";
@@ -15,8 +15,8 @@ export function daysOf({ when, days = [], or_days: others = [] }: Pick<NonNullab
   return [capital(named), when].filter(Boolean).join(" · ");
 }
 
-export const daysIn = (x: WeekItem) => (x.start === x.end ? [dayNumber(x.start)] : [...(x.agreed?.days ?? []), ...(x.agreed?.or_days ?? [])]);
-export const linkTo = (x: WeekItem) => (x.id === null ? `#session-${x.number}` : `#planned-${x.id}`);
+/** One page for one session: what was told of it, once it was. */
+export const linkTo = (x: WeekItem) => (x.entry_id !== null ? `#entry-${x.entry_id}` : x.id === null ? `#session-${x.number}@${x.start}` : `#planned-${x.id}`);
 
 /** Told, or supposed from silence. */
 export const isDone = ({ state }: Pick<WeekItem, "state">) => state === "confirmed" || state === "supposed";

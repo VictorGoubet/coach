@@ -122,7 +122,7 @@ test("the week lists every session once, whatever its day", async () => {
   await save(store, { planned: [{ title: "Piscine", type: "natation", start: "2026-12-22", silence: "done" }] });
   const { items } = await week(store);
   assert.deepEqual(items.map((x) => [x.title, x.number, x.id !== null, x.state, x.exercises.length]), [["Haut", 1, true, "planned", 4], ["Footing", 2, false, "planned", 0], ["Piscine", null, true, "supposed", 0]]);
-  assert.equal(items[0]!.told, false);
+  assert.equal(items[0]!.entry_id, null);
   await save(store, { planned: [{ id: now, said: "confirmed" }] });
   assert.equal((await week(store)).items[0]!.state, "confirmed");
 });

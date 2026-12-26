@@ -241,12 +241,10 @@ export const en = {
     agreed: "Program",
     changed: (n: number): string => (n === 0 ? "as in your program" : n === 1 ? "1 change" : `${n} changes`),
     instead: (day: string): string => `Instead of ${day}`,
-    moved_to: (day: string): string => `Moved to ${day}`,
     adapted: "Adapted",
-    free: "any",
-    free_title: "Whenever you like",
     any_day: "Any day",
-    between: (from: string, to: string): string => `Any day from ${from} to ${to}`,
+    to: "to",
+    times: (n: number): string => `${n} times`,
     /** The type of what is planned and is no session. */
     note: "note",
     notes_title: "Not to forget",
@@ -273,8 +271,6 @@ export const en = {
   session: {
     done: "Done",
     not_done: "Not done",
-    tick: (title: string): string => `Mark "${title}" as done`,
-    untick: (title: string): string => `"${title}" is done: undo`,
     see: "See the session",
     size: (n: number): string => (n === 1 ? "1 exercise" : `${n} exercises`),
     any_day: "Any day",

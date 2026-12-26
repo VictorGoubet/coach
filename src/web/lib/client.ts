@@ -41,6 +41,14 @@ export function useApi<T>(path: string) {
   return { ...state, reload };
 }
 
+/** What was chosen on a screen, found again on the way back from what it opened. A tab starts afresh. */
+const kept = new Map<string, unknown>();
+export const startAfresh = () => kept.clear();
+export function useKept<T>(name: string, initial: T) {
+  const [value, setValue] = useState<T>(() => (kept.has(name) ? (kept.get(name) as T) : initial));
+  return [value, (next: T) => (kept.set(name, next), setValue(next))] as const;
+}
+
 /** Where the person is, not in UTC. */
 export const localToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 

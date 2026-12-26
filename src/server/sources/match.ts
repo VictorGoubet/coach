@@ -47,7 +47,7 @@ export async function matchActivities(store: Store): Promise<void> {
     );
     for (const [day, activities] of Map.groupBy(waiting, (a) => a.day)) {
       const { items } = await week(store, weekStart(day));
-      const free = items.filter((p) => !p.told && !undecided(p) && !["cancelled", "not_done", "paused"].includes(p.state));
+      const free = items.filter((p) => p.entry_id === null && !undecided(p) && !["cancelled", "not_done", "paused"].includes(p.state));
       for (const a of activities) {
         // What the coach called this kind of activity before.
         const learnt = new Set((await db.all<{ type: string }>("SELECT DISTINCT n.type FROM entry o JOIN entry n ON n.id = o.replaced_by WHERE o.person_id = ? AND o.data->>'kind' = ?", store.personId, a.kind)).map((x) => normal(x.type)));
