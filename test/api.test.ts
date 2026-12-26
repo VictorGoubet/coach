@@ -7,7 +7,6 @@ import { test } from "node:test";
 import { restoreArchive } from "../src/server/data/archive.ts";
 import { createApp } from "../src/server/http/api.ts";
 import type { Credentials } from "../src/server/http/auth.ts";
-import { forget } from "../src/server/memory/forget.ts";
 import { JPEG, PASSWORD, TOKEN, fakeStore } from "./helpers.ts";
 
 async function setup(credentials = { token: TOKEN, password: PASSWORD } as Credentials) {
@@ -135,17 +134,10 @@ test("a copy holds everything, reads with ordinary tools, and restores into an e
   assert.deepEqual(await restoreArchive(light.database, partial), { entries: 2, photos: 0 });
 });
 
-test("the page keeps working when a view can no longer be drawn", async () => {
+test("a view of figures from an older version is left aside", async () => {
   const { app, post, bearer, store } = await setup();
-  await post("/api/save", {
-    measures: [{ name: "weight", unit: "kg", daily: "mean" }],
-    views: [
-      { spec: { type: "line", title: "Weight", name: "weight", agg: "mean", by: "week", days: 84 } },
-      { spec: { type: "text", title: "Direction", body: "We keep the volume." } },
-    ],
-  });
-  await forget(store, { measures: [(await store.measures())[0]!.id] });
+  await post("/api/save", { views: [{ spec: { type: "text", title: "Direction", body: "We keep the volume." } }] });
+  await store.db.all("INSERT INTO view (person_id, position, spec) VALUES (?, 9, ?)", store.personId, JSON.stringify({ type: "line", title: "Weight", name: "weight", agg: "mean", by: "week", days: 84 }));
   const data = (await (await app.request("/api/page", { headers: bearer })).json()) as { views: { type: string }[] };
-  const figures = (await (await app.request("/api/evolution", { headers: bearer })).json()) as typeof data;
-  assert.deepEqual([figures.views.map((v) => v.type), data.views.map((v) => v.type)], [["error"], ["text"]]);
+  assert.deepEqual(data.views.map((v) => v.type), ["text"]);
 });

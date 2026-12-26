@@ -5,9 +5,9 @@ import { ideas, morningOf } from "../memory/morning.ts";
 import type { Store } from "../data/store.ts";
 import { DETAILS, label, undecided, watchKey } from "../data/vocabulary.ts";
 import { describeDish, shownDishes } from "../memory/dishes.ts";
-import { emptyViews } from "../page/views.ts";
 import { describeDirection, direction } from "../progress/direction.ts";
 import { evolution } from "../progress/evolution.ts";
+import { FIELDS } from "../progress/trends.ts";
 import { lookBacks } from "../progress/lookback.ts";
 import { type PartKey, type Profile, profile } from "../progress/profile.ts";
 import { signals } from "../progress/signals.ts";
@@ -214,13 +214,12 @@ async function watchWeek(store: Store, today: string): Promise<string[]> {
 
 /** What a period gave, next to the same length of time before it. */
 async function moved(store: Store, days: number): Promise<string[]> {
-  const { totals, views, trends } = await evolution(store, { days: String(days) });
-  const health = (await evolution(store, { days: String(days), health: "" })).trends;
+  const { totals, trends } = await evolution(store, { days: String(days) });
+  const most = { sport: 10, nutrition: 5, health: 6 };
   const line = (name: string, unit: string, value: number, how: string, previous: number | null) => `- ${oneLine(name, 80)}: ${rounded(value)} ${unit} ${how}${previous === null ? "" : `, ${rounded(previous)} before`}`;
   return [
     ...(totals ? [`- ${totals.sessions} sessions, ${totals.per_week} a week`] : []),
-    ...views.flatMap((v) => ("stats" in v && v.stats.value !== null ? [line(v.stats.measure, v.stats.unit, v.stats.value, `(view "${oneLine(v.title, 60)}")`, "previous" in v ? v.previous : null)] : [])),
-    ...[...trends.slice(0, 8), ...health.slice(0, 6)].map((x) => line(label(x), x.unit, x.value!, x.agg, x.previous)),
+    ...FIELDS.flatMap((field) => trends.filter((x) => x.field === field).slice(0, most[field])).map((x) => line(label(x), x.unit, x.value!, x.agg, x.previous)),
   ];
 }
 const rounded = (n: number) => Math.round(n * 10) / 10;
@@ -335,7 +334,6 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
   const measures = await store.followed();
   const { watch, watch_exercises } = await store.person();
   const views = await store.views();
-  const empty = new Set((await emptyViews(store)).map((v) => v.view));
   const lists = join([
     section("Dishes, for one portion", (await shownDishes(store)).slice(0, 40).map((d) => oneLine(describeDish(d), 200))),
     section("Traits", (await store.traits()).slice(0, 40).map((x) => `- ${x.topic && `${oneLine(x.topic, 40)} / `}${oneLine(x.name, 60)}: ${oneLine(x.value, 160)}${x.author === "person" ? " (written by the person)" : ""}`)),
@@ -351,7 +349,7 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
     section("What you researched for them, to open with `show` before you search the web again", documents.filter((d) => d.kind === "research").slice(-40).map((d) => `- [document ${d.id}] ${oneLine(d.title, 100)}`)),
     section("Other documents", documents.filter((d) => d.load === "search" && d.kind !== "research").slice(-15).map((d) => `- [document ${d.id}, ${oneLine(d.kind, 40)}] ${oneLine(d.title, 80)}`)),
     section("Types of activity with a layout", [[...(await store.layouts()).keys()].join(", ")].filter(Boolean)),
-    section("Views of the page", views.slice(0, 15).map((v) => `- [view ${v.id}] ${v.spec.type}: ${oneLine(v.spec.title, 80)}${empty.has(v.id) ? " (EMPTY: no figure for it, change or remove it)" : ""}`)),
+    section("Views of the page", views.slice(0, 15).map((v) => `- [view ${v.id}] ${v.spec.type}: ${oneLine(v.spec.title, 80)}`)),
     section(
       `Measures followed (${new Set(measures.map((m) => m.name)).size} names)`,
       [oneLine(followed(measures), 2000), watch_exercises && (await sourceStatus(store.db)).some((x) => x.last_ok) && measures.some((m) => m.part !== null) && "The exercises a watch recognises, and the muscles worked out from them, are often wrong: say so, and correct them with `exercises` when the person tells you."].filter((x): x is string => Boolean(x)),

@@ -72,3 +72,17 @@ export const undecided = ({ choices, chosen }: Pick<Planned, "choices" | "chosen
 
 /** Null removes a field. */
 export const withoutNulls = (value: object) => Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null && v !== undefined));
+
+/** What a tape follows, from top to bottom. The page says where to put it. */
+export const GIRTHS = ["neck", "shoulders", "chest", "waist", "hips", "arm", "flexed_arm", "thigh", "calf"] as const satisfies WatchKey[];
+
+/** What says how they are, in the order it is read. */
+export const HEALTH: (WatchKey | null)[] = ["weight", "body_fat", "muscle_mass", "body_water", "bone_mass", "visceral_fat", ...GIRTHS, "vo2_max", "resting_heart_rate", "hrv", "sleep", "sleep_score", "body_battery", "stress", "steps", "pushes", "energy"];
+
+export const NUTRIENTS = ["calories", "protein", "carbs", "fat", "fibre"] as const;
+export type Nutrient = (typeof NUTRIENTS)[number];
+
+export const nutrientOf = (m: MeasureRow): Nutrient | null => {
+  const names = [m.name, ...m.aliases].map(normal);
+  return NUTRIENTS.find((key) => LANGUAGE_CODES.some((l) => LANGUAGES[l].nutrition.names[key].some((n) => names.includes(normal(n))))) ?? null;
+};

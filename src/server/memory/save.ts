@@ -6,7 +6,6 @@ import { type Save, type SaveInput, UserError, parseSave } from "../data/schemas
 import type { LinkKind, Store } from "../data/store.ts";
 import { normal, watchKey } from "../data/vocabulary.ts";
 import { renamed } from "../page/layout.ts";
-import { emptyViews } from "../page/views.ts";
 import { currentValue } from "../progress/stats.ts";
 import { sayFull } from "../progress/stamina.ts";
 import { setLanguage, watchMeasure } from "../sources/watch.ts";
@@ -78,7 +77,6 @@ export async function save(store: Store, input: SaveInput, author: Author = "coa
       pending_messages: (await store.leftover()).map((m) => m.id),
       ...filled({
         still_missed: await saidMissed(store, missed),
-        views_without_figures: s.views.length || s.person?.watch !== undefined || s.person?.watch_exercises !== undefined ? await emptyViews(store) : [],
         types_without_layout: [...new Set(s.entries.filter((e) => (e.measures.length || e.dishes.length) && !layouts.has(normal(e.type))).map((e) => e.type))],
         pictures_chosen: found.length ? Object.fromEntries(found.map((p) => [p.name, p.picture])) : undefined,
         pictures_not_found: lost.map(({ name, close }) => ({ name, close })),
@@ -137,7 +135,6 @@ async function settleMessages(store: Store, { messages, nothing }: Save, written
 }
 
 async function saveView(store: Store, v: Save["views"][number]): Promise<number> {
-  if ("name" in v.spec) await store.findMeasure(v.spec.name, v.spec.subject);
   if (v.id !== undefined) {
     await store.mustExist("view", v.id, "View");
     await store.db.all("UPDATE view SET spec = ?, position = coalesce(?, position) WHERE id = ?", JSON.stringify(v.spec), v.position ?? null, v.id);

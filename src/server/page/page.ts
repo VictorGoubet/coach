@@ -52,7 +52,7 @@ export async function page(store: Store): Promise<PageData> {
     events: (await store.events()).filter((e) => (e.end ?? "9999") >= monday && e.start <= addDays(monday, 6)),
     active_today: (await store.activeDays(today, today)).length > 0,
     sources: await sourceStatus(store.db),
-    views: await views(store, false),
+    views: await views(store),
     last_backup: await store.lastBackup(),
   };
 }

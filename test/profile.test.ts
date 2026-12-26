@@ -181,7 +181,7 @@ test("no figure of the body for a minor, or for someone who turned it off", asyn
   const hidden = async () => {
     const p = await profile(store);
     assert.deepEqual([p.body, p.body_goal, p.rank, p.goals], [null, null, null, []]);
-    assert.deepEqual((await evolution(store, { days: "28", health: "" })).trends.map((h) => h.key), ["vo2_max"]);
+    assert.deepEqual((await evolution(store, { days: "28" })).trends.map((h) => h.key), ["vo2_max"]);
   };
   await hidden();
   await save(store, { person: { ...person, body: false } });
@@ -256,7 +256,7 @@ test("the tape shows each girth and how it moved, and keeps the other lengths ap
   const waist = tape!.girths.find((g) => g.key === "waist")!;
   assert.deepEqual([waist.value, waist.last, waist.first], [86.5, { by: -1.5, day: "2026-11-15" }, { by: -3.5, day: "2026-10-01" }]);
   assert.deepEqual([body?.girths, tape!.others], [{ waist: 86.5, thigh: 56 }, [{ name: "entrejambe", value: 81, unit: "cm" }]]);
-  const shown = [...(await evolution(store, { days: "90" })).trends, ...(await evolution(store, { days: "90", health: "" })).trends].map((x) => x.name);
+  const shown = (await evolution(store, { days: "90" })).trends.map((x) => x.name);
   assert.deepEqual([shown.includes("tour de cuisse"), shown.includes("entrejambe")], [true, false]);
   await save(store, { person: { body: false } });
   assert.equal((await profile(store)).tape, null);

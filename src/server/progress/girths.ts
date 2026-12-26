@@ -1,11 +1,9 @@
 import type { WatchKey } from "../../languages/index.ts";
 import type { MeasureRow } from "../data/model.ts";
 import type { Store } from "../data/store.ts";
-import { ofTheTape, watchKey } from "../data/vocabulary.ts";
+import { GIRTHS, ofTheTape, watchKey } from "../data/vocabulary.ts";
 import { addDays } from "../time.ts";
 
-/** What a tape follows, from top to bottom. The page says where to put it. */
-export const GIRTHS = ["neck", "shoulders", "chest", "waist", "hips", "arm", "flexed_arm", "thigh", "calf"] as const satisfies WatchKey[];
 export type GirthKey = (typeof GIRTHS)[number];
 interface Change {
   by: number;

@@ -489,8 +489,7 @@ test("trends show every measure there is, summed up as it should be", async () =
   await connect();
   const found = (await send("GET", "evolution?days=28", undefined, "person")).json.trends;
   const of = (name: string) => found.find((x: { name: string }) => x.name === name);
-  const [night] = (await send("GET", "evolution?days=28&health=", undefined, "person")).json.trends;
-  assert.deepEqual([night.name, night.agg, night.value, of("sommeil")], ["sommeil", "mean", 8, undefined], "health has its own place");
+  assert.deepEqual([of("sommeil").field, of("sommeil").agg, of("sommeil").value, of("distance").field], ["health", "mean", 8, "sport"]);
   assert.deepEqual([of("distance").subject, of("distance").agg, of("distance").value], ["something new", "sum", 35]);
   const one = (await send("GET", `trends/${of("distance").id}?days=90`, undefined, "person")).json;
   assert.equal(one.stats.value, 50);

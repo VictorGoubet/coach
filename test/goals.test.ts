@@ -116,13 +116,6 @@ test("the coach sees exercises only, with the load of the program until one is n
   assert.match(cards[0]!.usual_from!, /program/);
 });
 
-test("a view left without figures is named", async () => {
-  const { store } = await fakeStore();
-  const saved = await save(store, { measures: [{ name: "pas", unit: "", daily: "sum" }], views: [{ spec: { type: "bars", title: "Pas", name: "pas", agg: "sum", by: "week", days: 28 } }] });
-  assert.match(JSON.stringify(saved.views_without_figures), /"Pas"/);
-  assert.match(await more(store), /Pas \(EMPTY/);
-});
-
 test("the rhythm of a session is worked out from its sets", () => {
   assert.deepEqual(rhythmOf([{ exercise: "ROW", seconds: 30, rest_after: 90 }, { exercise: "ROW", seconds: 40, rest_after: 120 }, { exercise: "ROW", seconds: 35 }]), { sets: 3, median_seconds_per_set: 35, median_seconds_of_rest: 120 });
 });

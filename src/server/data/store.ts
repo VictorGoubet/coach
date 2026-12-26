@@ -429,8 +429,10 @@ export class Store {
     return new Map(rows.filter((r) => r.day >= from && r.day <= to).map((r) => [r.day, r.state]));
   }
 
+  /** Those of figures, from older versions, are left aside: Stats shows every figure. */
   async views(): Promise<{ id: number; position: number; spec: ViewSpec }[]> {
-    return this.db.all("SELECT id, position, spec FROM view WHERE person_id = ? ORDER BY position, id", this.personId);
+    const all = await this.db.all<{ id: number; position: number; spec: ViewSpec }>("SELECT id, position, spec FROM view WHERE person_id = ? ORDER BY position, id", this.personId);
+    return all.filter((v) => ["calendar", "list", "text"].includes(v.spec.type));
   }
 
   async latestValue(measureId: number): Promise<{ value: number; low: number | null; high: number | null; estimated: boolean } | undefined> {

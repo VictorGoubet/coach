@@ -174,7 +174,7 @@ export function Chart({ type, by, stats: given, aim }: { type: "line" | "bars"; 
 }
 
 /** Says what the figure rests on, whenever part of it is supposed or incomplete. */
-export function Basis({ stats }: { stats: StatsResult }) {
+function Basis({ stats }: { stats: StatsResult }) {
   const { days_incomplete: partial, days_supposed: supposed } = stats;
   const notes = [
     // Sums already say how much of them is supposed.

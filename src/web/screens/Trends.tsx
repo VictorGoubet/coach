@@ -5,7 +5,6 @@ import type { Trend } from "../../server/progress/trends.ts";
 import { amount, capital, measureName, quantity, rounded, spoken, subjectName, useApi, useKept } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
 import { Chart } from "../parts/Chart.tsx";
-import { Views } from "../parts/Views.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Waiting } from "../ui/State.tsx";
 import { Correctable } from "./Known.tsx";
@@ -16,8 +15,6 @@ const SHOWN = 12;
 /** From how many subjects a measure becomes a list. */
 const FAMILY = 3;
 const LISTED = 6;
-/** Not the name of an activity. */
-const HEALTH = "#health";
 
 /** What happened: how it moves, and one by one. The same filter serves both. */
 export function Stats({ journal }: { journal: boolean }) {
@@ -31,56 +28,80 @@ export function Stats({ journal }: { journal: boolean }) {
       </div>
     </>
   );
-  return journal ? <History top={top} type={filter === HEALTH ? "" : filter} setType={setFilter} /> : <Evolution top={top} filter={filter} setFilter={setFilter} />;
+  return journal ? <History top={top} type={filter} setType={setFilter} /> : <Evolution top={top} filter={filter} setFilter={setFilter} />;
 }
 
 /** Every figure there is, whoever gave it: nothing here knows a sport or a source. */
 function Evolution({ top, filter, setFilter }: { top: ReactNode; filter: string; setFilter: (filter: string) => void }) {
   const [days, setDays] = useState(90);
-  const [all, setAll] = useState(false);
   const [open, setOpen] = useState<Trend | null>(null);
-  const { data, error, reload } = useApi<Found>(`evolution?${new URLSearchParams({ days: String(days), ...(filter === HEALTH ? { health: "" } : filter ? { type: filter } : {}) })}`);
+  const { data, error, reload } = useApi<Found>(`evolution?${new URLSearchParams({ days: String(days), ...(filter ? { type: filter } : {}) })}`);
   const periods = (
     <div className="segments slim" role="group">
       {PERIODS.map((p) => <button key={p} aria-pressed={p === days} onClick={() => setDays(p)}>{t.trends.period[p]}</button>)}
     </div>
   );
-  if (open) return <Detail trend={open} type={filter === HEALTH ? "" : filter} days={days} periods={periods} onClose={() => setOpen(null)} />;
-  const chips = [["", t.all], ...(data?.health ? [[HEALTH, t.trends.health]] : []), ...(data && data.types.length > 1 ? data.types.map((x) => [x.type, capital(x.type)]) : [])] as [string, string][];
-  // One name for many subjects reads as one list: the muscles of a gym, the strokes of a swimmer.
-  const families = [...Map.groupBy(data?.trends ?? [], (x) => x.name)].map(([, found]) => found).filter((found) => found.length >= FAMILY);
-  const alone = (data?.trends ?? []).filter((x) => !families.some((found) => found.includes(x)));
-  const shown = all ? alone : alone.slice(0, SHOWN);
+  if (open) return <Detail trend={open} type={filter} days={days} periods={periods} onClose={() => setOpen(null)} />;
   const show = (trend: Trend) => (setOpen(trend), scrollTo(0, 0));
+  const totals = data?.totals && data.totals.sessions > 0 && (
+    <section className="chosen">
+      <p><b>{amount(data.totals.sessions)}</b><span>{t.trends.sessions(data.totals.sessions)}</span></p>
+      <p><b>{amount(data.totals.per_week)}</b><span>{t.trends.per_week}</span></p>
+    </section>
+  );
+  const of = (field: Trend["field"]) => data!.trends.filter((x) => x.field === field);
   return (
     <>
       {top}
-      {chips.length > 1 && <div className="chips">{chips.map(([id, name]) => <button key={id} aria-pressed={id === filter} onClick={() => (setFilter(id), setAll(false))}>{name}</button>)}</div>}
+      {data && data.types.length > 1 && (
+        <div className="chips">
+          <button aria-pressed={!filter} onClick={() => setFilter("")}>{t.all}</button>
+          {data.types.map(({ type }) => <button key={type} aria-pressed={type === filter} onClick={() => setFilter(type)}>{capital(type)}</button>)}
+        </div>
+      )}
       {periods}
       <Waiting data={data} error={error} />
-      {data && (
+      {data && filter && <>{totals}<Figures key={filter} trends={data.trends} type={filter} onOpen={show} /></>}
+      {data && !filter && (
         <>
-          {data.totals && data.totals.sessions > 0 && (
-            <section className="chosen">
-              <p><b>{amount(data.totals.sessions)}</b><span>{t.trends.sessions(data.totals.sessions)}</span></p>
-              <p><b>{amount(data.totals.per_week)}</b><span>{t.trends.per_week}</span></p>
-            </section>
-          )}
           {data.look_back && (data.look_back.doc || data.look_back.due) && (
             <section className="word">
               <h3>{t.me.word}</h3>
               {data.look_back.doc ? <Correctable key={data.look_back.doc.id} doc={data.look_back.doc} onChange={reload} brief /> : <p className="note">{t.trends.to_come}</p>}
             </section>
           )}
-          {data.plan && <Planned key={days} plan={data.plan} />}
-          {data.views.length > 0 && <><h2 className="group">{t.trends.chosen}</h2><Views views={data.views} /></>}
-          {data.views.length > 0 && data.trends.length > 0 && <h2 className="group">{t.trends.rest}</h2>}
-          <Cards trends={shown} type={filter} onOpen={show} />
-          {alone.length > SHOWN && !all && <button className="wide" onClick={() => setAll(true)}>{t.trends.more(alone.length - SHOWN)}</button>}
-          {families.map((found) => <Family key={found[0]!.name} trends={found} onOpen={show} />)}
-          {!data.trends.length && !data.views.length && <p className="empty">{t.trends.empty}</p>}
+          {(totals || data.plan || of("sport").length > 0) && (
+            <>
+              <h2 className="group">{t.tabs.program}</h2>
+              {totals}
+              {data.plan && <Planned key={days} plan={data.plan} />}
+              <Figures trends={of("sport")} onOpen={show} />
+            </>
+          )}
+          {data.eats && (
+            <>
+              <h2 className="group">{t.tabs.nutrition}</h2>
+              {of("nutrition").length > 0 ? <Figures trends={of("nutrition")} onOpen={show} /> : <section><p className="note">{t.nutrition.no_average}</p></section>}
+            </>
+          )}
+          {of("health").length > 0 && <><h2 className="group">{t.trends.health}</h2><Figures trends={of("health")} onOpen={show} /></>}
         </>
       )}
+      {data && !data.trends.length && !data.eats && <p className="empty">{t.trends.empty}</p>}
+    </>
+  );
+}
+
+/** One card each. One name for many subjects reads as one list: the muscles of a gym, the strokes of a swimmer. */
+function Figures({ trends, type = "", onOpen }: { trends: Trend[]; type?: string; onOpen: (trend: Trend) => void }) {
+  const [all, setAll] = useState(false);
+  const families = [...Map.groupBy(trends, (x) => x.name)].map(([, found]) => found).filter((found) => found.length >= FAMILY);
+  const alone = trends.filter((x) => !families.some((found) => found.includes(x)));
+  return (
+    <>
+      <Cards trends={all ? alone : alone.slice(0, SHOWN)} type={type} onOpen={onOpen} />
+      {alone.length > SHOWN && !all && <button className="wide" onClick={() => setAll(true)}>{t.trends.more(alone.length - SHOWN)}</button>}
+      {families.map((found) => <Family key={found[0]!.name} trends={found} onOpen={onOpen} />)}
     </>
   );
 }
@@ -122,6 +143,9 @@ function Family({ trends, onOpen }: { trends: Trend[]; onOpen: (trend: Trend) =>
   );
 }
 
+/** What they eat keeps the colours it has in Nutrition. */
+const tone = ({ nutrient }: Trend) => (nutrient ? `tone-${nutrient}` : undefined);
+
 /** Among runs, a distance needs no reminder that it is about running. */
 const within = (trend: Trend, type: string): Trend => (type && trend.subject?.toLowerCase() === type.toLowerCase() ? { ...trend, subject: null } : trend);
 
@@ -129,7 +153,7 @@ function Cards({ trends, type, onOpen }: { trends: Trend[]; type: string; onOpen
   return (
     <div className="cards">
       {trends.map((trend) => (
-        <button key={trend.id} onClick={() => onOpen(trend)}>
+        <button key={trend.id} className={tone(trend)} onClick={() => onOpen(trend)}>
           <span className="name">{measureName(within(trend, type), true)}</span>
           <Figure trend={trend} />
           <Spark trend={trend} />
@@ -182,7 +206,7 @@ function Detail({ trend, type, days, periods, onClose }: { trend: Trend; type: s
       {data && (
         <>
           {data.value !== null && <section className="figures"><Figure trend={data} />{data.guessed && <span className="note">{t.watch.guessed}</span>}</section>}
-          <section className="with-figures"><Chart key={days} type={data.agg === "sum" ? "bars" : "line"} by={data.by} stats={data.stats} /></section>
+          <section className={["with-figures", tone(data)].filter(Boolean).join(" ")}><Chart key={days} type={data.agg === "sum" ? "bars" : "line"} by={data.by} stats={data.stats} /></section>
         </>
       )}
     </>

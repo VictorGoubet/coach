@@ -1,13 +1,13 @@
 import type { WatchKey } from "../../languages/index.ts";
 import type { Doc, MeasureRow, Person, Target } from "../data/model.ts";
 import type { Store } from "../data/store.ts";
-import { ALL_DAY, watchKey } from "../data/vocabulary.ts";
+import { GIRTHS, ALL_DAY, watchKey } from "../data/vocabulary.ts";
 import { addDays, bucketStart } from "../time.ts";
 import {
   ANKLES_ENOUGH, HEALTHY_WAIST, LEAN_INDEX, type LiftPart, REACH_ENOUGH, SAID_IN, STAMINA_BEST, type Standing, anklesStanding, chairStanding, fatFromBmi, fatFromTape, fatStanding, gripStanding, healthyFat, heartStanding, jumpStanding, leanStanding, longJumpStanding, reachStanding, sprintStanding, staminaStanding,
   strengthStanding, vo2Standing, waistStanding,
 } from "./norms.ts";
-import { GIRTHS, type GirthKey, type Tape, tapeOf } from "./girths.ts";
+import { type GirthKey, type Tape, tapeOf } from "./girths.ts";
 import { type Effort, staminaOf } from "./stamina.ts";
 import { LOOKS_BACK, currentValue, named, stats } from "./stats.ts";
 import { strengthOf } from "./strength.ts";
@@ -121,8 +121,6 @@ const STEP = 10;
 const FEWEST_AXES = 2;
 /** A great strength never hides what is left behind: the mean of the weakest axes makes half of the score. */
 const WEAKEST = 2;
-export const HEALTH: (WatchKey | null)[] = ["weight", "body_fat", "muscle_mass", "body_water", "bone_mass", "visceral_fat", ...GIRTHS, "vo2_max", "resting_heart_rate", "hrv", "sleep", "sleep_score", "body_battery", "stress", "steps", "pushes", "energy"];
-
 /** What says something of the body itself: never shown to a minor, or to someone who turned it off. */
 export const OF_THE_BODY: (WatchKey | null)[] = ["weight", "body_fat", "muscle_mass", "body_water", "bone_mass", "visceral_fat", ...GIRTHS];
 

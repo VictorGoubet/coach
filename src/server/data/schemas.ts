@@ -221,24 +221,7 @@ const documentFields = {
   review_on: day.nullable().optional(),
 };
 
-const chart = {
-  title: label,
-  ...measureKey,
-  agg: reduction,
-  by: z.enum(["day", "week", "month"]),
-  days: z.number().int().min(1).max(3660),
-};
-
 const viewSpec = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.literal("line"), ...chart }),
-  z.strictObject({ type: z.literal("bars"), ...chart }),
-  z.strictObject({
-    type: z.literal("number"),
-    title: label,
-    ...measureKey,
-    agg: reduction,
-    days: z.number().int().min(1).max(3660),
-  }),
   z.strictObject({ type: z.literal("calendar"), title: label, weeks: z.number().int().min(1).max(53) }),
   z.strictObject({
     type: z.literal("list"),

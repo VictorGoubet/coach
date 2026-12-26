@@ -380,19 +380,18 @@ dd small { display: block; font-size: 0.8125rem; }
 .chart.against .good { fill: var(--target); color: var(--target); }
 .chart.against .bad { fill: var(--danger); color: var(--danger); }
 .chart.against path.good, .chart.against path.bad { fill-opacity: 0.28; }
-.chart.against { --tone: var(--accent); }
-.chart.against.protein { --tone: light-dark(#0a74cf, #4fabff); }
-.chart.against.carbs { --tone: light-dark(#b27a00, #f7c948); }
-.chart.against.fat { --tone: light-dark(#8447c9, #bd93ff); }
-.chart.against.fibre { --tone: light-dark(#0b8a8f, #45d3d3); }
-.chart.against .line { stroke: var(--tone); stroke-width: 2.75; }
+.tone-protein { --accent: light-dark(#0a74cf, #4fabff); }
+.tone-carbs { --accent: light-dark(#b27a00, #f7c948); }
+.tone-fat { --accent: light-dark(#8447c9, #bd93ff); }
+.tone-fibre { --accent: light-dark(#0b8a8f, #45d3d3); }
+.chart.against .line { stroke: var(--accent); stroke-width: 2.75; }
 .chart.against .line.part, .chart.against .full.part { opacity: 0.5; }
-.chart.against .tone { stop-color: var(--tone); }
+.chart.against .tone { stop-color: var(--accent); }
 .chart.against .under { opacity: 0.22; }
 .chart.against .aim { stroke: var(--soft); stroke-width: 1.75; stroke-dasharray: 6 5; }
 .chart.against .band { fill: var(--soft); fill-opacity: 0.3; }
-.chart.against .full { fill: var(--tone); }
-.chart.against .legend .key { height: 0; border-top: 2.75px solid var(--tone); border-radius: 2px; background: none; }
+.chart.against .full { fill: var(--accent); }
+.chart.against .legend .key { height: 0; border-top: 2.75px solid var(--accent); border-radius: 2px; background: none; }
 .chart.against .legend .part { opacity: 0.5; }
 .chart.against .legend .aim { border-top: 2px dashed var(--soft); }
 .chart.against .legend .band, .chart.against .legend .good, .chart.against .legend .bad { height: 10px; border: 0; border-radius: 3px; opacity: 0.45; background: var(--soft); }
@@ -453,11 +452,9 @@ dd small { display: block; font-size: 0.8125rem; }
 /* Figures and charts */
 .views { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
 .views section { margin: 0; grid-column: span 2; position: relative; }
-.views section.small { grid-column: span 1; }
 .board .views { display: block; }
 .board .views section { margin-bottom: 12px; }
-.figure { font-size: 2.125rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.03em; }
-.figure small, .readout small { font-size: 1rem; font-weight: 600; color: var(--soft); letter-spacing: 0; }
+.readout small { font-size: 1rem; font-weight: 600; color: var(--soft); letter-spacing: 0; }
 .readout { display: grid; margin-bottom: 6px; }
 .readout strong { font-size: 1.875rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; }
 .readout span { color: var(--soft); font-size: 0.875rem; }

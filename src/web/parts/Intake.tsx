@@ -110,7 +110,7 @@ function Against({ days, figure: { key, measure, target, usual, fine, days: eate
     setActive(Math.round(((at - PAD.left - 5) / (right - PAD.left - 10)) * (days.length - 1)));
   };
   return (
-    <div ref={box} className={`chart against ${key ?? ""}`}>
+    <div ref={box} className={`chart against tone-${key}`}>
       <p className="readout">
         <strong>{value === null ? "–" : about(value)} <small>{measure.unit}</small></strong>
         <span>{near ? shortDay(near.day) : value === null ? t.nutrition.no_average : t.nutrition.a_day}{near && !near.complete ? `, ${t.nutrition.part.toLowerCase()}` : ""}<b className={judged}>{(!near || near.complete) && said}</b></span>

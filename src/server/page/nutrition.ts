@@ -1,7 +1,6 @@
-import { LANGUAGES, LANGUAGE_CODES } from "../../languages/index.ts";
 import type { Carded, Doc, MeasureRow, Planned } from "../data/model.ts";
 import type { Store } from "../data/store.ts";
-import { isMeal, normal, watchKey } from "../data/vocabulary.ts";
+import { NUTRIENTS, type Nutrient, isMeal, normal, nutrientOf, watchKey } from "../data/vocabulary.ts";
 import { type Burned, burnedBy } from "../progress/energy.ts";
 import { discretion } from "../progress/profile.ts";
 import { LOOKS_BACK, currentValue, named, stats } from "../progress/stats.ts";
@@ -10,8 +9,6 @@ import { addDays } from "../time.ts";
 const DOMAIN = "nutrition";
 const DAYS = 28;
 const WEEK = 7;
-const NUTRIENTS = ["calories", "protein", "carbs", "fat", "fibre"] as const;
-export type Nutrient = (typeof NUTRIENTS)[number];
 
 /** Share of the energy, then kcal in a gram. EFSA, 2010. */
 const SHARES = { carbs: [0.45, 0.6, 4], fat: [0.2, 0.35, 9] } as const;
@@ -76,11 +73,6 @@ export interface Nutrition {
 }
 
 const mean = (values: number[]) => values.reduce((a, x) => a + x, 0) / values.length;
-
-const nutrientOf = (m: MeasureRow): Nutrient | null => {
-  const names = [m.name, ...m.aliases].map(normal);
-  return NUTRIENTS.find((key) => LANGUAGE_CODES.some((l) => LANGUAGES[l].nutrition.names[key].some((n) => names.includes(normal(n))))) ?? null;
-};
 
 /** What is usually advised for a day of that many kcal. */
 function usualOf(key: Nutrient | null, calories: number | null, weight: number | null): Range | null {
