@@ -149,14 +149,17 @@ test("the loads of the program tell whether the strength moves", async () => {
 
 test("a trip names the usual sessions of the program, until each one is settled, and what replaces them does not hide them", async () => {
   await save(t.store, { program: { title: "Base", sessions: [{ title: "Haut", days: [3] }, { title: "Footing", days: [5], or_days: [6] }, { title: "Bas", days: [1] }] } });
+  await save(t.store, { planned: [{ title: "Haut", type: "sport", start: "2026-12-30", silence: "done" }] });
   const trip = await save(t.store, {
     events: [{ title: "À la mer", start: "2026-12-30", end: "2027-01-03", effect: "lighter" }],
     planned: ["a", "b"].map(() => ({ title: "Course en bord de mer", type: "course", start: "2026-12-30", end: "2027-01-02", silence: "done" as const })),
   });
   const during = trip.sessions_during as { planned: number | null; title: string; start: string }[];
-  assert.deepEqual(during.filter((x) => x.planned === null).map((x) => x.title), ["Haut", "Footing"]);
+  assert.deepEqual(during.map((x) => [x.title, x.planned !== null]).sort(), [["Course en bord de mer", true], ["Course en bord de mer", true], ["Footing", false], ["Haut", true]]);
   assert.match(await essential(t.store), /"À la mer".*usual sessions of the program.*Haut.*Footing/);
-  await save(t.store, { planned: during.filter((x) => x.planned === null).map((x) => ({ title: x.title, type: "sport", start: x.start, silence: "done" as const, said: "cancelled" as const, why: "À la mer" })) });
+  await save(t.store, { planned: during.filter((x) => x.title === "Haut").map((x) => ({ id: x.planned!, said: "cancelled" as const, why: "À la mer" })) });
+  assert.match(await essential(t.store), /usual sessions of the program on these days[^\n]*: Footing/);
+  await save(t.store, { planned: [{ title: "Footing", type: "sport", start: during.find((x) => x.title === "Footing")!.start, silence: "done", why: "Sur la plage" }] });
   assert.doesNotMatch(await essential(t.store), /usual sessions of the program/);
 });
 

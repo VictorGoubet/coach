@@ -67,11 +67,11 @@ export async function week(store: Store, from?: string): Promise<Week> {
   return { today, from: monday, program: items.length > 0, items: [...items, ...left.filter((p) => p.state !== "cancelled" || p.why).map((p) => ({ ...p, number: null, agreed: null, usual: null, note: isNote(p) }))] };
 }
 
-/** What the program puts on these days by itself, that nobody planned, moved or cancelled. */
+/** The sessions of the program still as usual on these days, planned ahead or not: nobody moved, changed or cancelled them, or said why they hold. */
 export async function usual(store: Store, from: string, to: string): Promise<WeekItem[]> {
   const found: WeekItem[] = [];
   for (let monday = weekStart(from), n = 0; monday <= to && n < WEEKS_AHEAD; monday = addDays(monday, 7), n++)
-    found.push(...(await week(store, monday)).items.filter((x) => x.id === null && x.state === "planned" && possibleDays(x).some((day) => day >= from && day <= to)));
+    found.push(...(await week(store, monday)).items.filter((x) => x.number !== null && x.state === "planned" && !x.why && !x.adapted && !x.usual && possibleDays(x).some((day) => day >= from && day <= to)));
   return found;
 }
 
