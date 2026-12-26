@@ -39,6 +39,7 @@ export async function saveEvent(store: Store, input: Save["events"][number]): Pr
   const row: Value[] = [title, type, start, end, (input.effect ?? old?.effect)!, note, input.ask_on === undefined ? (old?.ask_on ?? null) : input.ask_on, input.feeling === undefined ? (old?.feeling ?? null) : input.feeling, input.ask ?? old?.ask ?? "", JSON.stringify(pain)];
   const saved = id ?? (await store.insert("INSERT INTO event (title, type, start_day, end_day, effect, note, ask_on, feeling, ask, pain, person_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", ...row, store.personId));
   if (id !== undefined) await store.db.all("UPDATE event SET title = ?, type = ?, start_day = ?, end_day = ?, effect = ?, note = ?, ask_on = ?, feeling = ?, ask = ?, pain = ? WHERE id = ?", ...row, id);
+  if (input.about) await store.db.all("UPDATE event SET about = ? WHERE id = ?", input.about, saved);
   await store.index("event", saved, start, type, [title, note, pain?.place].filter(Boolean).join("\n"));
   store.changed();
   const levels = pain?.levels ?? [];

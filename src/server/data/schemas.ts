@@ -170,6 +170,9 @@ const plannedFields = {
 
 export const plannedItem = z.strictObject(plannedFields);
 
+/** Where a note shows on their page. */
+const about = z.enum(["sport", "nutrition", "both"]);
+
 const eventFields = {
   title: label,
   type: label.optional(),
@@ -185,6 +188,7 @@ const eventFields = {
   ask_on: day.nullable().optional(),
   /** The question they get on their phone that day. */
   ask: z.string().max(120).optional(),
+  about: about.optional(),
   pain: z
     .strictObject({
       place: label.optional(),
@@ -425,7 +429,7 @@ const saveSchema = z.strictObject({
     .optional(),
   program: programInput.optional(),
   traits: z
-    .array(z.strictObject({ name: label, value: z.string().trim().min(1).max(2000).nullable(), topic: label.optional(), was: z.string().optional() }))
+    .array(z.strictObject({ name: label, value: z.string().trim().min(1).max(2000).nullable(), topic: label.optional(), about: about.nullable().optional(), was: z.string().optional() }))
     .default([]),
   layouts: z.array(z.strictObject({ type: label, spec: layoutSpec.nullable() })).default([]),
   photos: z

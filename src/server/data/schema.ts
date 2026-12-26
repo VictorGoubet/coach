@@ -240,6 +240,8 @@ CREATE TABLE IF NOT EXISTS event (
 ALTER TABLE event ADD COLUMN IF NOT EXISTS ask TEXT NOT NULL DEFAULT '';
 -- Where it hurts, which side, and how much out of ten each day it was said.
 ALTER TABLE event ADD COLUMN IF NOT EXISTS pain JSONB;
+-- Whether it shows in Sport, in Nutrition or in both. Null when nobody said.
+ALTER TABLE event ADD COLUMN IF NOT EXISTS about TEXT CHECK (about IN ('sport', 'nutrition', 'both'));
 
 -- What is true of the person and is not a figure to follow, under names nobody chose in advance.
 CREATE TABLE IF NOT EXISTS trait (
@@ -251,6 +253,8 @@ CREATE TABLE IF NOT EXISTS trait (
   author TEXT NOT NULL CHECK (author IN ('coach', 'person')),
   at ${DAY} NOT NULL
 );
+-- Where it shows among the notes too. Null: only with what the coach knows.
+ALTER TABLE trait ADD COLUMN IF NOT EXISTS about TEXT CHECK (about IN ('sport', 'nutrition', 'both'));
 
 -- What the coach decided for the day, once a day, with the planned items it changed as they were and as it left them.
 CREATE TABLE IF NOT EXISTS morning (

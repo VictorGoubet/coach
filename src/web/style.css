@@ -239,8 +239,6 @@ section > .choices { margin: 0; }
 .pain { font-size: 0.9375rem; }
 .rows a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; }
 .open .chevron, .rows a .chevron { margin-left: auto; }
-.changes li { overflow-wrap: anywhere; }
-.changes .note { display: block; }
 
 /* The week */
 .week { display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 14px; }

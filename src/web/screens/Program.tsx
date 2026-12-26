@@ -1,11 +1,11 @@
 import { type ReactNode, useState } from "react";
-import { addDays } from "../../server/time.ts";
+import { addDays, diffDays } from "../../server/time.ts";
 import type { Rhythm as Found } from "../../server/progress/planned.ts";
 import type { Program as Agreed } from "../../server/training/program.ts";
 import type { lived } from "../../server/training/done.ts";
 import { capital, localToday, shortDay, useApi, useKept } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
-import { During } from "../parts/Events.tsx";
+import { Notes } from "../parts/Events.tsx";
 import { Rhythm } from "../parts/Rhythm.tsx";
 import { ANY, DayMark, SessionRows, about } from "../parts/SessionRows.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -16,6 +16,8 @@ type Phase = NonNullable<Agreed["phases"]>[number];
 
 /** Past this many sessions in a week, choosing a sport helps. */
 const MANY = 8;
+/** After so many days, a change of the program is no news. */
+const RECENT = 14;
 
 const SCREENS = ["program", "rhythm", "agreed"] as const;
 
@@ -48,15 +50,24 @@ function Trend() {
   return data ? <Rhythm {...data} /> : <Waiting data={data} error={error} />;
 }
 
-/** What is meant for every week. How it was built stays one tap away. */
+/** What is meant for every week. */
 function Base() {
   const { data, error } = useApi<Agreed | null>("program");
-  const phase = data?.phases?.[currentPhase(data.phases)];
+  const last = data?.changes[0];
+  const changed = last && diffDays(last.at.slice(0, 10), localToday()) < RECENT ? last : null;
   const groups = [...Map.groupBy((data?.sessions ?? []).map((agreed, i) => ({ agreed, number: i + 1 })), (x) => x.agreed.group ?? "")];
   return (
     <>
       <Waiting data={data} error={error} />
-      {phase && <p className="lead">{[phase.title, phase.to && t.program.span(undefined, shortDay(phase.to))].filter(Boolean).join(", ")}</p>}
+      {data && (data.summary || data.phases || changed) && (
+        <section>
+          <h3>{data.title}</h3>
+          {data.summary && <Text>{data.summary}</Text>}
+          {data.phases && <Phases phases={data.phases} />}
+          {data.to && <p className="note">{t.program.span(data.from && shortDay(data.from), shortDay(data.to))}</p>}
+          {changed && <p className="note">{t.program.changed(shortDay(changed.at.slice(0, 10)), changed.why)}</p>}
+        </section>
+      )}
       {groups.map(([name, found]) => (
         <section key={name} className="sessions">
           {name && <h3>{name}</h3>}
@@ -72,38 +83,25 @@ function Base() {
         </section>
       ))}
       {data === null && <section><h3>{t.program.empty_title}</h3><p>{t.program.empty}</p></section>}
-      {data && (
-        <>
-          <h2 className="group">{t.program.details}</h2>
-          <section className="documents">
-            <Fold title={t.program.agreed} note={data.title}>
-              {data.summary && <Text>{data.summary}</Text>}
-              {data.phases && <Phases phases={data.phases} />}
-              {(data.from || data.to) && <p className="note">{t.program.span(data.from && shortDay(data.from), data.to && shortDay(data.to))}</p>}
+      {data?.blocks && data.blocks.length > 0 && (
+        <section className="documents">
+          {data.blocks.map((b, i) => (
+            <Fold key={i} title={b.title}>
+              {b.type === "text" && <Text>{b.body}</Text>}
+              {b.type === "list" && <ul className="plain">{b.items.map((x, n) => <li key={n}>{x}</li>)}</ul>}
+              {b.type === "table" && <Grid columns={b.columns} rows={b.rows} />}
             </Fold>
-            {data.blocks?.map((b, i) => (
-              <Fold key={i} title={b.title}>
-                {b.type === "text" && <Text>{b.body}</Text>}
-                {b.type === "list" && <ul className="plain">{b.items.map((x, n) => <li key={n}>{x}</li>)}</ul>}
-                {b.type === "table" && <Grid columns={b.columns} rows={b.rows} />}
-              </Fold>
-            ))}
-            {data.changes.length > 0 && (
-              <Fold title={t.program.changes} note={capital(shortDay(data.changes[0]!.at.slice(0, 10)))}>
-                <ul className="plain changes">{data.changes.map((c, i) => <li key={i}><span className="note">{capital(shortDay(c.at.slice(0, 10)))}</span>{c.why}</li>)}</ul>
-              </Fold>
-            )}
-          </section>
-        </>
+          ))}
+        </section>
       )}
     </>
   );
 }
 
-function Fold({ title, note, children }: { title?: string; note?: string; children: ReactNode }) {
+function Fold({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <details>
-      <summary><span><b>{title}</b>{note && <span className="note">{note}</span>}</span><Icon name="next" /></summary>
+      <summary><b>{title}</b><Icon name="next" /></summary>
       {children}
     </details>
   );
@@ -154,7 +152,7 @@ function Sessions({ next }: { next: boolean }) {
           <SessionRows items={found} monday={data.from} today={data.today} mark />
         </section>
       ))}
-      <During from={data.from} today={data.today} />
+      <Notes of="sport" from={data.from} today={data.today} />
     </>
   );
 }

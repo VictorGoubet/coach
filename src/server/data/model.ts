@@ -49,11 +49,15 @@ export interface Target {
   start_value: number | null;
   start_day: string;
 }
+/** Where a note shows. */
+export type About = "sport" | "nutrition" | "both";
 export interface Trait {
   id: number;
   topic: string;
   name: string;
   value: string;
+  /** Null: only with what the coach knows. */
+  about: About | null;
   author: Author;
   at: string;
 }
@@ -71,6 +75,7 @@ export interface LifeEvent {
   /** What to ask that day, on their phone. */
   ask: string;
   pain: Pain | null;
+  about: About;
 }
 export interface Pain {
   place: string;

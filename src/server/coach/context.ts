@@ -72,10 +72,11 @@ const entryLine = (e: Entry) =>
 const inDays = (n: number) => (n === 1 ? "tomorrow" : `in ${n} days`);
 const painLine = ({ place, side, levels }: NonNullable<LifeEvent["pain"]>) =>
   ` Hurts: ${oneLine(place, 60)}${side ? `, ${side === "both" ? "both sides" : `${side} side`}` : ""}${levels.length ? `, out of 10: ${levels.slice(-6).map((l) => `${l.level} on ${short(l.day)}`).join(", ")}` : ", level never said"}.`;
+const NOTED = { sport: "in Sport", nutrition: "in Nutrition", both: "in Sport and Nutrition" } as const;
 function eventLine(e: LifeEvent, today: string): string {
   const where = e.start > today ? inDays(diffDays(today, e.start)) : e.end === null ? `going on for ${diffDays(e.start, today)} days, no known end` : e.end >= today ? "going on now" : `ended ${diffDays(e.end, today)} days ago`;
   const span = e.end === e.start ? short(e.start) : `from ${short(e.start)}${e.end ? ` to ${short(e.end)}` : ""}`;
-  return `- [event ${e.id}] ${oneLine(e.title, 100)}${e.type && ` (${oneLine(e.type, 40)})`}: ${span}, ${where}. ${e.feeling ? `Feels ${e.feeling}. ` : ""}${e.end !== null && e.end < today ? "" : `${EFFECT[e.effect]}.`}${e.pain ? painLine(e.pain) : ""}${e.note ? ` ${oneLine(e.note, 240)}` : ""}`;
+  return `- [event ${e.id}] ${oneLine(e.title, 100)}${e.type && ` (${oneLine(e.type, 40)})`}: ${span}, ${where}. ${e.feeling ? `Feels ${e.feeling}. ` : ""}${e.end !== null && e.end < today ? "" : `${EFFECT[e.effect]}.`}${e.pain ? painLine(e.pain) : ""}${e.note ? ` ${oneLine(e.note, 240)}` : ""}${e.about === "both" ? "" : ` (shown ${NOTED[e.about]} only)`}`;
 }
 const eventsAround = async (store: Store, today: string) =>
   (await store.events()).filter((e) => e.start <= addDays(today, EVENTS_AHEAD) && (e.end === null || e.end >= (e.feeling ? today : addDays(today, -EVENTS_BEHIND))));
@@ -336,7 +337,7 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
   const views = await store.views();
   const lists = join([
     section("Dishes, for one portion", (await shownDishes(store)).slice(0, 40).map((d) => oneLine(describeDish(d), 200))),
-    section("Traits", (await store.traits()).slice(0, 40).map((x) => `- ${x.topic && `${oneLine(x.topic, 40)} / `}${oneLine(x.name, 60)}: ${oneLine(x.value, 160)}${x.author === "person" ? " (written by the person)" : ""}`)),
+    section("Traits", (await store.traits()).slice(0, 40).map((x) => `- ${x.topic && `${oneLine(x.topic, 40)} / `}${oneLine(x.name, 60)}: ${oneLine(x.value, 160)}${x.about ? ` (note ${NOTED[x.about]})` : ""}${x.author === "person" ? " (written by the person)" : ""}`)),
     section("Check-up", checkUp(await profile(store), (await store.person()).language)),
     section("Figures to compare with knowledge/", (await signals(store)).map((x) => `- ${x}`)),
     ...(await inOrder((await lookBacks(store)).filter((x) => x.due), async ({ days, from }) => section(`Figures for your look back on ${from ? `the last ${days} days` : "all of it"}`, await moved(store, days)))),

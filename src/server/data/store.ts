@@ -285,7 +285,7 @@ export class Store {
   /** The oldest first. Few enough in a life to be read at once. */
   async events(): Promise<LifeEvent[]> {
     return (this.known.events ??= await this.db.all<LifeEvent>(
-      'SELECT id, title, type, start_day AS "start", end_day AS "end", effect, feeling, note, ask_on, ask, pain FROM event WHERE person_id = ? ORDER BY start_day, id', this.personId,
+      'SELECT id, title, type, start_day AS "start", end_day AS "end", effect, feeling, note, ask_on, ask, pain, coalesce(about, CASE WHEN jsonb_typeof(pain) = \'object\' THEN \'sport\' ELSE \'both\' END) AS about FROM event WHERE person_id = ? ORDER BY start_day, id', this.personId,
     ));
   }
 
@@ -586,7 +586,7 @@ export class Store {
   }
 
   traits(): Promise<Trait[]> {
-    return this.db.all("SELECT id, topic, name, value, author, at FROM trait WHERE person_id = ? ORDER BY id", this.personId);
+    return this.db.all("SELECT id, topic, name, value, about, author, at FROM trait WHERE person_id = ? ORDER BY id", this.personId);
   }
 
   // --- copies --------------------------------------------------------------

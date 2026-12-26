@@ -139,7 +139,6 @@ export const fr: Texts = {
   },
 
   program: {
-    agreed: "Ton programme",
     empty_title: "Ton programme s'affichera ici",
     empty: "Raconte à ton coach ce que tu fais aujourd'hui. Votre programme s'affichera ici.",
     span: (from, to) => (from && to ? `Du ${from} au ${to}` : from ? `Depuis le ${from}` : `Jusqu'au ${to}`),
@@ -147,14 +146,13 @@ export const fr: Texts = {
     or: " ou ",
     times: (n) => `${n} fois par semaine`,
     now: "en ce moment",
-    changes: "Ce qui a changé",
+    changed: (day, why) => `Changé le ${day} : ${why}`,
     optional: "Facultative",
     sets: (n) => `${n} série${n === "1" ? "" : "s"}`,
     reps: "répétitions",
     planned_and_done: "Prévu et fait",
     planned: (what) => `Prévu : ${what}`,
     not_noted: "pas noté",
-    details: "En détail",
   },
   direction: {
     title: "Vers ton objectif",
@@ -190,8 +188,8 @@ export const fr: Texts = {
     nothing: "aucun chiffre suivi assez souvent.",
   },
   events: {
-    title: "Dans ta vie",
-    meanwhile: "Dans ta vie à ce moment-là",
+    title: "Notes",
+    meanwhile: "Tes notes à ce moment-là",
     within: (days) => (days === 1 ? "demain" : `dans ${days} jours`),
     effects: { pause: "séances en pause", lighter: "séances allégées", adapt: "séances adaptées", none: "" },
   },

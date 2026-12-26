@@ -3,6 +3,7 @@ import { addDays, weekStart } from "../../server/time.ts";
 import { capital, dayMonth, measureName, useApi, useKept, weekdayDay, weekdayLetter } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
 import { Intake, about, wanted } from "../parts/Intake.tsx";
+import { Notes } from "../parts/Events.tsx";
 import { EntryRow } from "../parts/EntryRow.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Dot, Waiting } from "../ui/State.tsx";
@@ -102,6 +103,7 @@ export function Nutrition({ shown: screen }: { shown: (typeof SCREENS)[number] }
       )}
 
       {shown.balance && <Balanced balance={shown.balance} of="day" />}
+      <Notes of="nutrition" from={monday} today={today} />
     </>
   );
 }

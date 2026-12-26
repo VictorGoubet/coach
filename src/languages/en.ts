@@ -130,7 +130,6 @@ export const en = {
   },
 
   program: {
-    agreed: "Your program",
     empty_title: "Your program will show here",
     empty: "Tell your coach what you do today. Your program will show here.",
     span: (from: string | null | undefined, to: string | null | undefined) => (from && to ? `From ${from} to ${to}` : from ? `Since ${from}` : `Until ${to}`),
@@ -138,14 +137,13 @@ export const en = {
     or: " or ",
     times: (n: number) => (n === 1 ? "once a week" : `${n} times a week`),
     now: "right now",
-    changes: "What changed",
+    changed: (day: string, why: string) => `Changed on ${day}: ${why}`,
     optional: "Optional",
     sets: (n: string): string => (n === "1" ? "1 set" : `${n} sets`),
     reps: "reps",
     planned_and_done: "Planned and done",
     planned: (what: string) => `Planned: ${what}`,
     not_noted: "not noted",
-    details: "In detail",
   },
   direction: {
     title: "Towards your goal",
@@ -181,8 +179,8 @@ export const en = {
     nothing: "no figure followed often enough.",
   },
   events: {
-    title: "In your life",
-    meanwhile: "In your life at the time",
+    title: "Notes",
+    meanwhile: "Your notes at the time",
     within: (days: number): string => (days === 1 ? "tomorrow" : `in ${days} days`),
     effects: { pause: "sessions on hold", lighter: "lighter sessions", adapt: "sessions adapted", none: "" },
   },

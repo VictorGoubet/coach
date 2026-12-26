@@ -41,7 +41,7 @@ test("a week that is only partly paused still expects its sessions", async () =>
 test("an event changes field by field, and cannot end before it starts", async () => {
   const id = first(await save(t.store, { events: [{ title: "Mariage", start: "2027-02-20", effect: "adapt", ask_on: "2027-02-22" }] }));
   await save(t.store, { events: [{ id, start: "2027-02-27", note: "À Lyon" }] });
-  assert.deepEqual((await t.store.events())[0], { id, title: "Mariage", type: "", start: "2027-02-27", end: "2027-02-27", effect: "adapt", feeling: null, note: "À Lyon", ask_on: "2027-02-22", ask: "", pain: null });
+  assert.deepEqual((await t.store.events())[0], { id, title: "Mariage", type: "", start: "2027-02-27", end: "2027-02-27", effect: "adapt", feeling: null, note: "À Lyon", ask_on: "2027-02-22", ask: "", pain: null, about: "both" });
   await assert.rejects(save(t.store, { events: [{ id, end: "2027-02-01" }] }), /ends before/);
   await assert.rejects(save(t.store, { events: [{ title: "Sans effet" } as never] }));
 });
@@ -184,4 +184,17 @@ test("a session renamed for a week takes the place of the one it was, which does
   await assert.rejects(save(t.store, { planned: [{ ...course, title: "Vélo", start: "2026-12-30", instead_of: "Natation" }] }), /no session "Natation"/);
   await save(t.store, { planned: [{ id: id!, title: "Course avec le club" }] });
   assert.equal((await t.store.plannedById([id!]))[0]!.instead_of, null);
+});
+
+test("a note goes to sport, to food or to both, and a pain to sport unless told otherwise", async () => {
+  const saved = await save(t.store, {
+    events: [{ title: "Vacances", effect: "lighter" }, { title: "Genou", effect: "adapt", end: null, pain: { place: "genou", level: 4 } }, { title: "Restaurant", effect: "none", about: "nutrition" }],
+    traits: [{ name: "Allergie", value: "arachides", about: "nutrition" }, { name: "Main forte", value: "gauche" }],
+  });
+  const about = async () => (await t.store.events()).map((e) => e.about);
+  assert.deepEqual([await about(), (await t.store.traits()).map((x) => x.about)], [["both", "sport", "nutrition"], ["nutrition", null]]);
+  await save(t.store, { events: [{ id: t.ids(saved, "events")[1]!, about: "both" }], traits: [{ name: "allergie", value: "noix" }] });
+  assert.deepEqual([(await about())[1], (await t.store.traits())[0]!.about], ["both", "nutrition"], "saying the rest again keeps it");
+  await save(t.store, { traits: [{ name: "allergie", value: "noix", about: null }] });
+  assert.equal((await t.store.traits())[0]!.about, null);
 });

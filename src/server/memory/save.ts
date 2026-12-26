@@ -174,7 +174,7 @@ async function saveGoals(store: Store, goals: NonNullable<Save["goals"]>): Promi
 }
 
 /** One value per name. What the person wrote themselves only changes for who has read it. */
-async function saveTrait(store: Store, { name, value, topic, was }: Save["traits"][number], author: Author): Promise<void> {
+async function saveTrait(store: Store, { name, value, topic, about, was }: Save["traits"][number], author: Author): Promise<void> {
   const old = (await store.traits()).find((x) => normal(x.name) === normal(name));
   if (old && author === "coach" && old.author === "person" && value !== old.value && was !== old.value)
     throw new UserError(`The person wrote "${old.name}: ${old.value}" themselves. To change it, send again with "was": ${JSON.stringify(old.value)}.`, 409);
@@ -183,13 +183,13 @@ async function saveTrait(store: Store, { name, value, topic, was }: Save["traits
     await store.db.all("DELETE FROM trait WHERE id = ?", old.id);
   } else if (old)
     await store.db.all(
-      "UPDATE trait SET name = ?, value = ?, topic = ?, author = ?, at = ? WHERE id = ?",
-      name, value, topic ?? old.topic, value === old.value ? old.author : author, store.now().toISOString(), old.id,
+      "UPDATE trait SET name = ?, value = ?, topic = ?, about = ?, author = ?, at = ? WHERE id = ?",
+      name, value, topic ?? old.topic, about === undefined ? old.about : about, value === old.value ? old.author : author, store.now().toISOString(), old.id,
     );
   else
     await store.db.all(
-      "INSERT INTO trait (person_id, topic, name, value, author, at) VALUES (?, ?, ?, ?, ?, ?)",
-      store.personId, topic ?? "", name, value, author, store.now().toISOString(),
+      "INSERT INTO trait (person_id, topic, name, value, about, author, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      store.personId, topic ?? "", name, value, about ?? null, author, store.now().toISOString(),
     );
 }
 

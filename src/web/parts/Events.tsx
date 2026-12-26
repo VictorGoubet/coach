@@ -1,4 +1,4 @@
-import type { LifeEvent } from "../../server/data/model.ts";
+import type { About, LifeEvent, Trait } from "../../server/data/model.ts";
 import { addDays, diffDays } from "../../server/time.ts";
 import { amount, capital, shortDay, useApi } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
@@ -28,24 +28,28 @@ export function Going({ events, day }: { events: LifeEvent[]; day: string }) {
   );
 }
 
-/** What life brings that week. */
-export function During({ from, today }: { from: string; today: string }) {
-  const { data } = useApi<LifeEvent[]>("events");
-  const found = data?.filter((e) => covers(e, from, addDays(from, 6))) ?? [];
-  if (!found.length) return null;
+/** What to keep in mind that week, on the side it is about: what life brings, then what is always true. */
+export function Notes({ of, from, today }: { of: Exclude<About, "both">; from: string; today: string }) {
+  const { data: events } = useApi<LifeEvent[]>("events");
+  const { data: traits } = useApi<Trait[]>("traits");
+  const ours = (x: { about: About | null }) => x.about === of || x.about === "both";
+  const during = events?.filter((e) => ours(e) && covers(e, from, addDays(from, 6))) ?? [];
+  const always = traits?.filter(ours) ?? [];
+  if (!during.length && !always.length) return null;
   return (
     <>
       <h2 className="group">{t.events.title}</h2>
       <section className="rows">
-        {found.map((e) => (
+        {during.map((e) => (
           <div key={e.id}>
             <p>
               <b>{e.title}</b>
               {e.pain && <span className="pain">{capital(painOf(e)!)}</span>}
-              <span className="note">{capital([e.end === e.start ? shortDay(e.start) : t.program.span(shortDay(e.start), e.end && shortDay(e.end)), e.start > today && when(e, today), t.events.effects[e.effect]].filter(Boolean).join(" · "))}</span>
+              <span className="note">{capital([e.end === e.start ? shortDay(e.start) : t.program.span(shortDay(e.start), e.end && shortDay(e.end)), e.start > today && when(e, today), of === "sport" && t.events.effects[e.effect]].filter(Boolean).join(" · "))}</span>
             </p>
           </div>
         ))}
+        {always.map((x) => <div key={`trait ${x.id}`}><p><b>{capital(x.name)}</b><span className="note">{capital(x.value)}</span></p></div>)}
       </section>
     </>
   );
