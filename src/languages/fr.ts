@@ -332,8 +332,11 @@ export const fr: Texts = {
 
   goals: {
     title: "Tes objectifs",
+    means: "Pour y arriver",
     lately: (value) => `${value} en moyenne sur 4 semaines`,
     toward: (goal) => `objectif : ${goal}`,
+    out_of: (rhythm) => `sur ${rhythm}`,
+    unmeasured: "objectif, pas encore mesuré",
     started: (value) => `Départ : ${value}`,
     by: (day) => `Pour le ${day}`,
     per: { day: "par jour", week: "par semaine", month: "par mois" },

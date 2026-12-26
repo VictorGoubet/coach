@@ -327,8 +327,11 @@ export const en = {
 
   goals: {
     title: "Your goals",
+    means: "How you get there",
     lately: (value: string) => `${value} on average over 4 weeks`,
     toward: (goal: string): string => `goal: ${goal}`,
+    out_of: (rhythm: string) => `out of ${rhythm}`,
+    unmeasured: "goal, not measured yet",
     started: (value: string) => `Start: ${value}`,
     by: (day: string) => `By ${day}`,
     per: { day: "a day", week: "a week", month: "a month" },

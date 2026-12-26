@@ -4,6 +4,7 @@ import { capital, dayMonth, measureName, useApi, useKept, weekdayDay, weekdayLet
 import { t } from "../lib/language.ts";
 import { Intake, about, wanted } from "../parts/Intake.tsx";
 import { EntryRow } from "../parts/EntryRow.tsx";
+import { Aimed } from "../ui/Aimed.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Dot, Waiting } from "../ui/State.tsx";
 import { Correctable } from "./Known.tsx";
@@ -115,18 +116,10 @@ function Counted({ eaten: { measure, target, usual, days }, day }: { eaten: Eate
   const { value, low, high } = days[day]!;
   const aim = target ?? usual;
   const [from, to] = aim ? [aim.min, aim.max ?? aim.min] : [0, 0];
-  const full = Math.max(high, to) * 1.08 || 1;
-  const at = (n: number) => `${(100 * n) / full}%`;
   return (
     <div>
       <p><span>{measureName({ ...measure, key: null })}</span><b>{about(value)} <small>{measure.unit}</small></b></p>
-      {aim && (
-        <div className="intake" aria-hidden="true">
-          <i className="done" style={{ width: at(low) }} />
-          <i className="maybe" style={{ left: at(low), width: at(high - low) }} />
-          <i className="target" style={{ left: at(from), width: `max(4px, ${at(to - from)})` }} />
-        </div>
-      )}
+      {aim && <Aimed low={low} high={high} from={from} to={to} />}
       <p className="note">{[low < high && t.between(about(low), about(high)), aim && t.nutrition.aim(wanted(aim, measure.unit), target !== null)].filter(Boolean).join(" · ")}</p>
     </div>
   );
