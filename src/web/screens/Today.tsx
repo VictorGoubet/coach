@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { Morning } from "../../server/data/model.ts";
 import type { PageData } from "../../server/page/page.ts";
 import type { SourceStatus } from "../../server/sources/index.ts";
 import { addDays } from "../../server/time.ts";
@@ -92,6 +93,8 @@ export function Today() {
         {rest && <div className="off"><span><b>{t.day.rest}</b></span></div>}
       </div>
 
+      {isToday && data.morning && !data.morning.undone && <Decided morning={data.morning} reload={reload} />}
+
       {extra.length > 0 && (
         <section className="noted">
           <h3>{isToday ? t.day.noted_today : t.day.noted}</h3>
@@ -109,6 +112,21 @@ export function Today() {
         <Views views={data.views} />
       </div>
     </>
+  );
+}
+
+/** What the coach decided this morning. They can take back what it changed, and nothing else. */
+function Decided({ morning: { text, idea, can_undo }, reload }: { morning: Morning; reload: () => void }) {
+  const [error, setError] = useState("");
+  const undo = () => api("save", { method: "POST", body: { morning: { undo: true } } }).then(reload, (e: Error) => setError(e.message));
+  return (
+    <section>
+      <h3>{t.morning.title}</h3>
+      <p>{text}</p>
+      <Alert>{error}</Alert>
+      {can_undo && <div className="actions"><button onClick={undo}>{t.morning.undo}</button></div>}
+      {idea && <p className="idea"><b>{t.morning.idea}</b><br />{idea} <span className="note">{t.morning.decide}</span></p>}
+    </section>
   );
 }
 

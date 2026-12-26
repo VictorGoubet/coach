@@ -18,6 +18,11 @@
 - A lasting change goes in the program, with its own reason.
 - The page shows this week, the next one and the program apart, and Today says what is planned, cancelled or moved, or that it is a rest day.
 
+## The day
+- The watch is read every three hours, when the page opens and when the coach is spoken to.
+- An activity of the same day and sport as one planned session ticks it at once. The coach only decides when several could match.
+- Once a day the coach reviews the day: it keeps it, or changes today alone. What would change the program is only an idea until the person says yes.
+
 ## Silence
 | Situation | State | Counts in the tracking |
 |---|---|---|

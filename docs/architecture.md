@@ -23,7 +23,7 @@ A folder linked to a coach **is** the coach: its messages go into the memory. To
 | `src/server/coach/` | What the coach receives: the context, the first conversation, and the same tools for apps, at `/mcp` |
 | `src/server/page/` | What the page receives: the views, and how an activity is shown |
 | `src/server/sources/` | Where data comes from by itself |
-| `src/server/reminders/` | What to ask on the phone, and when. The host wakes `/api/remind` up, which anyone may call: it only ever sends what is due |
+| `src/server/reminders/` | What to ask on the phone, and when. The host wakes `/api/remind` up every three hours, which also reads the watch. Anyone may call it: it limits itself and only ever sends what is due |
 | `src/server/http/` | The routes, and who may use them |
 | `src/server/index.ts`, `vercel.ts` | The two ways to start: any machine, or Vercel |
 | `src/web/` | The page: one file per screen in `screens/`, what they are made of in `parts/` and `ui/`, the rest in `lib/` |

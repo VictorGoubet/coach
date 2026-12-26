@@ -5,6 +5,7 @@ import { Store } from "../data/store.ts";
 import { staminaOf } from "../progress/stamina.ts";
 import { addDays } from "../time.ts";
 import { garmin } from "./garmin.ts";
+import { matchActivities } from "./match.ts";
 import { type Connector, type Reader, RefusedKey, SourceError, collect } from "./source.ts";
 import { addDetails, saveActivities, saveDays, watchMeasure } from "./watch.ts";
 
@@ -229,6 +230,7 @@ class Source {
     await this.use(async (db, store) => {
       await saveDays(store, name, days);
       await saveActivities(store, name, activities.toReversed(), true);
+      await matchActivities(store);
       // After a long silence, the hole is filled again with the history.
       const hole = start > from;
       await db.all(

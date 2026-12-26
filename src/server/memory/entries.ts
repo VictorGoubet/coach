@@ -93,8 +93,8 @@ async function supersede(store: Store, old: number, id: number): Promise<void> {
   await store.unindex("entry", old);
 }
 
-/** The coach filed these activities: what it wrote takes the place of what the source had put in the journal. */
-export async function settleActivities(store: Store, messages: number[], nothing: number[], written: number[]): Promise<void> {
+/** The coach filed these activities: what it wrote takes the place of what the source had put in the journal, and answers the same planned session unless it said none. */
+export async function settleActivities(store: Store, messages: number[], nothing: number[], written: number[], unplanned: Set<number>): Promise<void> {
   if (!messages.length && !nothing.length) return;
   const days = new Map<number, string>();
   for (const id of written) days.set(id, (await store.db.get<{ day: string }>("SELECT day FROM entry WHERE id = ?", id))!.day);
@@ -109,6 +109,7 @@ export async function settleActivities(store: Store, messages: number[], nothing
       if (by === undefined) await store.db.all("UPDATE entry SET auto = 'activity' WHERE id = ?", id);
       else {
         await supersede(store, id, by);
+        if (!unplanned.has(by)) await store.db.all("UPDATE entry SET planned_id = coalesce(planned_id, (SELECT planned_id FROM entry WHERE id = ?)) WHERE id = ?", id, by);
         if (free.includes(by)) free.splice(free.indexOf(by), 1);
       }
     }

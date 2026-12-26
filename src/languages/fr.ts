@@ -259,6 +259,12 @@ export const fr: Texts = {
     noted_today: "Noté aujourd'hui",
     noted: "Noté ce jour-là",
   },
+  morning: {
+    title: "Ton coach, aujourd'hui",
+    undo: "Remettre comme prévu",
+    idea: "Une idée pour ton programme",
+    decide: "Dis oui ou non à ton coach.",
+  },
   session: {
     done: "C'est fait",
     not_done: "Pas faite",

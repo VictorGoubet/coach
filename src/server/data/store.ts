@@ -80,7 +80,7 @@ export class Store {
     return this.clock();
   }
   async person(): Promise<Person> {
-    return (this.known.person ??= (await this.db.get<Person>("SELECT name, timezone, language, born, sex, height, shape, body, watch, watch_exercises, goals FROM person WHERE id = ?", this.personId))!);
+    return (this.known.person ??= (await this.db.get<Person>("SELECT name, timezone, language, born, sex, height, shape, body, watch, watch_exercises, morning, goals FROM person WHERE id = ?", this.personId))!);
   }
   async today(): Promise<string> {
     return localDay(this.now(), (await this.person()).timezone);

@@ -458,7 +458,7 @@ test("the watch's figures are named in the person's language, and stay the same 
 });
 
 test("an activity never counts twice with what was told or planned, and gives way to what the coach writes", async () => {
-  const plan = await save(t.store, { measures: [{ name: "durée", unit: "min", daily: "sum" }], planned: [{ title: "Run", type: "run", start: "2026-12-22", silence: "done", measures: [{ name: "durée", value: 45 }] }] });
+  const plan = await save(t.store, { measures: [{ name: "durée", unit: "min", daily: "sum" }], planned: [{ title: "Easy jog", type: "jog", start: "2026-12-22", silence: "done", measures: [{ name: "durée", value: 45 }] }] });
   g.activities = [activity(1, "running", "2026-12-22T18:00"), activity(2, "yoga", "2026-12-23T18:00"), activity(3, "walking", "2026-12-23T08:00")];
   await connect();
   const total = async () => (await stats(t.store, { name: "durée", agg: "sum" })).value;
@@ -562,4 +562,36 @@ test("the watch says how the efforts of the check-up felt, and an easy one is se
   await send("POST", "sources/sync", undefined, "person");
   await settled();
   assert.ok(!g.calls.some((c) => c.includes("/activity-service/")), "asked once");
+});
+
+test("an activity ticks the only session it can be, without the coach", async () => {
+  const [session, long] = ["Course libre", "Sortie longue"];
+  await save(t.store, {
+    person: { name: "Alex" },
+    program: { title: "P", sessions: [
+      { title: session, type: "course à pied", days: [4], or_days: [5], optional: true }, { title: "Haut du corps", type: "musculation", days: [3] }, { title: long, type: "vélo", times: 1 },
+    ] },
+    planned: [1, 2].map((n) => ({ title: `Natation ${n}`, type: "natation", start: "2026-12-23", silence: "done" as const })),
+  });
+  g.activities = [
+    activity(1, "running", "2026-12-24T07:00"), activity(2, "strength_training", "2026-12-23T18:00"), activity(3, "road_biking", "2026-12-22T18:00"),
+    activity(4, "lap_swimming", "2026-12-23T12:00"), activity(5, "yoga", "2026-12-24T06:00"),
+  ];
+  await connect();
+  const { week, this_week } = (await send("GET", "page")).json;
+  const all = [...week.flatMap((d: { planned: object[] }) => d.planned), ...this_week] as { title: string; state: string; told: boolean }[];
+  assert.deepEqual(all.map((p) => [p.title, p.told]).sort(), [[session, true], ["Haut du corps", true], ["Natation 1", false], ["Natation 2", false], [long, true]].sort());
+
+  const run = (await send("GET", "pending")).json.find((m: { text: string }) => /type running/.test(m.text)).id;
+  await send("POST", "save", { messages: [run], entries: [{ type: "course à pied", title: "Boucle du lac", measures: [{ name: "durée", value: 60 }] }] });
+  const kept = await t.store.db.get<{ title: string }>("SELECT p.title FROM entry e JOIN planned p ON p.id = e.planned_id WHERE e.title = 'Boucle du lac'");
+  assert.equal(kept?.title, session, "what the coach writes answers the same session");
+});
+
+test("the host brings in what the watch has, without anyone opening the page", async () => {
+  await connect();
+  g.activities = [activity(1, "yoga", "2026-12-24T09:30")];
+  later(180);
+  await app.request("/api/remind");
+  assert.equal((await send("GET", "journal")).json.entries.length, 1);
 });

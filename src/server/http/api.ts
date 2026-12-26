@@ -104,8 +104,9 @@ export function createApp(database: Database, credentials: Credentials, options:
     return c.json({ ok: true });
   });
 
-  /** Called by the host every few hours. It says nothing, and only ever sends what is due, once a day: a stranger gains nothing by calling it. */
+  /** Called by the host every few hours, to bring in what the watch has and send what is due. It says nothing and limits itself: a stranger gains nothing by calling it. */
   app.get("/api/remind", async (c) => {
+    await sources.refresh({ wait: 20_000 });
     await database.use((db) => remind(new Store(db, options.clock), sending));
     return c.json({ ok: true });
   });

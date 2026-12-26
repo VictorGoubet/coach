@@ -34,6 +34,8 @@ export async function forget(store: Store, input: ForgetInput): Promise<Forgotte
   const f = parse(forgetSchema, input);
   const { db } = store;
   return store.write(async () => {
+    // The reviews of the morning may say it too, in words that are not worth keeping.
+    await db.all("UPDATE morning SET text = '', idea = '', before = '[]', after = '[]' WHERE person_id = ?", store.personId);
     const flagged = new Set<number>();
     const related: Forgotten["from_the_same_words"] = [];
     const unsettled = new Set<number>();

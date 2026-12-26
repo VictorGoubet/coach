@@ -347,6 +347,9 @@ export type ProgramInput = z.output<typeof programInput>;
 type Given<T> = { [K in keyof T]: NonNullable<T[K]> | Extract<undefined, T[K]> };
 export type ProgramSpec = Given<z.output<z.ZodObject<typeof programFields>>>;
 
+const morningDone = z.strictObject({ text: z.string().trim().min(1).max(300), idea: z.string().trim().max(300).default("") });
+const morningUndone = z.strictObject({ undo: z.literal(true) });
+
 const saveSchema = z.strictObject({
   messages: z.array(id).default([]),
   nothing: z.array(id).default([]),
@@ -367,8 +370,12 @@ const saveSchema = z.strictObject({
       watch: z.enum(["always", "sport"]).optional(),
       /** Whether the exercises it recognises count, or only the time, the heart rate and the totals. */
       watch_exercises: z.boolean().optional(),
+      /** What starts the review of the morning. */
+      morning: z.enum(["scheduled", "talk"]).optional(),
     })
     .optional(),
+  /** The review of the day, or taking back what it changed. */
+  morning: either<typeof morningDone | typeof morningUndone>((v) => ("undo" in v ? morningUndone : morningDone)).optional(),
   measures: z
     .array(measureSchema)
     .default([]),

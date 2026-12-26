@@ -16,6 +16,7 @@ import { saveDish } from "./dishes.ts";
 import { saveDocument } from "./documents.ts";
 import { noteAsPlanned, refuseTwice, saveEntry, settleActivities } from "./entries.ts";
 import { saveEvent, sessionsDuring } from "./events.ts";
+import { startMorning } from "./morning.ts";
 import { refuseContradictions, saidMissed, savePlanned, spread } from "./planned.ts";
 
 /** An identical save within this time is the same one, sent again. */
@@ -26,13 +27,14 @@ export async function save(store: Store, input: SaveInput, author: Author = "coa
   const s = parseSave(input);
   return store.write(async () => {
     const { db } = store;
-    const creates = [...s.entries, ...s.planned, ...s.documents, ...s.events, ...s.views, ...s.adjust].some((item) => !("id" in item || "ids" in item));
+    const creates = Boolean(s.morning) || [...s.entries, ...s.planned, ...s.documents, ...s.events, ...s.views, ...s.adjust].some((item) => !("id" in item || "ids" in item));
     const hash = createHash("sha256").update(JSON.stringify([author, s])).digest("hex");
     await db.all("DELETE FROM save_log WHERE at < ?", new Date(store.now().getTime() - REPEAT_MS).toISOString());
     const before = creates && (await db.get<{ result: Record<string, unknown> }>("SELECT result FROM save_log WHERE hash = ?", hash));
     if (before) return { ...before.result, already_saved: true };
     if (s.entries.some((e) => !e.replaces)) await refuseTwice(store, s.messages);
 
+    const endMorning = await startMorning(store, s);
     if (s.person) await savePerson(store, s.person);
     for (const m of s.measures) await store.saveMeasure(m);
     for (const m of s.merge_measures) await store.mergeMeasure(m.from, m.into);
@@ -45,7 +47,7 @@ export async function save(store: Store, input: SaveInput, author: Author = "coa
     await refuseContradictions(store, [...planned, ...s.entries.flatMap((e) => e.planned_id ?? [])]);
     const documents = await inOrder(s.documents, (d) => saveDocument(store, d, author));
     for (const c of s.coverage) await saveCoverage(store, c);
-    await settleActivities(store, s.messages, s.nothing, entries);
+    await settleActivities(store, s.messages, s.nothing, entries, new Set(entries.filter((_, i) => s.entries[i]!.planned_id === null)));
     const noted = (await inOrder([...s.entries.entries()], ([i, e]) => noteAsPlanned(store, entries[i]!, e))).filter((x) => x !== undefined);
     await correctExercises(store, s.exercises, entries);
     await sayFull(store, s.efforts, () => watchMeasure(store, { key: "all_out", unit: "", daily: "max", value: 1 }));
@@ -55,6 +57,7 @@ export async function save(store: Store, input: SaveInput, author: Author = "coa
     for (const l of s.layouts) await saveLayout(store, l);
     if (s.program) await saveProgram(store, s.program);
     const adjusted = await adjust(store, s.adjust);
+    await endMorning();
     const guesses = author === "coach" ? (await inOrder(entries, (id) => toConfirm(store, id))).flat() : [];
     for (const x of s.traits) await saveTrait(store, x, author);
     for (const id of s.remove_views) {

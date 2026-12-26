@@ -31,6 +31,20 @@ On https://claude.ai/code, create a "Coach" environment:
 
 Open a session on this repository alone, in this environment. If the coach says that its memory is not loaded, one of these two is wrong.
 
+## Every morning
+Once a day, the coach looks at your day again: what was planned, what you did, how you slept, what you told it. It keeps the session or changes it for today, with the reason and a way back on your page. It never changes your
+program without you. Where your tool has scheduled tasks, ask it:
+
+> Look at my day every morning at 6:30: create the scheduled task.
+
+| Tool | With the computer off | To know |
+|---|---|---|
+| **Claude, in the cloud** (`/schedule`, or claude.ai/code/routines) | Yes | Needs the connector above. No repository to choose |
+| **Claude desktop app**, in the folder | No, it catches up when the computer wakes up | "Run now" once, and always allow the `coach` tools |
+| **ChatGPT desktop app** (Codex), in the folder | No | From the app, not from the terminal |
+
+These follow their documentation and have not been tried yet. Without a schedule, your first message of the day does it. Opening the page alone cannot: it brings in what the watch has, but there is no AI in it.
+
 ## The Sunday review
 Where your tool has scheduled tasks, ask the coach:
 

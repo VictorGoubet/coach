@@ -19,6 +19,8 @@ ALTER TABLE person ADD COLUMN IF NOT EXISTS shape JSONB;
 ALTER TABLE person ADD COLUMN IF NOT EXISTS watch TEXT NOT NULL DEFAULT 'always' CHECK (watch IN ('always', 'sport'));
 -- Whether the exercises a watch recognises by itself are worth something for this person.
 ALTER TABLE person ADD COLUMN IF NOT EXISTS watch_exercises BOOLEAN NOT NULL DEFAULT true;
+-- Whether a schedule starts the review of the morning, or their first message of the day. Null until they were asked.
+ALTER TABLE person ADD COLUMN IF NOT EXISTS morning TEXT CHECK (morning IN ('scheduled', 'talk'));
 ALTER TABLE person ADD COLUMN IF NOT EXISTS goals JSONB NOT NULL DEFAULT '[]';
 INSERT INTO person (id) VALUES (1) ON CONFLICT DO NOTHING;
 
@@ -245,6 +247,19 @@ CREATE TABLE IF NOT EXISTS trait (
   value TEXT NOT NULL,
   author TEXT NOT NULL CHECK (author IN ('coach', 'person')),
   at ${DAY} NOT NULL
+);
+
+-- What the coach decided for the day, once a day, with the planned items it changed as they were and as it left them.
+CREATE TABLE IF NOT EXISTS morning (
+  person_id INTEGER NOT NULL REFERENCES person(id),
+  day ${DAY} NOT NULL,
+  at ${DAY} NOT NULL,
+  text TEXT NOT NULL,
+  idea TEXT NOT NULL,
+  before JSONB NOT NULL,
+  after JSONB NOT NULL,
+  undone BOOLEAN NOT NULL DEFAULT false,
+  PRIMARY KEY (person_id, day)
 );
 
 CREATE TABLE IF NOT EXISTS search_index (

@@ -290,6 +290,7 @@ section > dl > div:first-child { padding-top: 0; }
 dd small { display: block; font-size: 0.8125rem; }
 
 .agenda > * { margin-bottom: 12px; }
+.idea { margin-top: 18px; }
 .agenda > .off { display: flex; align-items: center; gap: 14px; background: var(--card); border-radius: 22px; padding: 14px 18px; }
 .agenda .off > span { flex: 1; min-width: 0; display: grid; }
 .agenda .off b { font-size: 1.125rem; font-weight: 600; line-height: 1.3; }

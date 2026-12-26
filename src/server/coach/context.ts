@@ -1,6 +1,7 @@
 import { LANGUAGES } from "../../languages/index.ts";
 import { inOrder } from "../data/db.ts";
 import type { Doc, Entry, LifeEvent, MeasureRow, Message, NamedValue, Person, Planned, PlannedState } from "../data/model.ts";
+import { ideas, morningOf } from "../memory/morning.ts";
 import type { Store } from "../data/store.ts";
 import { DETAILS, label, undecided, watchKey } from "../data/vocabulary.ts";
 import { describeDish, shownDishes } from "../memory/dishes.ts";
@@ -14,7 +15,7 @@ import { sourceStatus } from "../sources/index.ts";
 import { addDays, diffDays, longDay, localDay, localTime, weekStart } from "../time.ts";
 import { describeExercise } from "../training/exercises.ts";
 import { ahead, describeProgram, program, unplanned } from "../training/program.ts";
-import { unsaid, week } from "../training/session.ts";
+import { type Week, unsaid, week } from "../training/session.ts";
 import { start } from "./start.ts";
 
 /** Claude Code cuts a hook's output at 10,000 characters. */
@@ -95,6 +96,23 @@ async function silenceAlert(store: Store, before?: string): Promise<string | und
     : undefined;
 }
 
+/** The day is looked at once, by a schedule or at their first message. */
+async function morningAlert(store: Store, { today, items }: Week): Promise<string | undefined> {
+  const done = await morningOf(store);
+  if (done) return done.undone ? "They put back what your review of this morning had changed: leave their day as it is, unless they ask." : undefined;
+  if (!items.some((x) => x.start <= today && x.end >= today && x.state === "planned")) return undefined;
+  return `TODAY NOT REVIEWED YET${(await store.person()).morning === "scheduled" ? ", the schedule did not run or has not finished" : ""}. Unless this message changes the day by itself, first do "Every morning" of COACH.md, then answer.`;
+}
+async function mornings(store: Store, now: Week, started: boolean): Promise<string[]> {
+  if (!now.program) return [];
+  const { morning } = await store.person();
+  return [
+    await morningAlert(store, now),
+    ...(await ideas(store)).slice(0, 1).map((x) => `Your review of ${short(x.day)} had an idea for the program: "${oneLine(x.idea, 300)}". Talk about it once if it still holds. A yes changes the program, a no is worth keeping.`),
+    started && !morning && 'Nobody chose what starts the review of the day: offer it once, as "Every morning" of COACH.md says, then save `person.morning`.',
+  ].filter((x) => typeof x === "string");
+}
+
 async function alerts(store: Store, documents: Doc[]): Promise<string[]> {
   const today = await store.today();
   const found: string[] = [];
@@ -113,7 +131,9 @@ async function alerts(store: Store, documents: Doc[]): Promise<string[]> {
     else if (!(await planned(7, 14)).length)
       found.push(`${last ? `The last planned item is on ${longDay(last)}` : "Nothing is planned for the next two weeks"}. Suggest what comes next at the right moment.`);
   }
-  const expected = unsaid(await week(store));
+  const thisWeek = await week(store);
+  found.unshift(...(await mornings(store, thisWeek, documents.some((d) => d.load === "always"))));
+  const expected = unsaid(thisWeek);
   if (expected.length) found.push(`Their page shows these sessions of the program this week, though nothing is planned for them: ${expected.map((x) => `${oneLine(x.title, 80)} (${short(x.start)})`).join(", ")}. If they hold, plan them. If something in life changes them, save it now, moved or \`cancelled\`, with its \`why\`.`);
   if (documents.some((d) => d.kind.toLowerCase() === "goal") && !(await store.person()).goals.length)
     found.push("Their goals are only in words: save them in `goals`, the most important first, each with the measures that tell whether it comes, or none when nothing does.");
@@ -173,7 +193,7 @@ function renderDocuments(documents: Doc[], budget: number): string {
 }
 
 const recorded = (m: Message, max: number) => `- [message ${m.id}] ${cut(m.text, max)}${m.text.length > max ? ` (more: show message ${m.id})` : ""}`;
-const HANDLE_RECORDED = "File each activity in an entry, linked to the planned session if there is one, with its number in the top-level `messages` of the save, next to `entries`. If the person already told it, complete the existing entry with replaces.";
+const HANDLE_RECORDED = "The page ticks by itself the planned session an activity can only be. File each one in an entry, with `planned_id` left out to keep that session, null when it was something else, or its number when nothing was ticked, and with its number in the top-level `messages` of the save, next to `entries`. If the person already told it, complete the existing entry with replaces.";
 
 const UNRELIABLE = " (unreliable: no night recorded)";
 
@@ -352,6 +372,7 @@ export async function turn(store: Store, message: { id: number; at: string }): P
     await silenceAlert(store, message.at),
     `Today: ${await titles(today)}. Tomorrow: ${await titles(addDays(today, 1))}.`,
     now.length && `In their life now: ${oneLine(now.map((e) => `${e.title} [event ${e.id}, ${EFFECT[e.effect]}${e.end ? `, until ${short(e.end)}` : ""}]`).join("; "), 400)}.`,
+    await morningAlert(store, await week(store)),
     await unplanned(store),
     `Message ${message.id} recorded, pending. Before you finish, handle it with the save tool: "messages": [${message.id}] with what must be kept, or "nothing": [${message.id}] if there is nothing to keep.`,
     activities.length && `The watch recorded this, to file in the same save. ${HANDLE_RECORDED}\n${activities.slice(0, 3).map((m) => recorded(m, 1500)).join("\n")}${activities.length > 3 ? "\n- The rest: list pending" : ""}`,

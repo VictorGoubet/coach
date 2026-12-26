@@ -17,8 +17,18 @@ export interface Person {
   watch: "always" | "sport";
   /** Without it, what a watch recognised of the exercises is kept, and shown nowhere. */
   watch_exercises: boolean;
+  /** What starts the review of the morning. Null until they were asked. */
+  morning: "scheduled" | "talk" | null;
   /** What they want, the most important first, with what tells whether it comes. */
   goals: { title: string; measures: { id: number; better: "up" | "down" | null }[]; /** The loads of the program tell it too. */ strength: boolean }[];
+}
+/** What the coach decided for today. */
+export interface Morning {
+  text: string;
+  /** What it would change in the program, for them to decide. */
+  idea: string;
+  undone: boolean;
+  can_undo: boolean;
 }
 export interface Target {
   measure: MeasureRow;

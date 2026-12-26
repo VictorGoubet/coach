@@ -252,6 +252,12 @@ export const en = {
     noted_today: "Noted today",
     noted: "Noted that day",
   },
+  morning: {
+    title: "Your coach, today",
+    undo: "Put it back as planned",
+    idea: "An idea for your program",
+    decide: "Tell your coach yes or no.",
+  },
   session: {
     done: "Done",
     not_done: "Not done",
