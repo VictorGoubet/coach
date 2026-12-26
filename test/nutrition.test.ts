@@ -98,3 +98,21 @@ test("a planned meal is no session, however it was noted", async () => {
   assert.deepEqual([planned_tomorrow, week.flatMap((d) => d.planned)].map((x) => x.map((p) => p.title)), [["Footing"], ["Footing"]]);
   assert.deepEqual((await nutrition(store)).days.at(-1)!.planned.map((p) => p.title), ["Déjeuner"]);
 });
+
+test("which side of the target is good follows what they want to weigh", async () => {
+  const { store } = await fakeStore();
+  const fine = async (key: string) => (await nutrition(store)).figures.find((f) => f.key === key)!.fine;
+  await save(store, {
+    measures: parts,
+    entries: [{ type: "pesée", title: "Balance", day: "2026-12-21", measures: [{ name: "poids", value: 80 }] }, food([2000, 100, 250, 60, 30], "2026-12-21")],
+    targets: [{ name: "calories", value: 2000, per: "day" }, { name: "protéines", value: 120, max: 150, per: "day" }],
+  });
+  assert.deepEqual(await fine("calories"), { min: 1800, max: 2200 }, "nothing says which way: near it is good");
+  await save(store, { targets: [{ name: "poids", value: 75 }] });
+  assert.deepEqual(await fine("calories"), { min: 1500, max: 2000 }, "under is good, but not without end");
+  await save(store, { targets: [{ name: "poids", value: 85 }] });
+  assert.deepEqual(await fine("calories"), { min: 2000, max: null });
+  assert.deepEqual(await fine("protein"), { min: 120, max: null });
+  await save(store, { person: { born: "2012-01-01" } });
+  assert.equal(await fine("calories"), null, "no figure to reach for someone young");
+});

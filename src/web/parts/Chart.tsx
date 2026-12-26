@@ -14,7 +14,7 @@ const next = (day: string, by: By) =>
 
 const bucketName = (day: string, by: By) => (by === "month" ? monthName(day) : by === "week" ? t.week_of(shortDay(day)) : shortDay(day));
 
-function ticks(min: number, max: number): number[] {
+export function ticks(min: number, max: number): number[] {
   const raw = (max - min) / 2 || 1;
   const power = 10 ** Math.floor(Math.log10(raw));
   const step = [1, 2, 2.5, 5, 10].map((m) => m * power).find((s) => s >= raw)!;

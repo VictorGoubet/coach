@@ -21,6 +21,10 @@ const FIBRE = 25;
 const PROTEIN = 1.4;
 /** These are estimates: nobody is out of a range by a hair. */
 const SLACK = 0.1;
+/** A weight that close to its target is there. */
+const CLOSE = 0.01;
+/** Of the calories agreed on. */
+const TOO_LITTLE = 0.75;
 /** Under this many known, a balance says nothing. */
 const FEWEST = 3;
 
@@ -41,6 +45,8 @@ export interface Eaten {
   target: Range | null;
   /** The target, or what is usually advised for what they eat and weigh. */
   usual: Range | null;
+  /** Where a day is on the good side, for what they want. Null when nothing was agreed, nor is advised. */
+  fine: Range | null;
   /** A day nobody spoke of is not there: unknown, never zero. */
   days: Record<string, Amount>;
 }
@@ -85,6 +91,33 @@ function usualOf(key: Nutrient | null, calories: number | null, weight: number |
   return { min: (low * calories) / kcal, max: (high * calories) / kcal };
 }
 
+type Side = "less" | "more" | "same";
+
+/** Whether they want to weigh less, more or the same: what they agreed on for their body, otherwise what they eat next to what they burn. */
+async function sideWanted(store: Store, measures: MeasureRow[], { min, max }: Range, burned: number | null): Promise<Side> {
+  const goals = (await store.person()).goals.flatMap((g) => g.measures);
+  const targets = (await store.targets()).filter((x) => x.per === null);
+  for (const id of new Set([...goals.map((x) => x.id), ...targets.map((x) => x.measure.id)])) {
+    const measure = measures.find((m) => m.id === id);
+    if (!measure || !["weight", "body_fat"].includes(watchKey(measure) ?? "")) continue;
+    const target = targets.find((x) => x.measure.id === id);
+    const now = target && (await currentValue(store, measure, null));
+    if (target && typeof now === "number") return now > (target.max ?? target.value) * (1 + CLOSE) ? "less" : now < target.value * (1 - CLOSE) ? "more" : "same";
+    const better = goals.find((x) => x.id === id)?.better;
+    if (better) return better === "down" ? "less" : "more";
+  }
+  const aim = (min + (max ?? min)) / 2;
+  return burned === null || Math.abs(aim - burned) < SLACK * burned ? "same" : aim < burned ? "less" : "more";
+}
+
+/** Under the calories agreed on is good for who wants to lose, never without end: too little is no progress. */
+function fineOf(key: Nutrient | null, { min, max }: Range, side: Side): Range {
+  if (key === "protein" || key === "fibre") return { min, max: null };
+  if (key === "calories" && side === "less") return { min: min * TOO_LITTLE, max };
+  if (key === "calories" && side === "more") return { min, max: null };
+  return { min: min * (1 - SLACK), max: max && max * (1 + SLACK) };
+}
+
 export async function nutrition(store: Store): Promise<Nutrition> {
   const today = await store.today();
   const from = addDays(today, 1 - DAYS);
@@ -109,6 +142,7 @@ export async function nutrition(store: Store): Promise<Nutrition> {
       key: nutrientOf(m),
       target: wanted ? { min: wanted.value, max: wanted.max ?? (nutrientOf(m) === "calories" ? wanted.value : null) } : null,
       usual: null,
+      fine: null,
       days: Object.fromEntries(buckets.flatMap((b) => (b.value === null ? [] : [[b.start, { value: b.value, low: b.low ?? b.value, high: b.high ?? b.value }]]))),
     });
   }
@@ -130,9 +164,14 @@ export async function nutrition(store: Store): Promise<Nutrition> {
     const off = checked.filter((x) => x.value < x.usual.min * (1 - SLACK) || x.value > (x.usual.max ?? Infinity) * (1 + SLACK));
     return { good: checked.length - off.length, known: checked.length, off };
   };
-  for (const f of figures) f.usual = usual(f, all);
-
   const burned = await burnedBy(store, measures, from, today);
+  const spent = [...burned.values()].map((b) => (b.low + b.high) / 2);
+  const side = calories?.target ? await sideWanted(store, measures, calories.target, spent.length ? mean(spent) : null) : "same";
+  for (const f of figures) {
+    f.usual = usual(f, all);
+    f.fine = f.usual && fineOf(f.key, f.usual, side);
+  }
+
   const photos = Map.groupBy(await store.photos(), (p) => p.entry_id);
   const meals = (await store.withCards((await store.entries(from, today)).filter((e) => isMeal(e) || e.measures.some((m) => ids.has(m.measure_id)))))
     .map((e) => ({ ...e, photos: (photos.get(e.id) ?? []).map((p) => p.id) }));

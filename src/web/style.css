@@ -362,7 +362,7 @@ dd small { display: block; font-size: 0.8125rem; }
 .turn button { width: 40px; height: 44px; display: grid; place-items: center; color: var(--soft); }
 .turn button:disabled { opacity: 0.25; }
 .turn .chevron { width: 24px; height: 24px; opacity: 1; }
-.eaten dl, .curves { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 14px 18px; }
+.eaten dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 14px 18px; }
 .eaten div + dl { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
 .eaten dl > div { display: grid; gap: 0; margin: 0; padding: 0; border: 0; }
 .eaten dt { color: var(--soft); font-size: 0.875rem; }
@@ -377,27 +377,19 @@ dd small { display: block; font-size: 0.8125rem; }
 .balance li { display: grid; }
 .balance li + li { margin-top: 10px; }
 .balance li b { font-weight: 600; }
-.intake-chart { width: 100%; height: auto; display: block; overflow: visible; touch-action: pan-y; }
-.intake-chart .told { fill: var(--accent); }
-.intake-chart .supposed { fill: var(--supposed); }
-.intake-chart .dim { opacity: 0.4; }
-.intake-chart .usual { shape-rendering: crispEdges; fill: var(--ink); opacity: 0.09; }
-.intake-chart .target { fill: var(--target); opacity: 0.25; }
-.intake-chart .bound { stroke: var(--target); stroke-width: 1; stroke-dasharray: 4 3; }
-.balance-key .target { background: var(--target); }
-.intake-chart .spent { fill: none; stroke: var(--ink); stroke-width: 2; }
-.intake-chart .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.intake-chart .full { fill: var(--accent); }
-.intake-chart .hollow { fill: var(--card); stroke: var(--accent); stroke-width: 1.3; }
-.says { min-height: 3em; margin-bottom: 10px; font-size: 0.9375rem; }
-.axis-days { display: flex; justify-content: space-between; margin: 4px 0 8px; color: var(--soft); font-size: 0.75rem; }
-.balance-key .told { background: var(--accent); }
-.balance-key .supposed { background: var(--supposed); }
-.key.spent { height: 0; border-top: 2px solid var(--ink); border-radius: 0; }
-.curves p:first-child { display: flex; justify-content: space-between; align-items: baseline; font-size: 0.875rem; }
-.curves b { font-weight: 700; font-variant-numeric: tabular-nums; }
-.curves small { color: var(--soft); font-weight: 600; }
-.curves + .note { margin-top: 12px; }
+.chart.against .good { fill: var(--target); color: var(--target); }
+.chart.against .bad { fill: var(--danger); color: var(--danger); }
+.chart.against path.good, .chart.against path.bad { fill-opacity: 0.28; }
+.chart.against .line { fill: none; stroke: var(--ink); stroke-width: 2.25; }
+.chart.against .aim { stroke: var(--soft); stroke-width: 1.75; stroke-dasharray: 6 5; }
+.chart.against .full { fill: var(--ink); }
+.chart.against .hollow { fill: var(--card); stroke: var(--soft); stroke-width: 1.5; }
+.chart.against .legend .key { height: 0; border-top: 2.25px solid var(--ink); border-radius: 0; background: none; }
+.chart.against .legend .aim { border-top: 2px dashed var(--soft); }
+.chart.against .legend .hollow { width: 8px; height: 8px; border: 1.5px solid var(--soft); border-radius: 50%; }
+.chart.against .legend + .note { margin-top: 8px; }
+.chart.against .readout b { display: block; min-height: 1.45em; font-weight: 600; }
+.intake-tabs button { flex: auto; font-size: 0.8125rem; letter-spacing: -0.01em; }
 
 /* Choices in a row */
 .segments { display: flex; background: var(--fill); border-radius: 12px; padding: 3px; margin-bottom: 14px; }

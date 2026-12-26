@@ -3,15 +3,15 @@ import type { Balance, Eaten, Nutrition as Found, NutritionDay } from "../../ser
 import { addDays } from "../../server/time.ts";
 import { capital, dayMonth, measureName, useApi, weekdayDay, weekdayLetter } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
-import { Curves, EnergyBalance, about, wanted } from "../parts/Intake.tsx";
+import { Intake, about, wanted } from "../parts/Intake.tsx";
 import { Noted } from "../parts/Noted.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Dot, Waiting } from "../ui/State.tsx";
 import { Correctable } from "./Known.tsx";
 
 const WEEK = 7;
-/** From the first day told, a week at least: one bar among empty weeks says nothing. */
-const since = (days: NutritionDay[], { days: told }: Eaten) => days.slice(Math.min(days.findIndex((d) => told[d.day]), days.length - WEEK));
+/** From the first day told, a week at least: one dot among empty weeks says nothing. */
+const since = (days: NutritionDay[], figures: Eaten[]) => days.slice(Math.min(days.findIndex((d) => figures.some((f) => f.days[d.day])), days.length - WEEK));
 
 /** What they told of what they eat. The coach does the counting: nothing is typed here. */
 export function Nutrition() {
@@ -33,7 +33,7 @@ export function Nutrition() {
   const move = (by: number) => (setBack(back + by), setChosen(addDays(shown.day, -WEEK * by)));
   const counted = figures.filter((f) => f.days[shown.day]);
   const [calories, others] = [figures.find((f) => f.key === "calories"), figures.filter((f) => f.key !== "calories")];
-  const made = others.filter((f) => f.key && Object.keys(f.days).length > 1);
+  const drawn = figures.filter((f) => f.key && Object.keys(f.days).length);
   return (
     <>
       <header className="turn">
@@ -71,9 +71,8 @@ export function Nutrition() {
         </section>
       )}
 
+      {drawn.length > 0 && <><h2 className="group">{t.nutrition.by_day}</h2><Intake days={since(days, drawn)} figures={drawn} quiet={quiet} /></>}
       {counted.length > 0 && figures.some((f) => f.usual) && <Balanced balance={shown.balance ?? week} of={shown.balance ? "day" : "week"} />}
-      {calories && Object.keys(calories.days).length > 0 && <><h2 className="group">{t.nutrition.energy}</h2><EnergyBalance days={since(days, calories)} eaten={calories} quiet={quiet} /></>}
-      {made.length > 0 && <><h2 className="group">{t.nutrition.curves}</h2><Curves days={days} figures={made} /></>}
       {plan && <><h2 className="group">{t.nutrition.plan}</h2><section><Correctable doc={plan} onChange={reload} brief="undated" /></section></>}
     </>
   );
