@@ -8,17 +8,18 @@ import { Icon } from "../ui/Icon.tsx";
 import { Dot, Waiting } from "../ui/State.tsx";
 import { Correctable } from "./Known.tsx";
 
+const SCREENS = ["nutrition", "intake", "diet"] as const;
 const WEEK = 7;
 /** From the first day told, a week at least: one dot among empty weeks says nothing. */
 const since = (days: NutritionDay[], figures: Eaten[]) => days.slice(Math.min(days.findIndex((d) => figures.some((f) => f.days[d.day])), days.length - WEEK));
 
 /** What they told of what they eat. The coach does the counting: nothing is typed here. */
-export function Nutrition({ plan: planned }: { plan: boolean }) {
+export function Nutrition({ shown: screen }: { shown: (typeof SCREENS)[number] }) {
   const { data, error, reload } = useApi<Found>("nutrition");
   const [chosen, setChosen] = useKept<string | null>("nutrition", null);
   const [back, setBack] = useKept("nutrition weeks", 0);
   if (!data) return <Waiting data={data} error={error} />;
-  const { days, figures, plan, quiet, today, week } = data;
+  const { days, figures, plan, today } = data;
   const told = figures.some((f) => Object.keys(f.days).length) || days.some((d) => d.meals.length);
   if (!told && !figures.length && !plan)
     return (
@@ -29,11 +30,17 @@ export function Nutrition({ plan: planned }: { plan: boolean }) {
     );
   const tabs = (
     <div className="segments" role="group">
-      <a href="#nutrition" aria-current={!planned}>{t.nutrition.tabs.day}</a>
-      <a href="#diet" aria-current={planned}>{t.nutrition.tabs.plan}</a>
+      {SCREENS.map((name) => <a key={name} href={`#${name}`} aria-current={name === screen}>{t.nutrition.tabs[name]}</a>)}
     </div>
   );
-  if (planned) return <><header className="turn"><div><p>{t.nutrition.each_day}</p><h1>{t.tabs.nutrition}</h1></div></header>{tabs}<Plan found={data} reload={reload} /></>;
+  if (screen !== "nutrition")
+    return (
+      <>
+        <header className="turn"><div><p>{t.nutrition.about[screen]}</p><h1>{t.tabs.nutrition}</h1></div></header>
+        {tabs}
+        {screen === "diet" ? <Plan found={data} reload={reload} /> : <Trend found={data} />}
+      </>
+    );
   const shown = days.find((d) => d.day === (chosen ?? today))!;
   const monday = addDays(weekStart(today), -WEEK * back);
   const strip = Array.from({ length: WEEK }, (_, i) => addDays(monday, i));
@@ -44,7 +51,6 @@ export function Nutrition({ plan: planned }: { plan: boolean }) {
   };
   const counted = figures.filter((f) => f.days[shown.day]);
   const [calories, others] = [figures.find((f) => f.key === "calories"), counted.filter((f) => f.key !== "calories")];
-  const drawn = figures.filter((f) => f.key && Object.keys(f.days).length);
   return (
     <>
       <header className="turn">
@@ -95,8 +101,19 @@ export function Nutrition({ plan: planned }: { plan: boolean }) {
         </section>
       )}
 
-      {drawn.length > 0 && <><h2 className="group">{t.nutrition.by_day}</h2><Intake days={since(days, drawn)} figures={drawn} quiet={quiet} /></>}
-      {counted.length > 0 && figures.some((f) => f.usual) && <Balanced balance={shown.balance ?? week} of={shown.balance ? "day" : "week"} />}
+      {shown.balance && <Balanced balance={shown.balance} of="day" />}
+    </>
+  );
+}
+
+/** What they eat from one day to the next, and how balanced the week was. */
+function Trend({ found: { days, figures, quiet, week } }: { found: Found }) {
+  const drawn = figures.filter((f) => f.key && Object.keys(f.days).length);
+  if (!drawn.length) return <section><p><b>{t.nutrition.none}</b></p></section>;
+  return (
+    <>
+      <Intake days={since(days, drawn)} figures={drawn} quiet={quiet} />
+      {figures.some((f) => f.usual) && <Balanced balance={week} of="week" />}
     </>
   );
 }

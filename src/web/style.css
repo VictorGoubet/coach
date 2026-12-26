@@ -354,7 +354,8 @@ dd small { display: block; font-size: 0.8125rem; }
 .nothing h2 { font-size: 1.25rem; }
 .nothing .note { max-width: 300px; }
 .turn { display: flex; align-items: center; }
-.turn > div { flex: 1; }
+.turn > div { flex: 1; min-width: 0; }
+.turn p { white-space: nowrap; }
 .turn button { width: 40px; height: 44px; display: grid; place-items: center; color: var(--soft); }
 .turn button:disabled { opacity: 0.25; }
 .turn .chevron { width: 24px; height: 24px; opacity: 1; }
