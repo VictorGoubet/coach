@@ -40,7 +40,6 @@ export const fr: Texts = {
   nothing_planned: "Rien de prévu",
   nothing_noted: "Rien de noté",
   count_of: (done, total) => `${done} sur ${total}`,
-  sessions_this_week: (total, supposed) => `séance${s(total)} cette semaine${supposed ? `, dont ${supposed} supposée${s(supposed)}` : ""}`,
   any_time_until: (day) => `quand tu veux d'ici ${day}`,
   start: {
     title: "Bienvenue",

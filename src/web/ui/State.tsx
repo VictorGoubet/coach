@@ -36,20 +36,3 @@ export function Legend({ planned }: { planned: Planned[] }) {
     </p>
   );
 }
-
-const TURN = 2 * Math.PI * 27;
-
-/** What was told, then what silence lets us suppose, out of everything planned. */
-export function Ring({ told, supposed, total }: { told: number; supposed: number; total: number }) {
-  const arc = (count: number, before: number) => ({
-    strokeDasharray: `${(TURN * count) / total} ${TURN}`,
-    transform: `rotate(${(360 * before) / total - 90} 32 32)`,
-  });
-  return (
-    <svg className="ring-week" viewBox="0 0 64 64" aria-hidden="true">
-      <circle cx="32" cy="32" r="27" className="track" />
-      {supposed > 0 && <circle cx="32" cy="32" r="27" className="supposed" {...arc(supposed, told)} />}
-      {told > 0 && <circle cx="32" cy="32" r="27" className="told" {...arc(told, 0)} />}
-    </svg>
-  );
-}

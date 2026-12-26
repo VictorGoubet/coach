@@ -189,9 +189,8 @@ test("the program fills each week by itself, and a change stays in its own week"
     { title: "Legs", type: "gym", start: "2026-12-27", silence: "done", why: "Christmas" },
   ] });
   assert.deepEqual((await seen()).slice(0, 3), [["Push", "24", "cancelled", "", "Sore foot"], ["Push", "21", "unknown", "", ""], ["Legs", "27", "planned", "25", "Christmas"]]);
-  const { week: days, planned_tomorrow } = await page(store);
+  const { week: days } = await page(store);
   assert.deepEqual(days.map((d) => [d.planned.map((p) => p.state), d.moved.map((p) => p.title)]).slice(3), [[["cancelled"], []], [[], ["Legs"]], [[], []], [["planned"], []]]);
-  assert.deepEqual(planned_tomorrow, []);
   assert.doesNotMatch(await essential(store), /shows these sessions/);
   assert.deepEqual((await seen("2026-12-28")).map((x) => x.slice(1)), [["28", "planned", "", ""], ["31", "planned", "", ""], ["01", "planned", "", ""]], "the next week is as usual");
 
@@ -214,4 +213,19 @@ test("the coach sees the picture an exercise has, next to others close to it", a
   assert.ok(others.length > 1 && others.length <= 4 && !others.includes(chosen!));
   assert.ok((await picturesFor(store, "rowing sur banc", "hip thrust")).others[0]!.includes("Hip_Thrust"));
   assert.deepEqual(await picturesFor(store, "zzz"), { chosen: null, others: [] });
+});
+
+test("what was done is told apart from what was said, whatever the sport", async () => {
+  const { store } = await fakeStore();
+  const day = "2026-12-22";
+  await save(store, {
+    measures: [{ name: "rounds", unit: "", daily: "sum" }, { name: "calories", unit: "kcal", daily: "sum" }, { name: "weight", unit: "kg", daily: "mean" }],
+    program: { title: "Week", sessions: [{ title: "Club", type: "savate" }] },
+    entries: [
+      { type: "Savate", title: "Sparring", day, measures: [{ name: "rounds", value: 5 }] }, { type: "climbing", title: "Wall", day, measures: [{ name: "rounds", value: 5, group: 1 }] },
+      { type: "meal", title: "Lunch", day, measures: [{ name: "calories", value: 700 }] }, { type: "weighing", title: "Scale", day, measures: [{ name: "weight", value: 70 }] }, { type: "note", title: "Tired", day },
+    ],
+  });
+  const { entries } = (await page(store)).week.find((d) => d.day === day)!;
+  assert.deepEqual(entries.filter((e) => e.activity).map((e) => e.title).sort(), ["Sparring", "Wall"]);
 });

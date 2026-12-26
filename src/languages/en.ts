@@ -31,7 +31,6 @@ export const en = {
   nothing_planned: "Nothing planned",
   nothing_noted: "Nothing noted",
   count_of: (done: number, total: number) => `${done} of ${total}`,
-  sessions_this_week: (total: number, supposed: number) => `session${s(total)} this week${supposed ? `, ${supposed} assumed` : ""}`,
   any_time_until: (day: string) => `any time until ${day}`,
   start: {
     title: "Welcome",

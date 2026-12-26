@@ -1,19 +1,19 @@
 import { useEffect, useState } from "react";
-import type { Meeting, Morning } from "../../server/data/model.ts";
+import type { Carded, Meeting, Morning } from "../../server/data/model.ts";
 import type { PageData } from "../../server/page/page.ts";
 import type { SourceStatus } from "../../server/sources/index.ts";
-import { addDays } from "../../server/time.ts";
+import { addDays, dayNumber } from "../../server/time.ts";
 import type { WeekItem } from "../../server/training/session.ts";
-import { stateOf } from "../../server/training/days.ts";
-import { api, capital, dayMonth, useApi, weekday, weekdayDay, weekdayLetter } from "../lib/client.ts";
+import { lastDay, stateOf } from "../../server/training/days.ts";
+import { api, capital, dayMonth, spoken, useApi, weekday, weekdayDay, weekdayLetter } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
-import { change, isOff, linkTo } from "../lib/week.ts";
+import { change, daysIn, isOff, linkTo } from "../lib/week.ts";
 import { Direction } from "../parts/Direction.tsx";
-import { Going, Next, Span } from "../parts/Events.tsx";
+import { Going, Span } from "../parts/Events.tsx";
 import { Noted } from "../parts/Noted.tsx";
 import { Views } from "../parts/Views.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Alert, Dot, Ring, Waiting } from "../ui/State.tsx";
+import { Alert, Dot, Waiting } from "../ui/State.tsx";
 import { Choices, type Say, SayActions, Tick, useSaid } from "./Session.tsx";
 import { Welcome } from "./Start.tsx";
 
@@ -42,6 +42,31 @@ function SessionCard({ planned: p, today, say, moved = false }: { planned: WeekI
     </article>
   );
 }
+
+/** What was done, planned or not: what it was called, its figures, and all of it one tap away. */
+function DoneCard({ entry: e, planned: p }: { entry: Carded; planned?: WeekItem | undefined }) {
+  return (
+    <article className="hero">
+      <p className="state"><Dot state="confirmed" /> {[capital(t.states.confirmed), p && change(p), e.time].filter(Boolean).join(" · ")}</p>
+      <h2>{p?.title ?? e.title}</h2>
+      {e.card.length > 0 && <p className="did">{e.card.map(spoken).join(" · ")}</p>}
+      {e.text && <p className="note short">{plain(e.text)}</p>}
+      <a className="open" href={`#entry-${e.id}`}>{t.session.see}<Icon name="next" /></a>
+    </article>
+  );
+}
+
+/** Free within the week, and possible today. */
+function FreeCard({ planned: p, today, say }: { planned: WeekItem; today: string; say: Say }) {
+  return (
+    <div className="off">
+      <a href={linkTo(p)}><span className="state">{capital(t.any_time_until(weekday(lastDay(p))))}</span><b>{p.title}</b></a>
+      <Tick planned={p} today={today} say={say} />
+    </div>
+  );
+}
+const isOpen = (p: WeekItem, today: string) =>
+  stateOf(p, today) === "planned" && p.start <= today && (!daysIn(p).length || daysIn(p).includes(dayNumber(today)));
 
 /** The words alone: how they are laid out is for the activity itself. */
 const plain = (text: string) => text.replace(/[*_#`]+/g, "").replace(/^\s*- /, "").replace(/\s*\n+\s*(- )?/g, " · ").trim();
@@ -76,7 +101,10 @@ export function Today() {
   const isToday = shown.day === data.today;
   // What answers a planned item already shows with it.
   const extra = shown.entries.filter((e) => !shown.planned.some((p) => p.id === e.planned_id));
-  const rest = !shown.planned.length && !shown.moved.length && shown.day >= data.today && !(isToday && data.active_today);
+  const activities = extra.filter((e) => e.activity);
+  const notes = extra.filter((e) => !e.activity);
+  const free = isToday ? data.this_week.filter((p) => isOpen(p, data.today)) : [];
+  const empty = !shown.planned.length && !shown.moved.length && !activities.length && !free.length;
   return (
     <>
       <header>
@@ -91,29 +119,32 @@ export function Today() {
       <Strip data={data} shown={shown.day} onChoose={setChosen} />
 
       <div key={shown.day} className="agenda">
-        {shown.planned.map((p) => <SessionCard key={`${p.number} ${p.id}`} planned={p} today={data.today} say={say} />)}
+        {isToday && data.morning && !data.morning.undone && <Decided morning={data.morning} reload={reload} />}
+        {shown.planned.map((p) => {
+          const entry = shown.entries.find((e) => p.id !== null && e.planned_id === p.id);
+          return entry ? <DoneCard key={entry.id} entry={entry} planned={p} /> : <SessionCard key={`${p.number} ${p.id}`} planned={p} today={data.today} say={say} />;
+        })}
+        {activities.map((e) => <DoneCard key={e.id} entry={e} />)}
         {shown.moved.map((p) => <SessionCard key={p.id} planned={p} today={data.today} say={say} moved />)}
-        {rest && <div className="off"><span><b>{t.day.rest}</b></span></div>}
+        {free.map((p) => <FreeCard key={`${p.number} ${p.id}`} planned={p} today={data.today} say={say} />)}
+        {empty && shown.day >= data.today && !(isToday && data.active_today) && <div className="off"><span><b>{t.day.rest}</b></span></div>}
       </div>
 
-      {isToday && data.morning && !data.morning.undone && <Decided morning={data.morning} reload={reload} />}
-
-      {extra.length > 0 && (
-        <section className="noted">
-          <h3>{isToday ? t.day.noted_today : t.day.noted}</h3>
-          {extra.map((e) => <Noted key={e.id} entry={e} />)}
-        </section>
-      )}
-      {!extra.length && !shown.planned.length && !shown.moved.length && shown.day < data.today && <section><p className="note">{t.nothing_noted}</p></section>}
+      {empty && !notes.length && shown.day < data.today && <section><p className="note">{t.nothing_noted}</p></section>}
 
       <div className="board">
-        <div className="side">
-          {isToday && <Direction />}
-          <ThisWeek data={data} isToday={isToday} say={say} />
-        </div>
-
+        <div className="side"><Direction /></div>
         <Views views={data.views} />
       </div>
+
+      {notes.length > 0 && (
+        <section key={`notes ${shown.day}`} className="noted folded">
+          <details>
+            <summary><b>{isToday ? t.day.noted_today : t.day.noted}</b><small>{notes.length}</small><Icon name="next" /></summary>
+            {notes.map((e) => <Noted key={e.id} entry={e} />)}
+          </details>
+        </section>
+      )}
     </>
   );
 }
@@ -160,39 +191,5 @@ function Strip({ data, shown, onChoose }: { data: PageData; shown: string; onCho
       ))}
       <Span events={data.events} from={data.week[0]!.day} />
     </div>
-  );
-}
-
-/** How the week goes, what can still be done in it, and tomorrow. */
-function ThisWeek({ data, isToday, say }: { data: PageData; isToday: boolean; say: Say }) {
-  // An optional session only counts once done.
-  const sessions = data.week.flatMap((d) => d.planned).concat(data.this_week).filter((p) => !p.note && ((p.silence === "done" && !isOff(p)) || (p.silence === "optional" && p.state === "confirmed")));
-  const [told, supposed] = (["confirmed", "supposed"] as const).map((s) => sessions.filter((p) => p.state === s).length) as [number, number];
-  return (
-    <section className="rows">
-      {sessions.length > 0 && (
-        <div>
-          <Ring told={told} supposed={supposed} total={sessions.length} />
-          <p><b className="count">{t.count_of(told + supposed, sessions.length)}</b><span className="note">{t.sessions_this_week(sessions.length, supposed)}</span></p>
-        </div>
-      )}
-      {data.this_week.map((p) => (
-        <div key={`${p.number} ${p.id}`}>
-          <a href={linkTo(p)}><Dot state={stateOf(p, data.today)} /><p><b>{p.title}</b><span className="note">{said(p, data.today)}{stateOf(p, data.today) === "planned" && `, ${t.any_time_until(weekday(p.end))}`}</span></p></a>
-          <Tick planned={p} today={data.today} say={say} />
-        </div>
-      ))}
-      {isToday && (
-        <>
-          {!data.planned_tomorrow.length && <div><p><span className="note">{t.tomorrow}</span><b>{t.nothing_planned}</b></p></div>}
-          {data.planned_tomorrow.map((p) => (
-            <div key={`${p.number} ${p.id}`}>
-              <a href={linkTo(p)}><p><span className="note">{[t.tomorrow, p.time ?? p.agreed?.when].filter(Boolean).join(" · ")}</span><b>{p.title}</b></p><Icon name="next" /></a>
-            </div>
-          ))}
-          <Next events={data.events} today={data.today} />
-        </>
-      )}
-    </section>
   );
 }

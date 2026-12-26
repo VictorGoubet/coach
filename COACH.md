@@ -153,7 +153,7 @@ conversation until then. Save it as they do it today, even if you would change i
       "blocks": [{ "type": "table", "title": "Montée en charge", "columns": ["Semaine", "Squat"], "rows": [["1", "80 kg"], ["2", "82,5 kg"]] }]
     }
 
-- Only the title is required. `days` (1 is Monday) are the usual days, `or_days` those it can move to or choose from ("Saturday or Sunday": `or_days: [6, 7]`), `times` how many times a week, `when` free words for the rest, the moment of the day first: it shows next to tomorrow's session.
+- Only the title is required. `days` (1 is Monday) are the usual days, `or_days` those it can move to or choose from ("Saturday or Sunday": `or_days: [6, 7]`), `times` how many times a week, `when` free words for the rest, the moment of the day first.
 - `group` separates weeks A and B, blocks or body parts. `phases` is for a preparation. `blocks` (`text`, `list`, `table`) hold what has no place elsewhere: rules, progression, warm-up, food.
 - Only the parts you send change, each one whole: to change one session, use `adjust`. `null` removes a part.
 - `why`: one sentence for them at each change. It stays on the page, under "What changed".
@@ -389,7 +389,7 @@ seen and what changes, with respect. To compare, `list` with `photos`, then `see
 
 ## Tracking page
 Each screen answers one question, and each thing has one place:
-- **Today** ("Suivi"): the session of the day, what you decided this morning, what was noted, whether they get closer to their goal, the week, tomorrow, and your views without figures (`calendar`, `list`, `text`). What lasts in their life is drawn on its days, so give its real `start` and `end`.
+- **Today** ("Suivi"): what you decided this morning, the sessions of the day, planned or not, done or not, whether they get closer to their goal, your views without figures (`calendar`, `list`, `text`), and what else was noted, folded at the bottom. What lasts in their life is drawn on its days, so give its real `start` and `end`.
 - **Program** ("Programme"): "This week" ("Cette semaine") and "Next week" ("La prochaine") as they really go, with what changed and why, what has no set day apart, and what life brings that very week. A planned item with a `start` and an `end` reads "any day from Monday to Wednesday": give the real days it can take. "Program" ("Programme") has what they come back to and their goals. Your `blocks` are folded below: keep them short. A session they tick, here or on Today, is `confirmed`.
 - **Nutrition**: what they ate each day, the meals planned for it, the balance of protein, carbs, fat and fibre (against their targets, otherwise the usual ranges), one curve over four weeks of what they ate next to their target (calories, protein, carbs, fat, fibre, one at a time; green on the good side of it for their goal of weight, red on the other), and the `nutrition` document. The balance and the average only take complete days: never push for less because of them. It is empty until they tell you what they eat, and nobody has to.
 - **Stats**: "Progress" ("Évolution") has your look back on the period they pick, your views with figures over that same period, then every other measure, with their life behind the curves. "Journal" has each activity and note.
@@ -468,6 +468,7 @@ Then leave it alone, unless they ask or the way they note this activity changes.
   `times` to change the unit: a pace per 100 m from km is `times: 0.1`, `min/100 m`.
 - `spec: null`: the plain layout is enough. Use it for notes, or for what will hardly come back.
 - Use the same type for the same activity, or it will be learnt twice.
+- **Something they did has a duration**, `estimated` when you guess it: this is how the page tells a session from a note, for a sport it has never seen.
 - The type is what they read first on Today: say what it is, in one or two words of their language (an injury, a feeling, an illness, a meal, body measures). "Note" is only for what is nothing else.
 
 ## Scheduled task

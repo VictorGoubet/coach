@@ -94,8 +94,8 @@ test("a planned meal is no session, however it was noted", async () => {
     { title: "Déjeuner", type: "repas", start: today, silence: "unknown" },
     { title: "Footing", type: "course", start: addDays(today, 1), silence: "done" },
   ] });
-  const { planned_tomorrow, week } = await page(store);
-  assert.deepEqual([planned_tomorrow, week.flatMap((d) => d.planned)].map((x) => x.map((p) => p.title)), [["Footing"], ["Footing"]]);
+  const { week } = await page(store);
+  assert.deepEqual(week.flatMap((d) => d.planned).map((p) => p.title), ["Footing"]);
   assert.deepEqual((await nutrition(store)).days.at(-1)!.planned.map((p) => p.title), ["Déjeuner"]);
 });
 

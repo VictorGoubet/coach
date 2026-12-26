@@ -44,12 +44,6 @@ export function Span({ events, from }: { events: LifeEvent[]; from: string }) {
   });
 }
 
-/** The next one, on the day the person looks at the page. */
-export function Next({ events, today }: { events: LifeEvent[]; today: string }) {
-  const next = events.find((e) => e.start > today);
-  return next && <div><p><span className="note">{capital(when(next, today))}</span><b>{next.title}</b></p></div>;
-}
-
 /** What life brings that week. */
 export function During({ from, today }: { from: string; today: string }) {
   const { data } = useApi<LifeEvent[]>("events");

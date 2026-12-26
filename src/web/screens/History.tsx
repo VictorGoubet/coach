@@ -76,12 +76,12 @@ export function History({ top, type: wanted, setType }: { top: ReactNode; type: 
 
 type Shown = Entry & Drawn & { compared?: Compared[]; said: { id: number; source: string; text: string }[]; photos: { id: number; caption: string }[] };
 
-function Detail({ id, onClose }: { id: number; onClose: () => void }) {
+export function Detail({ id, from = t.trends.journal, onClose }: { id: number; from?: string; onClose: () => void }) {
   const { data, error, reload } = useApi<Shown>(`show/entry/${id}`);
   const words = data?.said.filter((m) => m.source !== "watch") ?? [];
   return (
     <>
-      <button className="back" onClick={onClose}><Icon name="back" />{t.trends.journal}</button>
+      <button className="back" onClick={onClose}><Icon name="back" />{from}</button>
       <Waiting data={data} error={error} />
       {data && (
         <>

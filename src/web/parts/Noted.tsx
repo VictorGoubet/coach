@@ -3,11 +3,9 @@ import { capital, spoken } from "../lib/client.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Text } from "../ui/Text.tsx";
 
-const EFFORT = ["min", "h", "km", "m"];
-
 /** One thing noted, in a line or two. The rest of the words opens under it. */
 export function Noted({ entry: e, photos = [], meal = false }: { entry: Carded; photos?: number[]; meal?: boolean }) {
-  const icon = meal ? "nutrition" : e.measures.some((m) => EFFORT.includes(m.unit)) ? "check" : e.measures.length ? "trends" : "known";
+  const icon = meal ? "nutrition" : e.measures.length ? "trends" : "known";
   const line = (
     <>
       {photos.length ? <img src={`/api/photos/${photos[0]}/file`} alt="" /> : <i><Icon name={icon} /></i>}
