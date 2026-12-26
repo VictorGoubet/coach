@@ -22,7 +22,7 @@ Coach turns the AI agent you already use into your sports and nutrition coach. Y
   <img src="docs/images/today.png" alt="What the coach decided this morning, and today's session" width="24%" />
   <img src="docs/images/program.png" alt="The week, with one session moved because of a late day at work" width="24%" />
   <img src="docs/images/nutrition.png" alt="What was eaten today, next to the targets" width="24%" />
-  <img src="docs/images/progress.png" alt="Progress on the bench press over three months" width="24%" />
+  <img src="docs/images/me.png" alt="The body as a 3D silhouette, and the rank" width="24%" />
 </p>
 
 ## Quick start
