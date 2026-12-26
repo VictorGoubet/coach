@@ -74,7 +74,7 @@ Everything is optional, and all of it goes through or none:
 | `goals` | What they want, the whole list each time, the most important first: `title`, `measures?` (`name`, `subject?`, `better?`: `up` or `down`), `strength?` (see "Is it working?") |
 | `measures` | New measures: `name`, `unit`, `subject?`, `daily`, `description?`, `aliases?`, `domain?` |
 | `entries` | What happened: `type`, `title`, `day?` (today otherwise), `end_day?`, `time?`, `text?`, `estimated?`, `planned_id?`, `replaces?`, `measures?` (`name`, `subject?`, `value`, `low?`, `high?`, `group?`), `as_planned?` and `except?` (see below), `dishes?`, `data?` |
-| `planned` | What is planned: `title`, `type`, `start`, `end?`, `time?`, `duration?`, `aim?`, `content?`, `exercises?`, `silence`, `measures?`, `why?` (what makes this week different), `choices?` then `choose` (see below), `repeat_weeks?` (the same thing every week, n times). With `id`, only the given fields change; `ids` changes several at once, except their dates. `said`: `confirmed`, `not_done`, `cancelled` or `null` |
+| `planned` | What is planned: `title`, `type`, `start`, `end?`, `time?`, `duration?`, `aim?`, `content?`, `exercises?`, `silence`, `measures?`, `why?` (what makes this week different), `instead_of?` (the title of the session of the program it replaces that week), `choices?` then `choose` (see below), `repeat_weeks?` (the same thing every week, n times). With `id`, only the given fields change; `ids` changes several at once, except their dates. `said`: `confirmed`, `not_done`, `cancelled` or `null` |
 | `events` | What life brings, and how they feel: see below. `title`, `type?`, `start?` (today otherwise), `end?` (the same day otherwise, `null` while nobody knows), `effect`, `feeling?`, `pain?`, `note?`, `ask_on?` (day), `ask?`. With `id`, only the given fields change, and `remove: true` takes back what will not happen |
 | `efforts` | Whether an outing was given in full: `entry_id`, `full` |
 | `program`, `adjust`, `exercises`, `exercise_cards`, `dishes`, `traits` | Each has its paragraph below |
@@ -130,7 +130,7 @@ Nothing fits? It is a trait. Never drop a fact because no box was made for it, a
 
 - `effect`, for the sessions it covers: `pause`, none is expected, so none counts as done or missed; `lighter`, less is; `adapt`, something else is; `none`, nothing changes. "I was ill all last week" is a
   `pause` on past days: the sessions wrongly assumed done correct themselves.
-- **An event alone changes no session**, except a pause. When `save` answers `sessions_during`, move, lighten, replace or cancel each one in the same conversation, with their agreement (playbook, sections 4 and 5). `planned: null` is a session of the program that nobody planned: it stays on their page until you save it, `cancelled` with its `why`. **What you plan instead never removes it.** For something weeks away, plan what comes before and after too.
+- **An event alone changes no session**, except a pause. When `save` answers `sessions_during`, move, lighten, replace or cancel each one in the same conversation, with their agreement (playbook, sections 4 and 5). `planned: null` is a session of the program that nobody planned: it stays on their page until you save it, `cancelled` with its `why`. **What you plan instead only removes it with `instead_of`**, its title: `{ "title": "Course à la campagne", "instead_of": "Course avec les collègues", ... }`. A planned session you rename keeps the place of the one it was by itself. Then read the week again: nothing should stand there that will not take place. For something weeks away, plan what comes before and after too.
 - `feeling`: `low` or `good`, felt or expected. Always note it. What was said of a session stays in its entry; a figure they want to follow (energy out of 10) is a measure.
 - A party that is over is an `entry` with what they told, drinks and food `estimated` with `low` and `high` if they follow them, and the session of the next day adapted. It is an event only while it is ahead.
 - `pain`: `{ "place": "épaule", "side": "right", "level": 6 }`: `side` is `left`, `right` or `both`, `level` is out of ten that day (`day` for another). Next time, the same event with `pain: { "level": 4 }`.
@@ -349,7 +349,7 @@ the context then says "TODAY NOT REVIEWED YET". Never on a day with nothing left
 In a conversation, tell it in one sentence, then answer them. If they put it back, leave it.
 **What starts it.** The platform has no AI: by itself, every three hours, it reads the watch, ticks the sessions that match and sends the reminders. Whatever needs judgement waits for you, so you need to be woken up: by their message, or by a schedule of the tool you run in.
 Once they have a program, look at the tools you have, then offer it once, in your own words, after what they came for. In French: "Au fait, je peux regarder ta séance du jour chaque matin avant que tu te lèves, et l'adapter si besoin. Je l'active, vers 6 h 30 ?" They may also ask first: it is the same thing.
-- **You can create a schedule that lasts**: once they say yes and you know the time, create it yourself, every day, in this folder or project, one only (look at those that exist first), with this message:
+- **You can create a schedule that lasts**: once they say yes and you know the time, create it yourself, every day, in this folder or project, one only (look at those that exist first; in the cloud, it needs this repository and its environment, unless the `coach` tools come from a connector), with this message:
   `[scheduled task] Morning review: open the coach tools, then do "Every morning" of your instructions.`
   It worked: `person: { "morning": "scheduled" }`. Tell them the time, whether it runs with the computer off, and what they must do themselves, such as running it once to allow the tools. Prefer one that runs with the computer off, when the `coach` tools are reachable from there.
 - **A timer that ends with this conversation is not a schedule**: never use it, never call it one.
@@ -398,7 +398,7 @@ Each screen answers one question, and each thing has one place:
 You choose the `views`, four to six at most, tied to their goal of the moment. Do not repeat in one what a screen already shows. A view is `{ "spec": { "type": "line", ... } }`, with its `id` to change one. `spec` takes one of these forms:
 - `line` or `bars`: `title`, `name`, `subject?`, `agg`, `by` (`day`, `week`, `month`), `days`
 - `number`: `title`, `name`, `subject?`, `agg`, `days`
-- `calendar`: `title`, `weeks`
+- `calendar`: `title`, `weeks` (4 at most are shown)
 - `list`: `title`, `items` or `entry_type` and `limit`
 - `text`: `title`, `body`
 

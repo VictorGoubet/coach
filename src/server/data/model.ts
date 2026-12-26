@@ -127,6 +127,8 @@ export interface Planned {
   choices: Choice[];
   /** Which one it was, from 1. */
   chosen: number | null;
+  /** The session of the program it takes the place of, by its title. */
+  instead_of: string | null;
 }
 export interface Entry {
   id: number;

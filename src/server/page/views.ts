@@ -5,6 +5,9 @@ import { type StatsResult, stats } from "../progress/stats.ts";
 import { PERIODS, stepsOf } from "../progress/trends.ts";
 import { addDays, bucketStart, weekStart } from "../time.ts";
 
+/** More of them say little more, and take the room of the day. */
+const CALENDAR_WEEKS = 4;
+
 export type ResolvedView =
   | { type: "line" | "bars"; title: string; by: "day" | "week" | "month"; /** Not the step its title may name. */ regrouped: boolean; stats: StatsResult }
   | { type: "number"; title: string; days: number; stats: StatsResult; previous: number | null }
@@ -39,7 +42,7 @@ async function resolve(store: Store, spec: ViewSpec, period?: number): Promise<R
     }
     case "calendar": {
       const to = addDays(weekStart(today), 6);
-      const from = addDays(to, 1 - 7 * spec.weeks);
+      const from = addDays(to, 1 - 7 * Math.min(spec.weeks, CALENDAR_WEEKS));
       return { type: "calendar", title, from, to, planned: await store.planned(from, to), active: await store.activeDays(from, today) };
     }
     case "list":

@@ -41,7 +41,7 @@ export async function week(store: Store, from?: string): Promise<Week> {
   const left = (await store.planned(monday, sunday)).filter((p) => !isMeal(p));
 
   const items = (agreed?.sessions ?? []).flatMap(({ content = "", exercises = [], aim = null, ...session }, i): WeekItem[] => {
-    let own = left.filter((p) => normal(p.title) === normal(session.title));
+    let own = left.filter((p) => normal(p.instead_of ?? p.title) === normal(session.title));
     for (const p of own) left.splice(left.indexOf(p), 1);
     const usual = (session.days ?? []).map((n) => addDays(monday, n - 1));
     const live = own.filter((p) => p.state !== "cancelled");
@@ -60,7 +60,7 @@ export async function week(store: Store, from?: string): Promise<Week> {
       const item = { id: null, start, end, state: pause ? "paused" as const : end >= today ? "planned" as const : "unknown" as const };
       return {
         ...item, ...base, title: session.title, type: session.type ?? "", time: null, content, exercises, aim, duration: session.duration ?? null,
-        silence: session.optional ? "optional" : "done", entry_id: null, measures: [], why: pause?.title ?? "", adapted: false, usual: null, choices: [], chosen: null,
+        silence: session.optional ? "optional" : "done", entry_id: null, measures: [], why: pause?.title ?? "", adapted: false, usual: null, choices: [], chosen: null, instead_of: null,
       };
     })];
   });
@@ -71,7 +71,7 @@ export async function week(store: Store, from?: string): Promise<Week> {
 export async function usual(store: Store, from: string, to: string): Promise<WeekItem[]> {
   const found: WeekItem[] = [];
   for (let monday = weekStart(from), n = 0; monday <= to && n < WEEKS_AHEAD; monday = addDays(monday, 7), n++)
-    found.push(...(await week(store, monday)).items.filter((x) => x.number !== null && x.state === "planned" && !x.why && !x.adapted && !x.usual && possibleDays(x).some((day) => day >= from && day <= to)));
+    found.push(...(await week(store, monday)).items.filter((x) => x.number !== null && x.state === "planned" && !x.why && !x.adapted && !x.usual && !x.instead_of && possibleDays(x).some((day) => day >= from && day <= to)));
   return found;
 }
 

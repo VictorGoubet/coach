@@ -61,7 +61,7 @@ function when(p: Planned): string {
 /** What still depends on how they are, and that only they can settle. */
 const openChoices = (p: Planned) => undecided(p) && p.state !== "cancelled" && p.state !== "not_done";
 const ways = (p: Planned) => p.choices.map((c, i) => `${i + 1}, if ${oneLine(c.if, 60)}: ${oneLine(c.title, 80)}`).join("; ");
-const plannedLine = (p: Planned) => `- [planned ${p.id}] ${when(p)}: ${oneLine(p.title, 100)} (${STATE[p.state]}${p.silence === "optional" ? ", optional" : ""})${p.why && ` Why: ${oneLine(p.why, 120)}`}${openChoices(p) ? ` NOT CHOSEN YET, ask that day: ${ways(p)}` : ""}`;
+const plannedLine = (p: Planned) => `- [planned ${p.id}] ${when(p)}: ${oneLine(p.title, 100)} (${STATE[p.state]}${p.silence === "optional" ? ", optional" : ""})${p.instead_of ? ` In place of "${oneLine(p.instead_of, 80)}".` : ""}${p.why && ` Why: ${oneLine(p.why, 120)}`}${openChoices(p) ? ` NOT CHOSEN YET, ask that day: ${ways(p)}` : ""}`;
 const plannedFull = (p: Planned) =>
   [plannedLine(p), p.chosen !== null && `Chosen: ${p.chosen}, if ${oneLine(p.choices[p.chosen - 1]!.if, 60)}`, [p.duration, p.aim].filter(Boolean).map((x) => oneLine(x!, 200)).join(". "), p.content && cut(p.content, 700), cut(p.exercises.map(describeExercise).join("\n"), 1200), p.measures.length && `Volume counted ${p.silence === "optional" ? "if done" : "without news"}: ${p.measures.map(amount).join(", ")}`]
     .filter(Boolean)

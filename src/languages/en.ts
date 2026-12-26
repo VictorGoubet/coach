@@ -156,6 +156,7 @@ export const en = {
     toward: (goal: string) => `Your goal: ${goal}`,
     not_measured: "no figure measures it",
     too_few: "not measured often enough yet",
+    no_figure: "not measured",
     beside: "Also followed, tied to no goal",
     verdicts: {
       forward: { title: "You are moving forward", text: "Keep the plan." },
@@ -241,6 +242,7 @@ export const en = {
     agreed: "Program",
     changed: (n: number): string => (n === 0 ? "as in your program" : n === 1 ? "1 change" : `${n} changes`),
     instead: (day: string): string => `Instead of ${day}`,
+    replaces: (title: string): string => `In place of “${title}”`,
     adapted: "Adapted",
     any_day: "Any day",
     to: "to",

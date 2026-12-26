@@ -160,6 +160,8 @@ const plannedFields = {
   said: z.enum(["confirmed", "not_done", "cancelled"]).nullable().optional(),
   /** Why this week is not like the program, in a few words for the person. */
   why: z.string().max(200).nullable().optional(),
+  /** The session of the program it takes the place of, by its title. */
+  instead_of: label.nullable().optional(),
   measures: z.array(measureValue).optional(),
   choices: z.array(choice).min(2).max(6).nullable().optional(),
   /** Which one it was, from 1. */

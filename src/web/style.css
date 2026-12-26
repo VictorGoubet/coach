@@ -314,6 +314,7 @@ dd small { display: block; font-size: 0.8125rem; }
 .direction summary .gauge { width: min(38%, 240px); margin: 0 0 0 auto; }
 .direction summary .icon { flex: none; }
 .direction > p .note { display: block; }
+.glance { display: none; }
 .direction summary b { font-weight: 600; }
 .direction > p:first-of-type { margin-top: 10px; }
 .direction dl { margin: 14px 0 10px; border-top: 1px solid var(--line); }
@@ -558,11 +559,21 @@ nav a[aria-current] { color: var(--ink); background: light-dark(rgb(0 0 0 / 0.07
 @media (prefers-reduced-motion: reduce) { *, ::before { animation: none !important; transition: none !important; } }
 @media (min-width: 800px) {
   .views { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .board .views { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; }
-  .board .views section { grid-column: auto; margin: 0; }
-  .board .views > :last-child:nth-child(odd) { grid-column: 1 / -1; }
-  .board .views > :only-child:has(.days) { display: grid; grid-template-columns: 1fr 380px; align-items: start; }
-  .board .views > :only-child .days { grid-area: 1 / 2 / 3 / 3; margin: 0; }
+  .board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .board:has(.direction[open]) { align-items: start; }
+  .board .views { display: contents; }
+  .board .views section { grid-column: auto; margin: 0; display: flex; flex-direction: column; }
+  .board .views > :last-child:nth-child(even), .board:has(.views:empty) .direction { grid-column: 1 / -1; }
+  .direction { margin: 0; }
+  .direction summary { flex-wrap: wrap; align-content: start; gap: 0 14px; }
+  .direction summary > b { flex: 1; font-size: 1.375rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; }
+  .direction summary .gauge { order: 1; width: 100%; margin: 14px 0 12px; }
+  .direction:not([open]) .glance { order: 2; width: 100%; display: grid; }
+  .glance > span + span { display: flex; justify-content: space-between; gap: 14px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 0.9375rem; }
+  .glance > .note { margin-bottom: 8px; }
+  .glance b { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .glance > span > span { flex: none; color: var(--soft); }
+  .glance > span > .way1 { color: var(--accent); font-weight: 600; }
   .board .days { row-gap: 2px; flex: 1; width: 100%; align-content: space-between; }
   .board .days div { height: 24px; }
 }

@@ -26,7 +26,7 @@ export const ENTRY_QUERY = `
          ${valuesOf("entry_id", "e")}
   FROM entry e`;
 const PLANNED_QUERY = `
-  SELECT p.id, p.title, p.type, p.start_day AS "start", p.end_day AS "end", p.time, p.aim, p.duration, p.content, p.exercises, p.silence, p.said, p.why, p.choices, p.chosen,
+  SELECT p.id, p.title, p.type, p.start_day AS "start", p.end_day AS "end", p.time, p.aim, p.duration, p.content, p.exercises, p.silence, p.said, p.why, p.choices, p.chosen, p.instead_of,
          (SELECT min(e.day) FROM entry e WHERE e.planned_id = p.id AND e.replaced_by IS NULL) AS told_on,
          (SELECT e.id FROM entry e WHERE e.planned_id = p.id AND e.replaced_by IS NULL ORDER BY e.day, e.id LIMIT 1) AS entry_id,
          ${valuesOf("planned_id", "p")}

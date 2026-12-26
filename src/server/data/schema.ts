@@ -70,6 +70,8 @@ ALTER TABLE planned ADD COLUMN IF NOT EXISTS chosen INTEGER;
 -- Its own, when that day differs from the program.
 ALTER TABLE planned ADD COLUMN IF NOT EXISTS aim TEXT;
 ALTER TABLE planned ADD COLUMN IF NOT EXISTS duration TEXT;
+-- The session of the program it takes the place of, by its title.
+ALTER TABLE planned ADD COLUMN IF NOT EXISTS instead_of TEXT;
 CREATE INDEX IF NOT EXISTS planned_days ON planned(person_id, end_day);
 
 CREATE TABLE IF NOT EXISTS entry (

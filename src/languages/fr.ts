@@ -165,6 +165,7 @@ export const fr: Texts = {
     toward: (goal) => `Ton objectif : ${goal}`,
     not_measured: "aucun chiffre ne le mesure",
     too_few: "pas encore assez de mesures",
+    no_figure: "pas mesuré",
     beside: "Aussi suivi, sans lien avec un objectif",
     verdicts: {
       forward: { title: "Tu avances", text: "On garde le plan." },
@@ -248,6 +249,7 @@ export const fr: Texts = {
     agreed: "Programme",
     changed: (n) => (n === 0 ? "comme dans ton programme" : `${n} changement${s(n)}`),
     instead: (day) => `Au lieu de ${day}`,
+    replaces: (title) => `À la place de « ${title} »`,
     adapted: "Adaptée",
     any_day: "Un jour au choix",
     to: "à",

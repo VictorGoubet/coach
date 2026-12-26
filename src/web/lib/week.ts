@@ -25,4 +25,4 @@ export const isOff = ({ state }: Pick<WeekItem, "state">) => state === "cancelle
 
 /** What makes it differ from the program, in a few words. */
 export const change = (x: WeekItem): string | false =>
-  isOff(x) ? capital(t.states[x.state]) : x.usual ? t.week.instead(weekday(x.usual)) : x.adapted && x.state === "planned" && t.week.adapted;
+  isOff(x) ? capital(t.states[x.state]) : x.instead_of ? t.week.replaces(x.instead_of) : x.usual ? t.week.instead(weekday(x.usual)) : x.adapted && x.state === "planned" && t.week.adapted;

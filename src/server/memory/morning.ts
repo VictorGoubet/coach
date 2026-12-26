@@ -9,7 +9,7 @@ import { savePlanned } from "./planned.ts";
 /** How long an idea for the program waits to be talked about. */
 const KEPT_DAYS = 14;
 
-const FIELDS = `p.id, p.title, p.type, p.start_day AS start, p.end_day AS "end", p.time, p.content, p.exercises, p.silence, p.said, p.why, p.choices, p.chosen, p.aim, p.duration`;
+const FIELDS = `p.id, p.title, p.type, p.start_day AS start, p.end_day AS "end", p.time, p.content, p.exercises, p.silence, p.said, p.why, p.choices, p.chosen, p.aim, p.duration, p.instead_of`;
 type Item = { id: number; chosen: number | null } & Omit<Parameters<typeof savePlanned>[1], "id">;
 interface Row {
   day: string;

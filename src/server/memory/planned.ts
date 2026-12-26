@@ -2,6 +2,7 @@ import type { z } from "zod";
 import type { Value } from "../data/db.ts";
 import { type Choice, type Exercise, UserError, parseSave, plannedItem } from "../data/schemas.ts";
 import type { Store } from "../data/store.ts";
+import { sessionNamed } from "../data/vocabulary.ts";
 import { addDays } from "../time.ts";
 import { describeExercise } from "../training/exercises.ts";
 
@@ -22,6 +23,7 @@ interface OldPlanned {
   chosen: number | null;
   aim: string | null;
   duration: string | null;
+  instead_of: string | null;
 }
 
 type PlannedInput = { id?: number | undefined } & Partial<z.output<typeof plannedItem>>;
@@ -63,6 +65,18 @@ export async function refuseContradictions(store: Store, plannedIds: number[]): 
     );
 }
 
+/** Under another name, it still takes the place of the session of the program it was: that one must not come back next to it. */
+async function replaced(store: Store, title: string, input: PlannedInput, old: OldPlanned | undefined): Promise<string | null> {
+  const sessions = (await store.agreedSessions()) ?? [];
+  if (sessionNamed(sessions, title)) return null;
+  if (input.instead_of) {
+    const found = sessionNamed(sessions, input.instead_of);
+    if (!found) throw new UserError(`The program has no session "${input.instead_of}". It has: ${sessions.map((s) => s.title).join(", ") || "none"}.`);
+    return found.title;
+  }
+  return input.instead_of === null ? null : (old?.instead_of ?? (old && sessionNamed(sessions, old.title)?.title) ?? null);
+}
+
 export async function savePlanned(store: Store, input: PlannedInput): Promise<number> {
   let { id } = input;
   let old: OldPlanned | undefined;
@@ -95,16 +109,16 @@ export async function savePlanned(store: Store, input: PlannedInput): Promise<nu
     (input.why === undefined ? (picked?.rest ? picked.if : picked && old?.chosen && old.choices[old.chosen - 1]?.rest ? null : old?.why) : input.why) ?? "",
     JSON.stringify(choices),
     picked ? input.choose! : input.choices === undefined ? (old?.chosen ?? null) : null,
-    aim, duration,
+    aim, duration, await replaced(store, title, input, old),
   ];
   if (id === undefined)
     id = await store.insert(
-      "INSERT INTO planned (title, type, start_day, end_day, time, content, exercises, silence, said, why, choices, chosen, aim, duration, person_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO planned (title, type, start_day, end_day, time, content, exercises, silence, said, why, choices, chosen, aim, duration, instead_of, person_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       ...row, store.personId,
     );
   else
     await store.db.all(
-      "UPDATE planned SET title = ?, type = ?, start_day = ?, end_day = ?, time = ?, content = ?, exercises = ?, silence = ?, said = ?, why = ?, choices = ?, chosen = ?, aim = ?, duration = ? WHERE id = ?",
+      "UPDATE planned SET title = ?, type = ?, start_day = ?, end_day = ?, time = ?, content = ?, exercises = ?, silence = ?, said = ?, why = ?, choices = ?, chosen = ?, aim = ?, duration = ?, instead_of = ? WHERE id = ?",
       ...row, id,
     );
   if (measures) await store.setValues("planned_id", id, measures);

@@ -39,11 +39,11 @@ program without you. Where your tool has scheduled tasks, ask it:
 
 | Tool | With the computer off | To know |
 |---|---|---|
-| **Claude, in the cloud** (`/schedule`, or claude.ai/code/routines) | Yes | Needs the connector above. No repository to choose |
+| **Claude, in the cloud** (`/schedule`, or claude.ai/code/routines) | Yes | It must reach the coach one of two ways. With the connector above: no repository to choose. Without it: choose this repository and the environment of "Claude Code in the cloud" |
 | **Claude desktop app**, in the folder | No, it catches up when the computer wakes up | "Run now" once, and always allow the `coach` tools |
 | **ChatGPT desktop app** (Codex), in the folder | No | From the app, not from the terminal |
 
-These follow their documentation and have not been tried yet. Without a schedule, your first message of the day does it. Opening the page alone cannot: it brings in what the watch has, but there is no AI in it.
+In the cloud with the repository, it works. The others follow their documentation and have not been tried yet. Without a schedule, your first message of the day does it. Opening the page alone cannot: it brings in what the watch has, but there is no AI in it.
 
 ## The Sunday review
 Where your tool has scheduled tasks, ask the coach:

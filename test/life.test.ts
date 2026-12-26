@@ -8,6 +8,7 @@ import { type Result, type Work, direction, judge, move } from "../src/server/pr
 import { profile } from "../src/server/progress/profile.ts";
 import { stats } from "../src/server/progress/stats.ts";
 import { addDays } from "../src/server/time.ts";
+import { week } from "../src/server/training/session.ts";
 import { fakeStore } from "./helpers.ts";
 
 let t: Awaited<ReturnType<typeof fakeStore>>;
@@ -169,4 +170,18 @@ test("a session has one page and one name, from the program as from the journal"
   assert.equal((await t.store.plannedById([planned!]))[0]!.entry_id, entry);
   assert.equal((await t.store.withCards(await t.store.entries(TODAY, TODAY)))[0]!.name, "Séance");
   assert.equal((await show(t.store, "entry", entry!)).name, "Séance");
+});
+
+test("a session renamed for a week takes the place of the one it was, which does not come back", async () => {
+  await save(t.store, { program: { title: "Base", sessions: [{ title: "Course avec le club", days: [3] }, { title: "Haut", days: [5] }] } });
+  const course = { type: "course", silence: "done" as const };
+  const [id] = t.ids(await save(t.store, { planned: [{ ...course, title: "Course avec le club", start: "2026-12-30" }] }), "planned");
+  await save(t.store, { planned: [{ id: id!, title: "Course à la campagne", start: "2026-12-30", end: "2027-01-02" }] });
+  const shown = async () => (await week(t.store, "2026-12-30")).items.map((x) => [x.title, x.number]);
+  assert.deepEqual(await shown(), [["Course à la campagne", 1], ["Haut", 2]]);
+  await save(t.store, { planned: [{ ...course, title: "Muscu au poids du corps", start: "2026-12-30", end: "2027-01-02", instead_of: "haut" }] });
+  assert.deepEqual(await shown(), [["Course à la campagne", 1], ["Muscu au poids du corps", 2]]);
+  await assert.rejects(save(t.store, { planned: [{ ...course, title: "Vélo", start: "2026-12-30", instead_of: "Natation" }] }), /no session "Natation"/);
+  await save(t.store, { planned: [{ id: id!, title: "Course avec le club" }] });
+  assert.equal((await t.store.plannedById([id!]))[0]!.instead_of, null);
 });

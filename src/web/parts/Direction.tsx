@@ -5,6 +5,9 @@ import { Icon } from "../ui/Icon.tsx";
 
 const ARROW: Record<Way, string> = { 1: "↗", 0: "→", [-1]: "↘" };
 
+/** What fits next to the calendar. The rest opens. */
+const GLANCE = 3;
+
 const keyOf = (r: Result) => (r.kind === "strength" ? r.kind : `${r.name}${r.subject}`);
 
 function Line({ result: r }: { result: Result }) {
@@ -36,16 +39,23 @@ export function Direction() {
   if (!data) return null;
   const { verdict, position, work, results, goals, beside, unsure } = data;
   const said = t.direction.verdicts[verdict];
+  const done = work && (work.basis === "plan" ? t.direction.planned(work.done, work.expected) : t.direction.usual(work.done, work.expected));
+  const glance = goals.length ? goals.map((g) => ({ name: g.title, way: g.way })) : results.map((r) => ({ name: r.kind === "strength" ? t.direction.strength : measureName(r, true), way: r.way }));
   return (
     <details className="direction">
       <summary>
         <b>{said.title}</b>
         {verdict !== "paused" && verdict !== "unsure" && <span className="gauge" aria-hidden="true"><i /><i /><i /><em style={{ left: `${Math.min(98, Math.max(2, (position + 1) * 50))}%` }} /></span>}
         <Icon name="next" />
+        <span className="glance">
+          <span className="note">{said.text}</span>
+          {done && <span><b>{t.direction.work}</b><span>{done}</span></span>}
+          {glance.slice(0, GLANCE).map(({ name, way }) => <span key={name}><b>{name}</b><span className={`way${way}`}>{way === null ? t.direction.no_figure : <><span aria-hidden="true">{ARROW[way]}</span> {t.direction.ways[way]}</>}</span></span>)}
+        </span>
       </summary>
       <p>{goals[0] && <span className="note">{t.direction.toward(goals[0].title)}</span>}{said.text}</p>
       <dl>
-        {work && <div><dt>{t.direction.work}<small>{t.direction.over(4)}</small></dt><dd>{work.basis === "plan" ? t.direction.planned(work.done, work.expected) : t.direction.usual(work.done, work.expected)}{work.supposed > 0 && <small>{t.direction.supposed(work.supposed)}</small>}</dd></div>}
+        {work && <div><dt>{t.direction.work}<small>{t.direction.over(4)}</small></dt><dd>{done}{work.supposed > 0 && <small>{t.direction.supposed(work.supposed)}</small>}</dd></div>}
         {goals.length ? goals.map((g) => <Goal key={g.title} goal={g} />) : results.map((r) => <Line key={keyOf(r)} result={r} />)}
         {beside.length > 0 && <div className="beside"><dt><small>{t.direction.beside}</small></dt></div>}
         {beside.map((r) => <Line key={keyOf(r)} result={r} />)}
