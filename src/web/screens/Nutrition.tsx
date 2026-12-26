@@ -1,5 +1,5 @@
 import type { Balance, Eaten, Nutrition as Found, NutritionDay } from "../../server/page/nutrition.ts";
-import { addDays } from "../../server/time.ts";
+import { addDays, weekStart } from "../../server/time.ts";
 import { capital, dayMonth, measureName, useApi, useKept, weekdayDay, weekdayLetter } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
 import { Intake, about, wanted } from "../parts/Intake.tsx";
@@ -28,8 +28,13 @@ export function Nutrition() {
       </>
     );
   const shown = days.find((d) => d.day === (chosen ?? today))!;
-  const strip = days.slice(days.length - WEEK * (back + 1), days.length - WEEK * back);
-  const move = (by: number) => (setBack(back + by), setChosen(addDays(shown.day, -WEEK * by)));
+  const monday = addDays(weekStart(today), -WEEK * back);
+  const strip = Array.from({ length: WEEK }, (_, i) => addDays(monday, i));
+  const move = (by: number) => {
+    const day = addDays(shown.day, -WEEK * by);
+    setBack(back + by);
+    setChosen(day > today ? today : day);
+  };
   const counted = figures.filter((f) => f.days[shown.day]);
   const [calories, others] = [figures.find((f) => f.key === "calories"), counted.filter((f) => f.key !== "calories")];
   const drawn = figures.filter((f) => f.key && Object.keys(f.days).length);
@@ -40,18 +45,21 @@ export function Nutrition() {
           <p>{capital([shown.day === today ? t.today : shown.day === addDays(today, -1) && t.yesterday, dayMonth(shown.day)].filter(Boolean).join(", "))}</p>
           <h1>{t.tabs.nutrition}</h1>
         </div>
-        <button aria-label={t.nutrition.earlier} disabled={WEEK * (back + 2) > days.length} onClick={() => move(1)}><Icon name="back" /></button>
+        <button aria-label={t.nutrition.earlier} disabled={addDays(monday, -WEEK) < days[0]!.day} onClick={() => move(1)}><Icon name="back" /></button>
         <button aria-label={t.nutrition.later} disabled={!back} onClick={() => move(-1)}><Icon name="next" /></button>
       </header>
 
       <div className="week">
-        {strip.map((d) => (
-          <button key={d.day} onClick={() => setChosen(d.day)} aria-pressed={d.day === shown.day} aria-current={d.day === today ? "date" : undefined} aria-label={`${weekdayDay(d.day)}, ${d.meals.map((e) => e.title).join(", ") || t.nutrition.none}`}>
-            <span>{weekdayLetter(d.day)}</span>
-            <b>{Number(d.day.slice(8))}</b>
-            <i>{d.meals.length > 0 && <Dot state={d.complete ? "confirmed" : "supposed"} />}</i>
-          </button>
-        ))}
+        {strip.map((day) => {
+          const told = days.find((d) => d.day === day);
+          return (
+            <button key={day} disabled={day > today} onClick={() => setChosen(day)} aria-pressed={day === shown.day} aria-current={day === today ? "date" : undefined} aria-label={`${weekdayDay(day)}, ${told?.meals.map((e) => e.title).join(", ") || t.nutrition.none}`}>
+              <span>{weekdayLetter(day)}</span>
+              <b>{Number(day.slice(8))}</b>
+              <i>{told && told.meals.length > 0 && <Dot state={told.complete ? "confirmed" : "supposed"} />}</i>
+            </button>
+          );
+        })}
       </div>
 
       {counted.length > 0 ? (

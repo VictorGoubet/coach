@@ -249,6 +249,7 @@ section > .choices { margin: 0; }
 .week b { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; font-size: 1.0625rem; font-variant-numeric: tabular-nums; transition: background 0.2s; }
 .week [aria-current] b { background: var(--fill); }
 .week [aria-pressed="true"] b { background: var(--ink); color: var(--page); }
+.week button:disabled { opacity: 0.35; }
 .week i { display: flex; gap: 2px; min-height: 12px; }
 .week .dot { width: 12px; height: 12px; }
 .dot { width: 18px; height: 18px; flex: none; }
