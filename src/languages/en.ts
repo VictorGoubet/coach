@@ -8,7 +8,7 @@ export const en = {
   name: "English",
   english_name: "English",
 
-  tabs: { today: "Today", program: "Program", nutrition: "Nutrition", trends: "Stats", me: "Me" },
+  tabs: { today: "Today", program: "Sport", nutrition: "Nutrition", trends: "Stats", me: "Me" },
   loading: "Loading…",
   delete: "Delete",
   keep: "Keep",
@@ -214,10 +214,10 @@ export const en = {
     meals: "Meals",
     aim: (range: string, agreed: boolean) => `${agreed ? "target" : "guide"} ${range}`,
     detail: "Details",
-    tabs: { nutrition: "Day", intake: "Trend", diet: "Plan" },
+    tabs: { nutrition: "Day", intake: "Trend", diet: "Program" },
     about: { intake: "Last 4 weeks", diet: "Every day" },
     advised: "usual advice",
-    no_plan: "No plan yet. Tell your coach what you want, and they will suggest one.",
+    no_plan: "No program yet. Tell your coach what you want, and they will suggest one.",
     a_day: "a day on average",
     no_average: "No complete day yet. Tell your coach when you have told everything.",
     /** How the coach names what a meal is made of. */
