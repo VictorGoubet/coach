@@ -388,7 +388,7 @@ dd small { display: block; font-size: 0.8125rem; }
 .chart.against .line.part, .chart.against .full.part { opacity: 0.5; }
 .chart.against .tone { stop-color: var(--accent); }
 .chart.against .under { opacity: 0.22; }
-.chart.against .aim { stroke: var(--soft); stroke-width: 1.75; stroke-dasharray: 6 5; }
+.chart.against .aim { fill: none; stroke: var(--soft); stroke-width: 1.75; stroke-dasharray: 6 5; }
 .chart.against .band { fill: var(--soft); fill-opacity: 0.3; }
 .chart.against .full { fill: var(--accent); }
 .chart.against .legend .key { height: 0; border-top: 2.75px solid var(--accent); border-radius: 2px; background: none; }

@@ -12,7 +12,7 @@ interface Answer {
 type Ask = (path: string) => Promise<unknown>;
 
 /** What the tabs open on, asked ahead and kept on the device until the person signs out. */
-const AHEAD = ["page", "person", "direction", "week", "program", "goals", "nutrition", "evolution?days=90", "profile", "week?next=1", "journal?limit=100", "photos", "traits", "events"];
+const AHEAD = ["page", "person", "direction", "week", "program", "goals", "nutrition", "evolution?days=90", "rhythm", "profile", "week?next=1", "journal?limit=100", "photos", "traits", "events"];
 const MOST = 80;
 const KEY = "answers";
 /** Named after the build: another version may expect something else. */

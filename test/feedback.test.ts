@@ -142,6 +142,7 @@ test("planned and done are counted week by week, leaving out what was on hold", 
   assert.deepEqual((await evolution(t.store, { days: "28" })).plan, { by: "week", points: [
     { start: "2026-11-30", planned: 2, done: 1, supposed: 1 },
     { start: "2026-12-07", planned: 1, done: 1, supposed: 0 },
+    { start: "2026-12-14", planned: 0, done: 0, supposed: 0 },
     { start: "2026-12-21", planned: 1, done: 1, supposed: 1 },
   ] });
 });

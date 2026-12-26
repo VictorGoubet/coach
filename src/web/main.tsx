@@ -23,7 +23,7 @@ import { Icon } from "./ui/Icon.tsx";
 
 const TABS = ["today", "program", "nutrition", "trends", "me"] as const;
 /** These open from a tab, without one of their own. */
-const UNDER = { next: "program", agreed: "program", intake: "nutrition", diet: "nutrition", history: "trends", photos: "me", known: "me", rank: "me", tape: "me", share: "me", settings: "me" } as const;
+const UNDER = { rhythm: "program", agreed: "program", intake: "nutrition", diet: "nutrition", history: "trends", photos: "me", known: "me", rank: "me", tape: "me", share: "me", settings: "me" } as const;
 /** One thing seen in full, under whatever screen it was opened from. */
 const OPENED = ["session", "planned", "entry"] as const;
 const SCREENS = [...TABS, ...(Object.keys(UNDER) as (keyof typeof UNDER)[]), ...OPENED] as const;
@@ -87,7 +87,7 @@ function Pages({ onSignOut }: { onSignOut: () => void }) {
     <>
       <main key={!opened(tab) && under === "trends" ? under : `${tab}${id}`}>
         {tab === "today" && <Today />}
-        {(tab === "program" || tab === "next" || tab === "agreed") && <Program shown={tab} />}
+        {(tab === "program" || tab === "rhythm" || tab === "agreed") && <Program shown={tab} />}
         {(tab === "nutrition" || tab === "intake" || tab === "diet") && <Nutrition shown={tab} />}
         {!opened(tab) && under === "trends" && <Stats journal={tab === "history"} />}
         {tab === "known" && <Known />}

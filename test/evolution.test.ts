@@ -4,6 +4,7 @@ import { essential, more } from "../src/server/coach/context.ts";
 import { save } from "../src/server/memory/save.ts";
 import { page } from "../src/server/page/page.ts";
 import { evolution } from "../src/server/progress/evolution.ts";
+import { rhythm } from "../src/server/progress/planned.ts";
 import { stats } from "../src/server/progress/stats.ts";
 import { fakeStore } from "./helpers.ts";
 
@@ -57,4 +58,21 @@ test("the period they pick changes the figures, and what the coach says of it", 
   assert.equal((await evolution(store, { days: "28", type: "course" })).look_back, null);
   assert.match(await essential(store), /look back is missing or old.*the last 365 days/);
   assert.match(await more(store), /look back on the last 365 days\n- 4 sessions/);
+});
+
+test("week after week, what was done next to what was planned, this week left out", async () => {
+  const { store } = await fakeStore();
+  const run = (start: string, said?: "not_done") => ({ title: "Course", type: "Course", start, silence: "done" as const, ...(said ? { said } : {}) });
+  await save(store, {
+    measures: [{ name: "durée", unit: "min", daily: "sum" }],
+    planned: [run("2026-12-01"), run("2026-12-03", "not_done"), run("2026-12-15"), { ...run("2026-12-16"), title: "Nage", type: "natation" }, run("2026-12-22")],
+    entries: [{ type: "tennis", title: "Match", day: "2026-12-17", measures: [{ name: "durée", value: 60 }] }],
+  });
+  const { lines: [all, ...sports] } = await rhythm(store);
+  assert.deepEqual(all, { type: null, weeks: [
+    { start: "2026-11-30", planned: 2, done: 1, supposed: 1 },
+    { start: "2026-12-07", planned: 0, done: 0, supposed: 0 },
+    { start: "2026-12-14", planned: 2, done: 3, supposed: 2 },
+  ] });
+  assert.deepEqual(sports.map((x) => [x.type, x.weeks.length]), [["course", 3]], "one week of a sport draws nothing");
 });

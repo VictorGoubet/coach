@@ -1,11 +1,12 @@
 import { type ReactNode, useState } from "react";
 import { addDays } from "../../server/time.ts";
+import type { Rhythm as Found } from "../../server/progress/planned.ts";
 import type { Program as Agreed } from "../../server/training/program.ts";
 import type { lived } from "../../server/training/done.ts";
-import { capital, localToday, shortDay, useApi } from "../lib/client.ts";
+import { capital, localToday, shortDay, useApi, useKept } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
-
 import { During } from "../parts/Events.tsx";
+import { Rhythm } from "../parts/Rhythm.tsx";
 import { ANY, DayMark, SessionRows, about } from "../parts/SessionRows.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Alert, Waiting } from "../ui/State.tsx";
@@ -16,19 +17,35 @@ type Phase = NonNullable<Agreed["phases"]>[number];
 /** Past this many sessions in a week, choosing a sport helps. */
 const MANY = 8;
 
-const SCREENS = ["program", "next", "agreed"] as const;
+const SCREENS = ["program", "rhythm", "agreed"] as const;
 
-/** This week as it really goes, the next one, then what they come from. */
+/** The weeks as they really go, how they went so far, then what they come from. */
 export function Program({ shown }: { shown: (typeof SCREENS)[number] }) {
+  const [next, setNext] = useKept("next week", false);
   return (
     <>
-      <header><h1>{t.tabs.program}</h1></header>
+      <header className="turn">
+        <div><p>{shown === "program" ? t.week[next ? "next" : "current"] : t.week.about[shown]}</p><h1>{t.tabs.program}</h1></div>
+        {shown === "program" && (
+          <>
+            <button aria-label={t.week.current} disabled={!next} onClick={() => setNext(false)}><Icon name="back" /></button>
+            <button aria-label={t.week.next} disabled={next} onClick={() => setNext(true)}><Icon name="next" /></button>
+          </>
+        )}
+      </header>
       <div className="segments" role="group">
-        {SCREENS.map((name) => <a key={name} href={`#${name}`} aria-current={name === shown}>{t.week[name]}</a>)}
+        {SCREENS.map((name) => <a key={name} href={`#${name}`} aria-current={name === shown}>{t.week.tabs[name]}</a>)}
       </div>
-      {shown === "agreed" ? <Base /> : <Sessions key={shown} next={shown === "next"} />}
+      {shown === "program" && <Sessions key={String(next)} next={next} />}
+      {shown === "rhythm" && <Trend />}
+      {shown === "agreed" && <Base />}
     </>
   );
+}
+
+function Trend() {
+  const { data, error } = useApi<Found>("rhythm");
+  return data ? <Rhythm {...data} /> : <Waiting data={data} error={error} />;
 }
 
 /** What is meant for every week. How it was built stays one tap away. */

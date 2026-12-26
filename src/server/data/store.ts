@@ -466,6 +466,11 @@ export class Store {
     return this.db.all(`SELECT type, count(*)::int AS count FROM (${this.ACTIVITIES}) AS done GROUP BY type ORDER BY count DESC, type`, this.personId);
   }
 
+  /** What was done beside the plan. */
+  async unplanned(from: string): Promise<{ day: string; type: string }[]> {
+    return this.db.all(`${this.ACTIVITIES} AND e.planned_id IS NULL AND e.day >= ?`, this.personId, from);
+  }
+
   /** How many, and how many a week since the first one of the period. */
   async totals(from: string, type?: string): Promise<{ sessions: number; per_week: number }> {
     const { sessions, first } = (await this.db.get<{ sessions: number; first: string | null }>(

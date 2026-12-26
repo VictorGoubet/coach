@@ -18,6 +18,7 @@ import { nutrition } from "../page/nutrition.ts";
 import { page } from "../page/page.ts";
 import { direction } from "../progress/direction.ts";
 import { evolution } from "../progress/evolution.ts";
+import { rhythm } from "../progress/planned.ts";
 import { goalsOf, profile } from "../progress/profile.ts";
 import { stats } from "../progress/stats.ts";
 import { trend } from "../progress/trends.ts";
@@ -240,6 +241,7 @@ export function createApp(database: Database, credentials: Credentials, options:
     return c.json(await picturesFor(c.get("store"), name, like));
   });
   app.get("/api/dishes", async (c) => c.json(await shownDishes(c.get("store"))));
+  app.get("/api/rhythm", async (c) => c.json(await rhythm(c.get("store"))));
   app.get("/api/nutrition", async (c) => c.json(await nutrition(c.get("store"))));
   app.get("/api/traits", async (c) => c.json(await c.get("store").traits()));
   app.get("/api/events", async (c) => c.json(await c.get("store").events()));

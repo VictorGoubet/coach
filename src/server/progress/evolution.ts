@@ -1,9 +1,9 @@
 import type { Doc } from "../data/model.ts";
 import type { Store } from "../data/store.ts";
-import { HEALTH, isNote, ofTheTape, watchKey } from "../data/vocabulary.ts";
-import { addDays, bucketStart } from "../time.ts";
-import { takesPlace } from "../training/days.ts";
+import { HEALTH, ofTheTape, watchKey } from "../data/vocabulary.ts";
+import { addDays } from "../time.ts";
 import { lookBacks } from "./lookback.ts";
+import { type Kept, plannedAndDone } from "./planned.ts";
 import { OF_THE_BODY, discretion } from "./profile.ts";
 import { type Trend, isFood, period, trends } from "./trends.ts";
 
@@ -22,23 +22,16 @@ export interface Evolution {
 }
 export interface Plan {
   by: "week" | "month";
-  points: { start: string; planned: number; done: number; supposed: number }[];
+  points: Kept[];
 }
 
 /** Below this, a line shows nothing. */
 const FEWEST_POINTS = 3;
 
-/** What was taken out of the plan was expected by nobody. */
-async function planAndDone(store: Store, from: string, days: number): Promise<Plan | null> {
-  const today = await store.today();
+async function plan(store: Store, from: string, days: number): Promise<Plan | null> {
   const by = days > 365 ? "month" : "week";
-  const first = bucketStart(from, by);
-  const items = (await store.planned(first, today)).filter((p) => p.end >= first && !isNote(p) && (p.end < today || p.state === "confirmed") && takesPlace(p) && (p.silence === "done" || (p.silence === "optional" && p.state === "confirmed")));
-  const points = [...Map.groupBy(items, (p) => bucketStart(p.end, by))].map(([start, found]) => {
-    const supposed = found.filter((p) => p.state === "supposed").length;
-    return { start, planned: found.length, done: supposed + found.filter((p) => p.state === "confirmed").length, supposed };
-  });
-  return points.length < FEWEST_POINTS ? null : { by, points: points.sort((a, b) => a.start.localeCompare(b.start)) };
+  const points = await plannedAndDone(store, from, by);
+  return points.length < FEWEST_POINTS ? null : { by, points };
 }
 
 /** Every figure of the period, whatever it is about, or those of one type of activity. */
@@ -57,7 +50,7 @@ export async function evolution(store: Store, { days, type }: { days?: string | 
     types,
     totals: types.length ? await store.totals(from) : null,
     look_back: { doc, due },
-    plan: await planAndDone(store, from, period(days)),
+    plan: await plan(store, from, period(days)),
     eats: known.some(isFood),
     trends: all.sort((a, b) => place(a) - place(b)),
   };
