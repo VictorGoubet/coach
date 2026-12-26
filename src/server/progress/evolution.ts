@@ -1,8 +1,9 @@
 import type { Doc } from "../data/model.ts";
 import type { Store } from "../data/store.ts";
-import { isNote, label, normal, ofTheTape, watchKey } from "../data/vocabulary.ts";
+import { isNote, label, ofTheTape, watchKey } from "../data/vocabulary.ts";
 import { type ShownView, views } from "../page/views.ts";
-import { addDays, bucketStart, weekStart } from "../time.ts";
+import { addDays, bucketStart } from "../time.ts";
+import { takesPlace } from "../training/days.ts";
 import { lookBacks } from "./lookback.ts";
 import { HEALTH, OF_THE_BODY, discretion } from "./profile.ts";
 import { type Trend, period, trends } from "./trends.ts";
@@ -29,17 +30,15 @@ export interface Plan {
 /** Below this, a line shows nothing. */
 const FEWEST_POINTS = 3;
 
-/** What was on hold was expected by nobody. A session cancelled for another the same week counts once. */
+/** What was taken out of the plan was expected by nobody. */
 async function planAndDone(store: Store, from: string, days: number): Promise<Plan | null> {
   const today = await store.today();
   const by = days > 365 ? "month" : "week";
   const first = bucketStart(from, by);
-  const items = (await store.planned(first, today)).filter((p) => p.end >= first && !isNote(p) && (p.end < today || p.state === "confirmed") && p.state !== "paused" && (p.silence === "done" || (p.silence === "optional" && p.state === "confirmed")));
+  const items = (await store.planned(first, today)).filter((p) => p.end >= first && !isNote(p) && (p.end < today || p.state === "confirmed") && takesPlace(p) && (p.silence === "done" || (p.silence === "optional" && p.state === "confirmed")));
   const points = [...Map.groupBy(items, (p) => bucketStart(p.end, by))].map(([start, found]) => {
-    const live = found.filter((p) => p.state !== "cancelled");
-    const lost = found.filter((p) => p.state === "cancelled" && !live.some((x) => normal(x.title) === normal(p.title) && weekStart(x.end) === weekStart(p.end)));
-    const supposed = live.filter((p) => p.state === "supposed").length;
-    return { start, planned: live.length + lost.length, done: supposed + live.filter((p) => p.state === "confirmed").length, supposed };
+    const supposed = found.filter((p) => p.state === "supposed").length;
+    return { start, planned: found.length, done: supposed + found.filter((p) => p.state === "confirmed").length, supposed };
   });
   return points.length < FEWEST_POINTS ? null : { by, points: points.sort((a, b) => a.start.localeCompare(b.start)) };
 }

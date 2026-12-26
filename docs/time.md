@@ -14,9 +14,11 @@
 
 ## The program and the week
 - The program is what the person does when nothing gets in the way. Each week starts from it, and a session shows on its usual day even when the coach planned nothing.
-- Life changes a week, not the program: a session cancelled, moved or adapted keeps its reason, and the next week is as usual.
+- Life changes a week, not the program: a session is moved, replaced or taken out for that week, and the others are as usual.
 - A lasting change goes in the program, with its own reason.
-- The page shows this week, the next one and the program apart, and Today says what is planned, cancelled or moved, or that it is a rest day.
+- The coach adjusts this week and the next. Further, the program is the plan.
+- A session is done, not done, or not in the plan. What was taken out never shows.
+- The page shows this week, the next one and the program apart, and Today says what is planned, or that it is a rest day.
 
 ## The day
 - The watch is read every three hours, when the page opens and when the coach is spoken to.

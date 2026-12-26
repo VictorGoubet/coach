@@ -4,7 +4,7 @@ import type { Program as Agreed } from "../../server/training/program.ts";
 import type { Week } from "../../server/training/session.ts";
 import { capital, localToday, shortDay, useApi } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
-import { change } from "../lib/week.ts";
+
 import { During } from "../parts/Events.tsx";
 import { Goals } from "../parts/Goals.tsx";
 import { ANY, DayMark, SessionRows, about } from "../parts/SessionRows.tsx";
@@ -115,7 +115,7 @@ function Phases({ phases }: { phases: Phase[] }) {
   );
 }
 
-/** Everything there is to do that week, whatever the day, and what is not as usual. */
+/** Everything there is to do that week, whatever the day. */
 function Sessions({ next }: { next: boolean }) {
   const { data, error } = useApi<Week>(next ? "week?next=1" : "week");
   const [chosen, setChosen] = useState("");
@@ -127,10 +127,9 @@ function Sessions({ next }: { next: boolean }) {
     ...Map.groupBy(sessions, (x) => x.agreed?.group ?? ""),
     [t.week.notes_title, items.filter((x) => x.note)] as const,
   ].filter(([, found]) => found.length);
-  const changed = data.items.filter((x) => !x.note && change(x)).length;
   return (
     <>
-      <p className="lead">{[t.range(shortDay(data.from), shortDay(addDays(data.from, 6))), data.program && t.week.changed(changed)].filter(Boolean).join(" · ")}</p>
+      <p className="lead">{[t.range(shortDay(data.from), shortDay(addDays(data.from, 6))), data.program && (data.adjusted ? t.week.adjusted : t.week.as_usual)].filter(Boolean).join(" · ")}</p>
       {types.length > 1 && data.items.length > MANY && (
         <div className="chips">
           {[["", data.items.filter((x) => !x.note)] as const, ...types].map(([type, found]) => <button key={type} aria-pressed={chosen === type} onClick={() => setChosen(type)}>{type ? capital(found[0]!.type) : t.all} <small>{found.length}</small></button>)}

@@ -188,14 +188,14 @@ test("the program fills each week by itself, and a change stays in its own week"
     { title: "Push", type: "gym", start: "2026-12-24", silence: "done", said: "cancelled", why: "Sore foot" },
     { title: "Legs", type: "gym", start: "2026-12-27", silence: "done", why: "Christmas" },
   ] });
-  assert.deepEqual((await seen()).slice(0, 3), [["Push", "24", "cancelled", "", "Sore foot"], ["Push", "21", "unknown", "", ""], ["Legs", "27", "planned", "25", "Christmas"]]);
+  assert.deepEqual((await seen()).slice(0, 3), [["Push", "21", "unknown", "", ""], ["Legs", "27", "planned", "25", "Christmas"]], "what was taken out does not show");
   const { week: days } = await page(store);
-  assert.deepEqual(days.map((d) => [d.planned.map((p) => p.state), d.moved.map((p) => p.title)]).slice(3), [[["cancelled"], []], [[], ["Legs"]], [[], []], [["planned"], []]]);
+  assert.deepEqual(days.map((d) => d.planned.map((p) => p.state)).slice(3), [[], [], [], ["planned"]]);
   assert.doesNotMatch(await essential(store), /shows these sessions/);
   assert.deepEqual((await seen("2026-12-28")).map((x) => x.slice(1)), [["28", "planned", "", ""], ["31", "planned", "", ""], ["01", "planned", "", ""]], "the next week is as usual");
 
   await save(store, { events: [{ title: "Flu", start: "2026-12-28", end: "2027-01-01", effect: "pause" }] });
-  assert.deepEqual((await seen("2026-12-28"))[0], ["Push", "28", "paused", "", "Flu"]);
+  assert.deepEqual([await seen("2026-12-28"), (await week(store, "2026-12-28")).adjusted], [[], true]);
   await save(store, { program: { why: "Over", to: "2027-01-03" } });
   assert.deepEqual(await seen("2027-01-04"), [], "a program that is over fills nothing");
   on("2026-12-27");

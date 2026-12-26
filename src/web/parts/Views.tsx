@@ -1,3 +1,4 @@
+import { takesPlace } from "../../server/training/days.ts";
 import type { ResolvedView, ShownView } from "../../server/page/views.ts";
 import { addDays, weekStart } from "../../server/time.ts";
 import { amount, weekdayDay, weekdayLetter } from "../lib/client.ts";
@@ -50,7 +51,7 @@ function ViewBody({ view }: { view: ResolvedView }) {
     case "calendar": {
       const weeks: string[] = [];
       for (let d = weekStart(view.from); d <= view.to; d = addDays(d, 7)) weeks.push(d);
-      const visible = view.planned.filter((p) => p.state !== "cancelled");
+      const visible = view.planned.filter(takesPlace);
       return (
         <>
           <div className="days">

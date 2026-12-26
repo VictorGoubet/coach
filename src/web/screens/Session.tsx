@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import type { Planned } from "../../server/data/model.ts";
 import type { Block, Step, Time } from "../../server/training/cards.ts";
 import type { SessionPage, WeekItem } from "../../server/training/session.ts";
-import { lastDay, possibleDays, stateOf } from "../../server/training/days.ts";
+import { lastDay, possibleDays, stateOf, takesPlace } from "../../server/training/days.ts";
 import { api, amount, capital, dayMonth, shortDay, useApi, weekday } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
 import { daysOf } from "../lib/week.ts";
@@ -15,8 +15,8 @@ type Item = Planned | WeekItem;
 type Said = "confirmed" | "not_done" | null;
 export type Say = ReturnType<typeof useSaid>["say"];
 
-/** For what could have taken place, and that no entry already tells. Cancelled, it can still have been done. */
-const sayable = (p: Item, today: string) => p.start <= today && p.entry_id === null && p.silence !== "unknown" && (p.state !== "cancelled" || p.end < today);
+/** For what could have taken place, and that no entry already tells. */
+const sayable = (p: Item, today: string) => p.start <= today && p.entry_id === null && p.silence !== "unknown" && takesPlace(p);
 
 /** Says how a session went, and takes it back. */
 export function useSaid(reload: () => void) {
@@ -30,7 +30,7 @@ export function useSaid(reload: () => void) {
     const done = last < today ? last : today;
     const days = free ? { start: done, end: done } : said === null && p.id !== null ? moved.current.get(p.id) : undefined;
     // Straight from the program: it takes its place in the calendar now.
-    const item = p.id === null ? { title: p.title, type: p.type || p.title, silence: p.silence, start, end, said, ...days } : { id: p.id, said, ...(p.state === "cancelled" ? { why: null } : {}), ...days };
+    const item = p.id === null ? { title: p.title, type: p.type || p.title, silence: p.silence, start, end, said, ...days } : { id: p.id, said, ...days };
     try {
       const saved = await api<{ planned: number[] }>("save", { method: "POST", body: { planned: [item] } });
       if (free) moved.current.set(saved.planned[0]!, { start, end });
@@ -82,8 +82,7 @@ export function Session({ kind, id, from, back }: { kind: "program" | "planned";
           </header>
           <p className="facts">{[data.duration, data.blocks.some((b) => b.steps.some((s) => s.options.some((o) => o.picture))) && t.session.size(stepsIn(data.blocks)), (head?.optional || data.planned?.silence === "optional") && t.program.optional].filter(Boolean).map((x) => <span key={String(x)}>{x}</span>)}</p>
           {data.aim && <p className="lead">{data.aim}</p>}
-          {data.planned?.why && <p className="lead">{[data.planned.state === "cancelled" && capital(t.states.cancelled), data.planned.why].filter(Boolean).join(" · ")}</p>}
-          {data.planned?.state === "cancelled" && data.planned.end >= data.today && <div className="actions"><button onClick={() => say(data.planned!, data.today, null)}>{t.day.restore}</button></div>}
+          {data.planned?.why && <p className="lead">{data.planned.why}</p>}
           {data.planned && <SayActions planned={data.planned} today={data.today} say={say} />}
           {data.planned && data.planned.choices.length > 0 && <section><Choices planned={data.planned} /></section>}
           {data.content && <section><Content content={data.content} /></section>}

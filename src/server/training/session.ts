@@ -3,11 +3,11 @@ import { UserError } from "../data/schemas.ts";
 import { type Store, pausing } from "../data/store.ts";
 import { isMeal, isNote, normal, sessionNamed } from "../data/vocabulary.ts";
 import { addDays, dayNumber, weekStart } from "../time.ts";
-import { possibleDays } from "./days.ts";
+import { possibleDays, takesPlace } from "./days.ts";
 import { type Block, blocks } from "./cards.ts";
 import { program } from "./program.ts";
 
-/** One session of the week as it really goes: from the program, unless something was planned, moved or cancelled. */
+/** One session of the week as it really goes: from the program, unless something else was planned. */
 export interface WeekItem extends Omit<Planned, "id"> {
   /** Null while it only comes from the program: nothing was said of it this week. */
   id: number | null;
@@ -27,6 +27,8 @@ export interface Week {
   from: string;
   /** Nothing to compare the week with without one. */
   program: boolean;
+  /** Not what the program says, whatever changed. */
+  adjusted: boolean;
   items: WeekItem[];
 }
 
@@ -64,7 +66,11 @@ export async function week(store: Store, from?: string): Promise<Week> {
       };
     })];
   });
-  return { today, from: monday, program: items.length > 0, items: [...items, ...left.filter((p) => p.state !== "cancelled" || p.why).map((p) => ({ ...p, number: null, agreed: null, usual: null, note: isNote(p) }))] };
+  const all: WeekItem[] = [...items, ...left.map((p) => ({ ...p, number: null, agreed: null, usual: null, note: isNote(p) }))];
+  return {
+    today, from: monday, program: items.length > 0, items: all.filter(takesPlace),
+    adjusted: all.some((x) => !x.note && (x.number === null ? takesPlace(x) : !takesPlace(x) || x.adapted || x.usual !== null || x.instead_of !== null)),
+  };
 }
 
 /** The sessions of the program still as usual on these days, planned ahead or not: nobody moved, changed or cancelled them, or said why they hold. */

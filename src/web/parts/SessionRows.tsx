@@ -4,7 +4,7 @@ import { possibleDays, stateOf } from "../../server/training/days.ts";
 import type { WeekItem } from "../../server/training/session.ts";
 import { capital, shortWeekday, weekday } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
-import { change, dayAt, isDone, isOff, linkTo } from "../lib/week.ts";
+import { dayAt, isDone, linkTo } from "../lib/week.ts";
 import { says } from "../lib/words.ts";
 import { Icon } from "../ui/Icon.tsx";
 
@@ -43,19 +43,19 @@ const whenOf = (days: number[]) => {
 function Row({ item, times, monday, today }: { item: WeekItem; times: number; monday: string; today: string }) {
   const { title, type, agreed } = item;
   const state = stateOf(item, today);
-  const [done, off] = [isDone(item), isOff(item)];
+  const done = isDone(item);
   const missed = state === "not_done";
   const optional = !done && !missed && !item.note && item.silence === "optional";
-  const said = change(item) || (state === "supposed" || state === "not_done" || state === "unknown" ? capital(t.states[state]) : "");
+  const said = (state === "supposed" || state === "not_done" || state === "unknown") && capital(t.states[state]);
   const days = possibleDays(item, monday).map(dayNumber);
   return (
-    <div className={done ? "done" : off || missed ? "off" : undefined}>
+    <div className={done ? "done" : missed ? "off" : undefined}>
       <a href={linkTo(item)}>
         <DayMark days={days} choice />
         <span>
           <b>{title}</b>
-          {(said || item.why) && <span className={change(item) || item.why ? "changed" : "note"}>{[said, item.why].filter(Boolean).join(" · ")}</span>}
-          {!off && <span className="note">{[!done && !missed && !agreed?.when && whenOf(days), times > 1 && t.week.times(times), about({ ...agreed, title, type: item.note ? "" : type, optional, duration: item.duration ?? undefined, when: done || missed ? undefined : agreed?.when }, item.exercises.length)].filter(Boolean).join(" · ")}</span>}
+          {(said || item.why) && <span className={item.why ? "changed" : "note"}>{[said, item.why].filter(Boolean).join(" · ")}</span>}
+          <span className="note">{[!done && !missed && !agreed?.when && whenOf(days), times > 1 && t.week.times(times), about({ ...agreed, title, type: item.note ? "" : type, optional, duration: item.duration ?? undefined, when: done || missed ? undefined : agreed?.when }, item.exercises.length)].filter(Boolean).join(" · ")}</span>
         </span>
         <Icon name="next" />
       </a>

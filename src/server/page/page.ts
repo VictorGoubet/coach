@@ -18,8 +18,7 @@ export interface PageData {
   /** How far the first meeting went, while it is not over. */
   meeting: Meeting | null;
   today: string;
-  /** `moved` holds what the program has that day, and that takes another one this week. */
-  week: { day: string; planned: WeekItem[]; moved: WeekItem[]; entries: Noted[] }[];
+  week: { day: string; planned: WeekItem[]; entries: Noted[] }[];
   this_week: WeekItem[];
   /** What the coach decided for today, once it did. */
   morning: Morning | null;
@@ -52,7 +51,6 @@ export async function page(store: Store): Promise<PageData> {
     week: Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((day) => ({
       day,
       planned: known.filter((x) => x.start === day && x.end === day).toSorted((a, b) => (a.time ?? "").localeCompare(b.time ?? "")),
-      moved: items.filter((x) => x.usual === day && x.state !== "cancelled"),
       entries: done.filter((e) => e.day <= day && (e.end_day ?? e.day) >= day).toReversed(),
     })),
     this_week: known.filter((x) => x.start !== x.end && (x.id !== null || x.silence !== "optional")),

@@ -20,9 +20,3 @@ export const linkTo = (x: WeekItem) => (x.entry_id !== null ? `#entry-${x.entry_
 
 /** Told, or supposed from silence. */
 export const isDone = ({ state }: Pick<WeekItem, "state">) => state === "confirmed" || state === "supposed";
-/** It does not take place. */
-export const isOff = ({ state }: Pick<WeekItem, "state">) => state === "cancelled" || state === "paused";
-
-/** What makes it differ from the program, in a few words. */
-export const change = (x: WeekItem): string | false =>
-  isOff(x) ? capital(t.states[x.state]) : x.instead_of ? t.week.replaces(x.instead_of) : x.usual ? t.week.instead(weekday(x.usual)) : x.adapted && x.state === "planned" && t.week.adapted;

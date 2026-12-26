@@ -7,7 +7,7 @@ import type { WeekItem } from "../../server/training/session.ts";
 import { possibleDays, stateOf } from "../../server/training/days.ts";
 import { api, capital, dayMonth, spoken, useApi, useKept, weekday, weekdayDay, weekdayLetter } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
-import { change, isOff, linkTo } from "../lib/week.ts";
+import { linkTo } from "../lib/week.ts";
 import { plain } from "../lib/words.ts";
 import { Direction } from "../parts/Direction.tsx";
 import { EntryRow } from "../parts/EntryRow.tsx";
@@ -21,7 +21,7 @@ import { Welcome } from "./Start.tsx";
 
 /** Nobody waits for an optional session: until it is done, it is only possible. */
 const said = (p: WeekItem, today: string) =>
-  [p.silence === "optional" && p.state === "planned" && stateOf(p, today) === "planned" ? t.program.optional : capital(t.states[stateOf(p, today)]), change(p)].filter(Boolean).join(" · ");
+  p.silence === "optional" && p.state === "planned" && stateOf(p, today) === "planned" ? t.program.optional : capital(t.states[stateOf(p, today)]);
 
 /** What there is to do. */
 function SessionCard({ planned: p, today, say }: { planned: WeekItem; today: string; say: Say }) {
@@ -39,10 +39,10 @@ function SessionCard({ planned: p, today, say }: { planned: WeekItem; today: str
 }
 
 /** What was done, planned or not: what it was called, its figures, and all of it one tap away. */
-function DoneCard({ entry: e, planned: p }: { entry: Carded; planned?: WeekItem | undefined }) {
+function DoneCard({ entry: e }: { entry: Carded }) {
   return (
     <article className="hero">
-      <p className="state"><Dot state="confirmed" /> {[capital(t.states.confirmed), p && change(p), e.time].filter(Boolean).join(" · ")}</p>
+      <p className="state"><Dot state="confirmed" /> {[capital(t.states.confirmed), e.time].filter(Boolean).join(" · ")}</p>
       <h2>{e.name}</h2>
       {e.card.length > 0 && <p className="did">{e.card.map(spoken).join(" · ")}</p>}
       {e.text && <p className="note short">{plain(e.text)}</p>}
@@ -86,10 +86,9 @@ export function Today() {
   const extra = shown.entries.filter((e) => !shown.planned.some((p) => p.id === e.planned_id));
   const activities = extra.filter((e) => e.activity);
   const notes = extra.filter((e) => !e.activity);
+  // Not only that day: a line each, as in the program.
   const free = isToday ? data.this_week.filter((p) => isOpen(p, data.today)) : [];
-  // Not to do that day, or not only then: a line each, as in the program.
-  const lines = [...shown.planned.filter(isOff), ...shown.moved, ...free];
-  const empty = !shown.planned.length && !lines.length && !activities.length;
+  const empty = !shown.planned.length && !free.length && !activities.length;
   return (
     <>
       <header>
@@ -105,21 +104,16 @@ export function Today() {
 
       <div key={shown.day} className="agenda">
         {isToday && data.morning && !data.morning.undone && <Decided morning={data.morning} reload={reload} />}
-        {shown.planned.filter((p) => !isOff(p)).map((p) => {
+        {shown.planned.map((p) => {
           const entry = shown.entries.find((e) => p.id !== null && e.planned_id === p.id);
-          return entry ? <DoneCard key={entry.id} entry={entry} planned={p} /> : <SessionCard key={`${p.number} ${p.id}`} planned={p} today={data.today} say={say} />;
+          return entry ? <DoneCard key={entry.id} entry={entry} /> : <SessionCard key={`${p.number} ${p.id}`} planned={p} today={data.today} say={say} />;
         })}
         {activities.map((e) => <DoneCard key={e.id} entry={e} />)}
-        {lines.length > 0 && <section className="sessions"><SessionRows items={lines} monday={data.week[0]!.day} today={data.today} /></section>}
+        {free.length > 0 && <section className="sessions"><SessionRows items={free} monday={data.week[0]!.day} today={data.today} /></section>}
         {empty && shown.day >= data.today && !(isToday && data.active_today) && <div className="off"><span><b>{t.day.rest}</b></span></div>}
       </div>
 
       {empty && !notes.length && shown.day < data.today && <section><p className="note">{t.nothing_noted}</p></section>}
-
-      <div className="board">
-        <Direction />
-        <Views views={data.views} />
-      </div>
 
       {notes.length > 0 && (
         <section key={`notes ${shown.day}`} className="entries folded">
@@ -129,6 +123,11 @@ export function Today() {
           </details>
         </section>
       )}
+
+      <div className="board">
+        <Direction />
+        <Views views={data.views} />
+      </div>
     </>
   );
 }
