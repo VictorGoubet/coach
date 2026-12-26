@@ -23,7 +23,7 @@ export interface PageData {
   /** Something was done today already. */
   active_today: boolean;
   sources: SourceStatus[];
-  /** The ones without figures: those are in Stats. */
+  /** What the coach adds to Today. Figures are in Stats. */
   views: ShownView[];
   last_backup: string | null;
 }

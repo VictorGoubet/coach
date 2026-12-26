@@ -214,6 +214,8 @@ export const en = {
     about: { intake: "Last 4 weeks", diet: "Every day" },
     advised: "usual advice",
     no_plan: "No program yet. Tell your coach what you want, and they will suggest one.",
+    past: (n: string, more: boolean): string => `${n} ${more ? "above" : "below"}`,
+    left: (range: string) => `${range} left`,
     a_day: "a day on average",
     no_average: "No complete day yet. Tell your coach when you have told everything.",
     /** How the coach names what a meal is made of. */

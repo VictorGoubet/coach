@@ -10,6 +10,7 @@ import { changed } from "../lib/answers.ts";
 import { t } from "../lib/language.ts";
 import { linkTo } from "../lib/week.ts";
 import { plain } from "../lib/words.ts";
+import { Calories } from "../parts/Calories.tsx";
 import { Direction } from "../parts/Direction.tsx";
 import { EntryRow } from "../parts/EntryRow.tsx";
 import { Going } from "../parts/Events.tsx";
@@ -119,6 +120,8 @@ export function Today() {
         {empty && shown.day >= data.today && !(isToday && data.active_today) && <div className="off"><span><b>{t.day.rest}</b></span></div>}
         {reminders.length > 0 && <section className="sessions"><h3>{t.week.notes_title}</h3><SessionRows items={reminders} monday={data.week[0]!.day} today={data.today} /></section>}
       </div>
+
+      <Calories key={`calories ${shown.day}`} day={shown.day} />
 
       {empty && !notes.length && shown.day < data.today && <section><p className="note">{t.nothing_noted}</p></section>}
 

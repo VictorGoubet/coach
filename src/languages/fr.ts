@@ -222,6 +222,8 @@ export const fr: Texts = {
     about: { intake: "4 dernières semaines", diet: "Chaque jour" },
     advised: "repère",
     no_plan: "Pas encore de programme. Dis à ton coach ce que tu veux, il t'en propose un.",
+    past: (n, more) => `${n} ${more ? "au-dessus" : "en dessous"}`,
+    left: (range) => `encore ${range}`,
     a_day: "par jour en moyenne",
     no_average: "Pas encore de journée complète. Dis à ton coach quand tu as tout raconté.",
     names: { calories: ["calories"], protein: ["protéines", "protéine"], carbs: ["glucides", "glucide"], fat: ["lipides", "lipide"], fibre: ["fibres", "fibre"] },

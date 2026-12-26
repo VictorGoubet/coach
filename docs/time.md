@@ -18,7 +18,7 @@
 - A lasting change goes in the program, with its own reason.
 - The coach adjusts this week and the next. Further, the program is the plan.
 - A session is done, not done, or not in the plan. What was taken out never shows.
-- The page shows this week, the next one and the program apart, and Today says what is planned, or that it is a rest day.
+- Sport shows the week, this one or the next, apart from the program, and Today says what is planned, or that it is a rest day.
 
 ## The day
 - The watch is read every three hours, when the page opens and when the coach is spoken to.

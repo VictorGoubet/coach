@@ -9,7 +9,7 @@ export const about = (n: number) => amount(Math.abs(n) >= 200 ? Math.round(n / 1
 export const wanted = ({ min, max }: Range, unit: string) => `${max === null ? t.nutrition.at_least(`${about(min)} ${unit}`) : min < max ? `${t.range(about(min), about(max))} ${unit}` : `${about(min)} ${unit}`}`;
 
 /** Of the aim: closer than that, an estimate is on it. */
-const SAME = 0.03;
+export const SAME = 0.03;
 const mean = (values: number[]) => values.reduce((a, x) => a + x, 0) / values.length;
 const inside = (n: number, { min, max }: Range) => n >= min && n <= (max ?? Infinity);
 
