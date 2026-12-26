@@ -108,6 +108,7 @@ test("which side of the target is good follows what they want to weigh", async (
     targets: [{ name: "calories", value: 2000, per: "day" }, { name: "protéines", value: 120, max: 150, per: "day" }],
   });
   assert.deepEqual(await fine("calories"), { min: 1800, max: 2200 }, "nothing says which way: near it is good");
+  assert.ok(await fine("carbs"), "no day is complete yet: the calories agreed on give the usual range");
   await save(store, { targets: [{ name: "poids", value: 75 }] });
   assert.deepEqual(await fine("calories"), { min: 1500, max: 2000 }, "under is good, but not without end");
   await save(store, { targets: [{ name: "poids", value: 85 }] });

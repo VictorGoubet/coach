@@ -154,7 +154,8 @@ export async function nutrition(store: Store): Promise<Nutrition> {
     return known.length ? mean(known) : null;
   };
   const calories = figures.find((f) => f.key === "calories");
-  const usual = (f: Eaten, days: string[]) => (quiet ? null : (f.target ?? usualOf(f.key, average(calories, days), weight)));
+  const aimed = calories?.target ? (calories.target.min + (calories.target.max ?? calories.target.min)) / 2 : null;
+  const usual = (f: Eaten, days: string[]) => (quiet ? null : (f.target ?? usualOf(f.key, average(calories, days) ?? aimed, weight)));
   const balance = (days: string[]): Balance | null => {
     const checked = figures.flatMap((f) => {
       const [value, wanted] = [average(f, days), usual(f, days)];

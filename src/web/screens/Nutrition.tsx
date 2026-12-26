@@ -31,7 +31,7 @@ export function Nutrition() {
   const strip = days.slice(days.length - WEEK * (back + 1), days.length - WEEK * back);
   const move = (by: number) => (setBack(back + by), setChosen(addDays(shown.day, -WEEK * by)));
   const counted = figures.filter((f) => f.days[shown.day]);
-  const [calories, others] = [figures.find((f) => f.key === "calories"), figures.filter((f) => f.key !== "calories")];
+  const [calories, others] = [figures.find((f) => f.key === "calories"), counted.filter((f) => f.key !== "calories")];
   const drawn = figures.filter((f) => f.key && Object.keys(f.days).length);
   return (
     <>
@@ -57,7 +57,16 @@ export function Nutrition() {
       {counted.length > 0 ? (
         <section className="eaten">
           {calories?.days[shown.day] && <Counted eaten={calories} day={shown.day} />}
-          {others.length > 0 && <dl>{others.filter((f) => f.days[shown.day]).map((f) => <div key={f.measure.id}><dt>{measureName({ ...f.measure, key: null })}</dt><dd>{about(f.days[shown.day]!.value)} <small>{f.measure.unit}</small></dd></div>)}</dl>}
+          {others.length > 0 && (
+            <details>
+              <summary>
+                <span className="brief">{others.map((f) => <span key={f.measure.id}><small>{measureName({ ...f.measure, key: null })}</small><b>{about(f.days[shown.day]!.value)} <small>{f.measure.unit}</small></b></span>)}</span>
+                <span className="open-only">{t.nutrition.detail}</span>
+                <Icon name="next" />
+              </summary>
+              {others.map((f) => <Counted key={f.measure.id} eaten={f} day={shown.day} />)}
+            </details>
+          )}
           {!shown.complete && shown.day !== today && <p className="note">{t.nutrition.partial}</p>}
         </section>
       ) : !shown.meals.length && !shown.planned.length && <section><p><b>{t.nutrition.none}</b></p></section>}
@@ -93,23 +102,24 @@ function Balanced({ balance, of }: { balance: Balance | null; of: "day" | "week"
   );
 }
 
-/** The energy of the day, as a range, next to what they agreed on. */
-function Counted({ eaten: { measure, target, days }, day }: { eaten: Eaten; day: string }) {
+/** A figure of the day, as a range, next to what they agreed on or what is usually advised. */
+function Counted({ eaten: { measure, target, usual, days }, day }: { eaten: Eaten; day: string }) {
   const { value, low, high } = days[day]!;
-  const [from, to] = target ? [target.min, target.max ?? target.min] : [0, 0];
+  const aim = target ?? usual;
+  const [from, to] = aim ? [aim.min, aim.max ?? aim.min] : [0, 0];
   const full = Math.max(high, to) * 1.08 || 1;
   const at = (n: number) => `${(100 * n) / full}%`;
   return (
     <div>
       <p><span>{measureName({ ...measure, key: null })}</span><b>{about(value)} <small>{measure.unit}</small></b></p>
-      {target && (
+      {aim && (
         <div className="intake" aria-hidden="true">
           <i className="done" style={{ width: at(low) }} />
           <i className="maybe" style={{ left: at(low), width: at(high - low) }} />
           <i className="target" style={{ left: at(from), width: `max(4px, ${at(to - from)})` }} />
         </div>
       )}
-      <p className="note">{[low < high && t.between(about(low), about(high)), target && t.nutrition.aim(target.max === null ? `${about(target.min)} ${measure.unit}` : wanted(target, measure.unit))].filter(Boolean).join(" · ")}</p>
+      <p className="note">{[low < high && t.between(about(low), about(high)), aim && t.nutrition.aim(wanted(aim, measure.unit), target !== null)].filter(Boolean).join(" · ")}</p>
     </div>
   );
 }
