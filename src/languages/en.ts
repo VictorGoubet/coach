@@ -215,7 +215,7 @@ export const en = {
     aim: (range: string): string => `target ${range}`,
     plan: "What you agreed on",
     a_day: "a day on average",
-    no_average: "No complete day yet.",
+    no_average: "No complete day yet. Tell your coach when you have told everything.",
     /** How the coach names what a meal is made of. */
     names: { calories: ["calories"], protein: ["protein", "proteins"], carbs: ["carbs", "carbohydrates"], fat: ["fat", "fats"], fibre: ["fibre", "fiber"] },
     balance: { day: "Balance of the day", week: "Balance over 7 days" },
@@ -228,6 +228,7 @@ export const en = {
     no_target: "No target yet. Ask your coach for one.",
     eaten: "Eaten",
     part: "Incomplete day",
+    sides: { good: "The right way", bad: "Far from the target" },
     target: (range: string): string => `Target ${range}`,
     usual: (range: string): string => `Usual range ${range}`,
     beside: (n: string | null, more: boolean): string => (n === null ? "on target" : `${n} ${more ? "above" : "below"} the target`),

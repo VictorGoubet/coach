@@ -373,10 +373,14 @@ dd small { display: block; font-size: 0.8125rem; }
 .chart.against path.good, .chart.against path.bad { fill-opacity: 0.28; }
 .chart.against .line { fill: none; stroke: var(--ink); stroke-width: 2.25; }
 .chart.against .aim { stroke: var(--soft); stroke-width: 1.75; stroke-dasharray: 6 5; }
+.chart.against .band { fill: var(--soft); fill-opacity: 0.3; }
 .chart.against .full { fill: var(--ink); }
 .chart.against .hollow { fill: var(--card); stroke: var(--soft); stroke-width: 1.5; }
 .chart.against .legend .key { height: 0; border-top: 2.25px solid var(--ink); border-radius: 0; background: none; }
 .chart.against .legend .aim { border-top: 2px dashed var(--soft); }
+.chart.against .legend .band, .chart.against .legend .good, .chart.against .legend .bad { height: 10px; border: 0; border-radius: 3px; opacity: 0.45; background: var(--soft); }
+.chart.against .legend .good { background: var(--target); }
+.chart.against .legend .bad { background: var(--danger); }
 .chart.against .legend .hollow { width: 8px; height: 8px; border: 1.5px solid var(--soft); border-radius: 50%; }
 .chart.against .legend + .note { margin-top: 8px; }
 .chart.against .readout b { display: block; min-height: 1.45em; font-weight: 600; }

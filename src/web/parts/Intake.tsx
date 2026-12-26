@@ -47,10 +47,9 @@ function Against({ days, figure: { key, measure, target, usual, fine, days: eate
 
   const told = days.flatMap((d, i) => (eaten[d.day] ? [{ i, day: d.day, complete: d.complete, value: eaten[d.day]!.value }] : []));
   const complete = told.filter((p) => p.complete);
-  const drawn = complete.length > 1 ? complete : told;
   const aim = target ?? usual;
   const [from, to] = aim ? [aim.min, aim.max ?? aim.min] : [0, 0];
-  const values = [...drawn.map((p) => p.value), ...(aim ? [from, to] : [])];
+  const values = [...(complete.length > 1 ? complete : told).map((p) => p.value), ...(aim ? [from, to] : [])];
   const [least, most] = [Math.min(...values), Math.max(...values)];
   const room = (most - least || most || 1) * 0.12;
   const marks = ticks(Math.max(0, least - room), most + room);
@@ -59,28 +58,31 @@ function Against({ days, figure: { key, measure, target, usual, fine, days: eate
   const x = (i: number) => PAD.left + 5 + ((right - PAD.left - 10) * i) / Math.max(1, days.length - 1);
   const y = (n: number) => PAD.top + (bottom - PAD.top) * (1 - (Math.min(high, Math.max(low, n)) - low) / (high - low));
 
-  const runs: (typeof drawn)[] = [];
-  for (const p of drawn) {
+  const runs: (typeof told)[] = [];
+  for (const p of complete) {
     const last = runs.at(-1);
     if (last && p.i - last.at(-1)!.i <= GAP) last.push(p);
     else runs.push([p]);
   }
-  const line = (run: typeof drawn) => run.map((p) => `${x(p.i)},${y(p.value)}`).join("L");
+  const line = (run: typeof told) => run.map((p) => `${x(p.i)},${y(p.value)}`).join("L");
   const area = (edge: number) => runs.map((run) => `M${x(run[0]!.i)},${y(edge)}L${line(run)}L${x(run.at(-1)!.i)},${y(edge)}z`).join("");
-  const cut = (n: number | null) => Math.min(high, Math.max(low, n ?? high));
-  // What is past the aim, on each side, then whether it is the good side, up to where it stops being good.
-  const zones = !aim || !fine ? [] : [
-    { edge: to, min: to, max: Math.max(to, cut(fine.max)), good: true },
-    { edge: to, min: Math.max(to, cut(fine.max)), max: fine.max === null ? 0 : high, good: false },
-    { edge: from, min: Math.min(from, cut(fine.min)), max: from, good: true },
-    { edge: from, min: low, max: Math.min(from, cut(fine.min)), good: false },
-  ].filter((z) => z.max > z.min);
+  const beyond = (n: number) => {
+    const past = !aim ? 0 : n > to ? n - to : n < from ? n - from : 0;
+    return Math.abs(past) < SAME * to ? 0 : past;
+  };
+  const judge = (n: number) => (!beyond(n) || (fine && inside(n, fine)) ? "good" : "bad");
+  const middle = (one: number, other: number) => (x(one) + x(other)) / 2;
+  // One colour for each day, from halfway since the day before to halfway to the next.
+  const slices = !aim || !fine ? [] : runs.flatMap((run) => run.map((p, n) => {
+    const [start, end] = [n ? middle(run[n - 1]!.i, p.i) : x(p.i), n < run.length - 1 ? middle(p.i, run[n + 1]!.i) : x(p.i)];
+    return { start, end, side: judge(p.value) };
+  }));
+  const shades = (["good", "bad"] as const).filter((side) => slices.some((z) => z.side === side));
 
   const near = active === null || !told.length ? null : told.reduce((a, p) => (Math.abs(p.i - active) < Math.abs(a.i - active) ? p : a));
-  const value = near?.value ?? (drawn.length && complete.length ? mean(complete.map((p) => p.value)) : null);
-  const past = value === null || !aim ? 0 : value > to ? value - to : value < from ? value - from : 0;
-  const gap = Math.abs(past) < SAME * to ? 0 : past;
-  const judged = value !== null && fine && (near?.complete ?? true) ? (!gap || inside(value, fine) ? "good" : "bad") : "";
+  const value = near?.value ?? (complete.length ? mean(complete.map((p) => p.value)) : null);
+  const gap = value === null ? 0 : beyond(value);
+  const judged = value !== null && fine && (near?.complete ?? true) ? judge(value) : "";
   const said = !aim || value === null ? null : t.nutrition[target ? "beside" : "beside_usual"](!gap ? null : `${about(Math.abs(gap))} ${measure.unit}`, gap > 0);
   const burned = key === "calories" ? days.flatMap((d) => (d.burned ? [(d.burned.low + d.burned.high) / 2] : [])) : [];
   const pick = (e: PointerEvent<SVGSVGElement>) => {
@@ -101,21 +103,22 @@ function Against({ days, figure: { key, measure, target, usual, fine, days: eate
           </g>
         ))}
         {[0, Math.floor((days.length - 1) / 2), days.length - 1].map((i, n) => <text key={i} x={x(i)} y={HEIGHT - 4} textAnchor={(["start", "middle", "end"] as const)[n]}>{shortDay(days[i]!.day)}</text>)}
-        {zones.map((z, i) => (
-          <g key={i}>
-            <clipPath id={`${id}${i}`}><rect x="0" width={width} y={y(z.max)} height={y(z.min) - y(z.max)} /></clipPath>
-            <path d={area(z.edge)} clipPath={`url(#${id}${i})`} className={z.good ? "good" : "bad"} />
+        {aim && (from < to ? <rect x={PAD.left} width={right - PAD.left} y={y(to)} height={y(from) - y(to)} className="band" /> : <line x1={PAD.left} x2={right} y1={y(from)} y2={y(from)} className="aim" />)}
+        {shades.flatMap((side) => [{ edge: to, top: y(high), height: y(to) - y(high) }, { edge: from, top: y(from), height: y(low) - y(from) }].map(({ edge, top, height }, i) => (
+          <g key={`${side}${i}`}>
+            <clipPath id={`${id}${side}${i}`}>{slices.filter((z) => z.side === side).map((z) => <rect key={z.start} x={z.start} width={z.end - z.start} y={top} height={height} />)}</clipPath>
+            <path d={area(edge)} clipPath={`url(#${id}${side}${i})`} className={side} />
           </g>
-        ))}
-        {aim && [...new Set([from, to])].map((n) => <line key={n} x1={PAD.left} x2={right} y1={y(n)} y2={y(n)} className="aim" />)}
+        )))}
         {near && <line x1={x(near.i)} x2={x(near.i)} y1={PAD.top} y2={bottom} className="axis" />}
         <path className="line" d={runs.map((run) => `M${line(run)}`).join("")} />
         {told.map((p) => <circle key={p.i} cx={x(p.i)} cy={y(p.value)} r={p === near ? 5 : p.complete ? 3 : 2.6} className={p.complete ? "full" : "hollow"} />)}
       </svg>
       <p className="legend">
-        <span><i className="key eaten-line" /> {t.nutrition.eaten}</span>
-        {aim && <span><i className="key aim" /> {t.nutrition[target ? "target" : "usual"](wanted(aim, measure.unit))}</span>}
+        {complete.length > 0 && <span><i className="key eaten-line" /> {t.nutrition.eaten}</span>}
+        {aim && <span><i className={`key ${from < to ? "band" : "aim"}`} /> {t.nutrition[target ? "target" : "usual"](wanted(aim, measure.unit))}</span>}
         {told.some((p) => !p.complete) && <span><i className="key hollow" /> {t.nutrition.part}</span>}
+        {shades.map((side) => <span key={side}><i className={`key ${side}`} /> {t.nutrition.sides[side]}</span>)}
       </p>
       {burned.length > 0 && <p className="note">{t.nutrition.burn(`${about(mean(burned))} ${measure.unit}`)}</p>}
     </div>
