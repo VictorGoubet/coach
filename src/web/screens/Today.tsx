@@ -51,6 +51,9 @@ function DoneCard({ entry: e }: { entry: Carded }) {
   );
 }
 
+/** What was noted that day. What answers a planned item already shows with it. */
+const beside = ({ planned, entries }: PageData["week"][number]) => entries.filter((e) => !planned.some((p) => p.id !== null && p.id === e.planned_id));
+
 const isOpen = (p: WeekItem, today: string) =>
   stateOf(p, today) === "planned" && possibleDays(p, weekStart(today)).includes(today);
 
@@ -82,8 +85,7 @@ export function Today() {
   if (data.fresh) return <Welcome />;
   const shown = data.week.find((d) => d.day === chosen) ?? data.week.find((d) => d.day === data.today)!;
   const isToday = shown.day === data.today;
-  // What answers a planned item already shows with it.
-  const extra = shown.entries.filter((e) => !shown.planned.some((p) => p.id === e.planned_id));
+  const extra = beside(shown);
   const activities = extra.filter((e) => e.activity);
   const notes = extra.filter((e) => !e.activity);
   // Not only that day: a line each, as in the program.
@@ -159,19 +161,30 @@ function Decided({ morning: { text, idea, can_undo }, reload }: { morning: Morni
   );
 }
 
+/** What fits under a day. */
+const DOTS = 3;
+
+/** One dot for one session, planned or not. */
 function Strip({ data, shown, onChoose }: { data: PageData; shown: string; onChoose: (day: string) => void }) {
   return (
     <div className="week">
-      {data.week.map(({ day, planned, entries }) => (
-        <button
-          key={day} onClick={() => onChoose(day)} aria-pressed={day === shown} aria-current={day === data.today ? "date" : undefined}
-          aria-label={`${weekdayDay(day)}, ${[...planned.map((p) => `${p.title} ${t.states[stateOf(p, data.today)]}`), ...entries.map((e) => e.title)].join(", ") || t.nothing_planned}`}
-        >
-          <span>{weekdayLetter(day)}</span>
-          <b>{Number(day.slice(8))}</b>
-          <i>{planned.slice(0, 3).map((p) => <Dot key={`${p.number} ${p.id}`} state={stateOf(p, data.today)} />)}{!planned.length && entries.slice(0, 3).map((e) => <Dot key={e.id} state="confirmed" />)}</i>
-        </button>
-      ))}
+      {data.week.map((of) => {
+        const { day } = of;
+        const sessions = [
+          ...of.planned.filter((p) => !p.note).map((p) => ({ key: `${p.number} ${p.id}`, title: p.title, state: stateOf(p, data.today) })),
+          ...beside(of).filter((e) => e.activity).map((e) => ({ key: `entry ${e.id}`, title: e.name, state: "confirmed" as const })),
+        ];
+        return (
+          <button
+            key={day} onClick={() => onChoose(day)} aria-pressed={day === shown} aria-current={day === data.today ? "date" : undefined}
+            aria-label={`${weekdayDay(day)}, ${sessions.map((x) => `${x.title} ${t.states[x.state]}`).join(", ") || t.nothing_planned}`}
+          >
+            <span>{weekdayLetter(day)}</span>
+            <b>{Number(day.slice(8))}</b>
+            <i>{sessions.slice(0, DOTS).map((x) => <Dot key={x.key} state={x.state} />)}</i>
+          </button>
+        );
+      })}
     </div>
   );
 }
