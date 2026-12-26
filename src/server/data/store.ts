@@ -38,7 +38,7 @@ const DOCUMENT_QUERY = `
     ON v.id = (SELECT max(id) FROM document_version WHERE document_id = d.id)`;
 export const PHOTO_QUERY = "SELECT id, mime, day, caption, entry_id FROM photo";
 
-type PlannedRow = Omit<Planned, "state"> & { said: PlannedState | null; told_on: string | null };
+type PlannedRow = Omit<Planned, "state"> & { said: PlannedState | null };
 
 export class Store {
   readonly db: Db;
@@ -240,7 +240,7 @@ export class Store {
     const today = await this.today();
     const sessions = rows.length ? await this.agreedSessions() : [];
     const events = rows.length ? await this.events() : [];
-    return rows.map(({ said, told_on, ...row }) => {
+    return rows.map(({ said, ...row }) => {
       const agreed = sessionNamed(sessions, row.title);
       const own = row.content !== "" || row.exercises.length > 0;
       const asAgreed = !own || (row.content === (agreed?.content ?? "") && isDeepStrictEqual(row.exercises, agreed?.exercises ?? []));
@@ -248,7 +248,7 @@ export class Store {
       const open = undecided(row);
       const follows = asAgreed && !open;
       const pause = row.silence === "unknown" ? undefined : pausing(events, row);
-      const state = said ?? (told_on ? "confirmed" : pause ? "paused" : row.end >= today ? "planned" : row.silence === "done" && !open ? "supposed" : "unknown");
+      const state = said ?? (row.told_on ? "confirmed" : pause ? "paused" : row.end >= today ? "planned" : row.silence === "done" && !open ? "supposed" : "unknown");
       return {
       ...row,
       ...(own || open ? {} : { content: agreed?.content ?? "", exercises: agreed?.exercises ?? [] }),

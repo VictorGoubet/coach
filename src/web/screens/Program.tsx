@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { addDays } from "../../server/time.ts";
 import type { Program as Agreed } from "../../server/training/program.ts";
-import type { Week } from "../../server/training/session.ts";
+import type { lived } from "../../server/training/done.ts";
 import { capital, localToday, shortDay, useApi } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
 
@@ -117,7 +117,7 @@ function Phases({ phases }: { phases: Phase[] }) {
 
 /** Everything there is to do that week, whatever the day. */
 function Sessions({ next }: { next: boolean }) {
-  const { data, error } = useApi<Week>(next ? "week?next=1" : "week");
+  const { data, error } = useApi<Awaited<ReturnType<typeof lived>>>(next ? "week?next=1" : "week");
   const [chosen, setChosen] = useState("");
   if (!data) return <Waiting data={data} error={error} />;
   const types = [...Map.groupBy(data.items.filter((x) => x.type && !x.note), (x) => x.type.toLowerCase())];

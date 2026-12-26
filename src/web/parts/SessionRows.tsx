@@ -1,23 +1,23 @@
 import type { AgreedSession } from "../../server/data/model.ts";
 import { dayNumber } from "../../server/time.ts";
 import { possibleDays, stateOf } from "../../server/training/days.ts";
-import type { WeekItem } from "../../server/training/session.ts";
-import { capital, shortWeekday, weekday } from "../lib/client.ts";
+import type { Lived } from "../../server/training/done.ts";
+import { capital, shortWeekday, spoken, weekday } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
 import { dayAt, isDone, linkTo } from "../lib/week.ts";
 import { says } from "../lib/words.ts";
 import { Icon } from "../ui/Icon.tsx";
 
 /** What has fewer days to choose from comes first. */
-const rank = (x: WeekItem, monday: string) => {
+const rank = (x: Lived, monday: string) => {
   const days = possibleDays(x, monday);
   return days.length === 7 ? 99 : dayNumber(days[0]!) * 10 + days.length;
 };
 /** The same thing to do several times over the same days is one line. */
-const sameAs = (x: WeekItem) => (x.start === x.end ? `${x.number} ${x.id} ${x.start}` : [x.title, x.start, x.end, x.state, x.why].join("|"));
+const sameAs = (x: Lived) => (x.start === x.end ? `${x.number} ${x.id} ${x.entry_id} ${x.start}` : [x.title, x.start, x.end, x.state, x.why].join("|"));
 
 /** The sessions of a week, the same line on every screen. */
-export function SessionRows({ items, monday, today }: { items: WeekItem[]; monday: string; today: string }) {
+export function SessionRows({ items, monday, today }: { items: Lived[]; monday: string; today: string }) {
   const sorted = items.toSorted((a, b) => rank(a, monday) - rank(b, monday));
   return [...Map.groupBy(sorted, sameAs)].map(([key, same]) => <Row key={key} item={same[0]!} times={same.length} monday={monday} today={today} />);
 }
@@ -40,10 +40,11 @@ const whenOf = (days: number[]) => {
   return days.length === 7 ? t.week.any_day : days.length > 3 && capital(names.slice(0, -1).join(", ") + t.program.or + names.at(-1));
 };
 
-function Row({ item, times, monday, today }: { item: WeekItem; times: number; monday: string; today: string }) {
+function Row({ item, times, monday, today }: { item: Lived; times: number; monday: string; today: string }) {
   const { title, type, agreed } = item;
   const state = stateOf(item, today);
   const done = isDone(item);
+  const figures = item.card?.map(spoken) ?? [];
   const missed = state === "not_done";
   const optional = !done && !missed && !item.note && item.silence === "optional";
   const said = (state === "supposed" || state === "not_done" || state === "unknown") && capital(t.states[state]);
@@ -55,7 +56,7 @@ function Row({ item, times, monday, today }: { item: WeekItem; times: number; mo
         <span>
           <b>{title}</b>
           {(said || item.why) && <span className={item.why ? "changed" : "note"}>{[said, item.why].filter(Boolean).join(" · ")}</span>}
-          <span className="note">{[!done && !missed && !agreed?.when && whenOf(days), times > 1 && t.week.times(times), about({ ...agreed, title, type: item.note ? "" : type, optional, duration: item.duration ?? undefined, when: done || missed ? undefined : agreed?.when }, item.exercises.length)].filter(Boolean).join(" · ")}</span>
+          <span className="note">{(figures.length ? figures : [!done && !missed && !agreed?.when && whenOf(days), times > 1 && t.week.times(times), about({ ...agreed, title, type: item.note ? "" : type, optional, duration: item.duration ?? undefined, when: done || missed ? undefined : agreed?.when }, item.exercises.length)]).filter(Boolean).join(" · ")}</span>
         </span>
         <Icon name="next" />
       </a>

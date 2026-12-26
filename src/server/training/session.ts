@@ -40,7 +40,8 @@ export async function week(store: Store, from?: string): Promise<Week> {
   const agreed = await program(store);
   const events = await store.events();
   const applies = (start: string, end = start) => (!agreed?.from || end >= agreed.from) && (!agreed?.to || start <= agreed.to);
-  const left = (await store.planned(monday, sunday)).filter((p) => !isMeal(p));
+  // Free within the week: once told, it has the day it was done.
+  const left = (await store.planned(monday, sunday)).filter((p) => !isMeal(p)).map((p) => (p.told_on && p.start !== p.end && p.told_on >= monday && p.told_on <= sunday ? { ...p, start: p.told_on, end: p.told_on } : p));
 
   const items = (agreed?.sessions ?? []).flatMap(({ content = "", exercises = [], aim = null, ...session }, i): WeekItem[] => {
     let own = left.filter((p) => normal(p.instead_of ?? p.title) === normal(session.title));
@@ -62,7 +63,7 @@ export async function week(store: Store, from?: string): Promise<Week> {
       const item = { id: null, start, end, state: pause ? "paused" as const : end >= today ? "planned" as const : "unknown" as const };
       return {
         ...item, ...base, title: session.title, type: session.type ?? "", time: null, content, exercises, aim, duration: session.duration ?? null,
-        silence: session.optional ? "optional" : "done", entry_id: null, measures: [], why: pause?.title ?? "", adapted: false, usual: null, choices: [], chosen: null, instead_of: null,
+        silence: session.optional ? "optional" : "done", entry_id: null, told_on: null, measures: [], why: pause?.title ?? "", adapted: false, usual: null, choices: [], chosen: null, instead_of: null,
       };
     })];
   });

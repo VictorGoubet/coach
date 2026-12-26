@@ -28,7 +28,8 @@ import { addDays, isDay } from "../time.ts";
 import { allCards, picturesFor } from "../training/cards.ts";
 import { readPicture } from "../training/pictures.ts";
 import { program } from "../training/program.ts";
-import { sessionPage, week } from "../training/session.ts";
+import { lived } from "../training/done.ts";
+import { sessionPage } from "../training/session.ts";
 import { Auth, type Credentials } from "./auth.ts";
 import { SECURITY_HEADERS } from "./headers.ts";
 
@@ -260,7 +261,7 @@ export function createApp(database: Database, credentials: Credentials, options:
   app.get("/api/person", async (c) => c.json(await c.get("store").person()));
   app.get("/api/week", async (c) => {
     const store = c.get("store");
-    return c.json(await week(store, c.req.query("next") ? addDays(await store.today(), 7) : undefined));
+    return c.json(await lived(store, c.req.query("next") ? addDays(await store.today(), 7) : undefined));
   });
   app.get("/api/session/:from/:id", async (c) => c.json(await sessionPage(c.get("store"), c.req.param("from"), number(c, "id"), c.req.query("day"))));
   app.get("/api/goals", async (c) => c.json(await goalsOf(c.get("store"))));

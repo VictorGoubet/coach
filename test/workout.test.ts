@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { lived } from "../src/server/training/done.ts";
 import { test } from "node:test";
 import { essential, more } from "../src/server/coach/context.ts";
 import { save } from "../src/server/memory/save.ts";
@@ -228,4 +229,10 @@ test("what was done is told apart from what was said, whatever the sport", async
   });
   const { entries } = (await page(store)).week.find((d) => d.day === day)!;
   assert.deepEqual(entries.filter((e) => e.activity).map((e) => e.title).sort(), ["Sparring", "Wall"]);
+  assert.deepEqual((await lived(store)).items.filter((x) => x.start === day && x.start === x.end).map((x) => [x.title, x.state]).sort(), [["Sparring", "confirmed"], ["Wall", "confirmed"]], "the program shows it too");
+  assert.equal((await lived(store, "2026-12-28")).items.some((x) => x.entry_id !== null), false);
+  await save(store, { planned: [{ title: "Run", type: "running", start: "2026-12-21", end: "2026-12-27", silence: "done" }] });
+  const { id } = (await lived(store)).items.find((x) => x.title === "Run")!;
+  await save(store, { entries: [{ type: "running", title: "Run", day, planned_id: id! }] });
+  assert.deepEqual((await lived(store)).items.filter((x) => x.title === "Run").map((x) => [x.id, x.start, x.end]), [[id, day, day]], "once, the day it was done");
 });

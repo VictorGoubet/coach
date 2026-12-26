@@ -115,6 +115,8 @@ export interface Planned {
   state: PlannedState;
   /** The entry that tells how it went: ticking it would say nothing more. */
   entry_id: number | null;
+  /** The day of that entry. */
+  told_on: string | null;
   /** From the session of the same name in the program. */
   aim: string | null;
   duration: string | null;
