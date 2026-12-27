@@ -55,6 +55,10 @@ export function optionsOf({ or = [], pick: _pick, circuit: _circuit, ...first }:
 /** A figure or a range, as a range. */
 export const ends = (v: number | [number, number]): [number, number] => (typeof v === "number" ? [v, v] : v);
 
+/** Of an exercise written on several lines, the load that says how strong they are. */
+export const topLoad = (lines: Option[]): Option["load"] =>
+  lines.map((o) => o.load).filter((load) => load !== undefined).reduce<Option["load"]>((top, load) => (top === undefined || ends(load)[1] > ends(top)[1] ? load : top), undefined);
+
 /** What was done of one exercise. */
 export interface Did {
   name: string;
@@ -65,17 +69,33 @@ export interface Did {
   guessed: boolean;
 }
 
-/** Works with what a watch counted and with what was noted set by set. */
-export function didOf(name: string, own: Pick<NamedValue, "measure_id" | "unit" | "value" | "group" | "guessed">[], keys: Map<string, WatchKey | null>): Did {
-  const values = (...wanted: WatchKey[]) => own.filter((m) => wanted.includes(keys.get(m.measure_id)!)).map((m) => m.value);
-  const [counted] = values("exercise_sets", "sets");
-  const groups = new Set(own.flatMap((m) => m.group ?? [])).size;
-  const sets = counted ?? (groups || null);
-  const [total] = values("exercise_reps");
-  const each = values("repetitions");
-  const loads = own.filter((m) => m.unit === "kg").map((m) => m.value);
+/** What was done of one exercise, a line for the sets that are alike. Works with what a watch counted and with what was noted set by set. */
+export function linesOf(name: string, own: Pick<NamedValue, "measure_id" | "unit" | "value" | "group" | "guessed">[], keys: Map<string, WatchKey | null>): Did[] {
+  const found: Did[] = [];
+  for (const [group, line] of Map.groupBy(own, (m) => m.group)) {
+    const values = (...wanted: WatchKey[]) => line.filter((m) => wanted.includes(keys.get(m.measure_id)!)).map((m) => m.value);
+    const sets = values("exercise_sets", "sets")[0] ?? (group === null ? null : 1);
+    const [total] = values("exercise_reps");
+    const each = values("repetitions");
+    const loads = line.filter((m) => m.unit === "kg").map((m) => m.value);
+    const load = loads.length ? Math.max(...loads) : null;
+    const reps = total !== undefined && sets ? Math.round(total / sets) : each.length ? Math.round(sum(each) / each.length) : null;
+    const last = found.at(-1);
+    if (last?.sets && sets && last.reps === reps && last.load === load) last.sets += sets;
+    else found.push({ name, sets, reps, load, guessed: line.some((m) => m.guessed) });
+  }
+  return found;
+}
+
+/** The lines in one, when only one can be said: the heaviest sets, with the repetitions they had. */
+export function didOf(lines: Did[]): Did {
+  const load = Math.max(...lines.map((l) => l.load ?? 0));
+  const top = lines.filter((l) => (l.load ?? 0) === load);
+  const told = top.filter((l) => l.reps !== null);
   return {
-    name, sets, guessed: own.some((m) => m.guessed), load: loads.length ? Math.max(...loads) : null,
-    reps: total !== undefined && sets ? Math.round(total / sets) : each.length ? Math.round(each.reduce((a, b) => a + b, 0) / each.length) : null,
+    ...top[0]!, guessed: lines.some((l) => l.guessed), sets: top.every((l) => l.sets === null) ? null : sum(top.map((l) => l.sets ?? 0)),
+    reps: told.length ? Math.round(sum(told.map((l) => l.reps! * (l.sets ?? 1))) / sum(told.map((l) => l.sets ?? 1))) : null,
   };
 }
+
+const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);

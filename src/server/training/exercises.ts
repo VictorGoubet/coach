@@ -1,37 +1,42 @@
 import type { NamedValue } from "../data/model.ts";
 import type { Exercise } from "../data/schemas.ts";
 import type { Store } from "../data/store.ts";
-import { watchKey } from "../data/vocabulary.ts";
+import { normal, watchKey } from "../data/vocabulary.ts";
 import { type Write, put } from "../memory/history.ts";
 import { exercise, own } from "../memory/names.ts";
 import { type Card, cards, cardOf, muscleKey } from "./cards.ts";
-import { type Did, FIGURES, type Option, didOf, ends, near, optionsOf, same } from "./names.ts";
+import { type Did, FIGURES, type Option, didOf, ends, linesOf, near, optionsOf, same } from "./names.ts";
 
 const TOLD = ["sets", "reps", "load"] as const;
+type Line = Record<(typeof TOLD)[number], number>;
 
 const least = (v: number | [number, number] | undefined) => (v === undefined ? 0 : ends(v)[0]);
 
-/** Writes what was done, told by the person, in place of all that a watch recognised. A range counts for its low end. Gives it back in words. */
+/** Writes what was done, told by the person, in place of all that a watch recognised. A range counts for its low end, and sets that differ keep a line each. Gives it back in words. */
 export async function noteExercises(w: Write, moment: number, exercises: Option[]): Promise<string[]> {
-  const found = new Map<number, { name: string; sets: number; reps: number; load: number }>();
+  const found = new Map<number, { name: string; lines: Line[] }>();
   for (const e of exercises) {
     // A distance or a time is followed by its own measure.
     if (e.unit === "km" || e.unit === "min") continue;
     const { id, name, card } = await exercise(w, e.name, e.gear);
-    const one = found.get(id) ?? { name: card.on ?? name, sets: 0, reps: 0, load: 0 };
+    const { lines } = found.get(id) ?? found.set(id, { name: card.on ?? name, lines: [] }).get(id)!;
     const sets = least(e.sets);
-    found.set(id, { ...one, sets: one.sets + sets, reps: one.reps + (e.unit ? 0 : least(e.reps) * (sets || 1)), load: Math.max(one.load, least(e.load)) });
+    lines.push({ sets, reps: e.unit ? 0 : least(e.reps) * (sets || 1), load: least(e.load) });
   }
   await w.db.all("DELETE FROM value USING label l WHERE l.id = value.of AND value.moment = ? AND value.trust <> 'planned' AND l.kind IN ('exercise', 'muscle')", moment);
-  for (const [of, all] of found)
-    for (const figure of TOLD) if (all[figure]) await put(w, "value", { measure: (await own(w, "measure", FIGURES[figure].key)).id, moment, of, value: all[figure], trust: "told" });
-  return [...found.values()].map(({ name, sets, reps, load }) => [name, sets && `${sets} sets`, reps && `${reps} reps in all`, load && `${load} kg`].filter(Boolean).join(", "));
+  for (const [of, { lines }] of found)
+    for (const [i, line] of lines.entries()) {
+      if (lines.length > 1) line.sets ||= 1;
+      for (const figure of TOLD) if (line[figure]) await put(w, "value", { measure: (await own(w, "measure", FIGURES[figure].key)).id, moment, of, part: lines.length > 1 ? i + 1 : null, value: line[figure], trust: "told" });
+    }
+  const words = ({ sets, reps, load }: Line) => [sets && `${sets} sets`, reps && `${reps} reps in all`, load && `${load} kg`].filter(Boolean).join(", ");
+  return [...found.values()].map(({ name, lines }) => [name, lines.map(words).join(", then ")].filter(Boolean).join(", "));
 }
 
-/** What was planned of one exercise, next to what was done of it or of an alternative. */
+/** What was planned of one exercise, next to what was done of it or of an alternative, a line for the sets that are alike. */
 export interface Compared {
   planned: Exercise;
-  done: Did | null;
+  done: Did[];
   /** What a watch recognised under another name, and could well be this one. To confirm, never to assume. */
   maybe: (Did & { as: string }) | null;
 }
@@ -56,22 +61,23 @@ export async function compare(store: Store, planned: Exercise[], measures: Named
   const keys = new Map([...known].map(([id, m]) => [id, watchKey(m)]));
   const sheets = await cards(store);
   const bySubject = Map.groupBy(measures.filter((m) => m.subject !== null && keys.get(m.measure_id) !== FIGURES.muscle.key), (m) => m.subject!);
-  const did = [...bySubject].map(([name, own], i) => ({ ...didOf(name, own, keys), muscle: own.map((m) => known.get(m.measure_id)?.part).find(Boolean) ?? null, at: i / bySubject.size }));
+  const did = [...bySubject].map(([name, own], i) => ({ lines: linesOf(name, own, keys), muscle: own.map((m) => known.get(m.measure_id)?.part).find(Boolean) ?? null, at: i / bySubject.size })).map((d) => ({ ...d, ...didOf(d.lines) }));
   const left = new Set(did);
   const plain = ({ name, sets, reps, load, guessed }: Did): Did => ({ name, sets, reps, load, guessed });
   const named = (name: string) => [name, ...(cardOf(sheets, name)?.also ?? [])];
-  const found = new Map<Exercise, Did>();
+  // Sets that differ are planned on several lines, and each has its own.
+  const wanted = [...Map.groupBy(planned, (e) => normal(e.name)).values()];
+  const found = new Map<Exercise, Did[]>();
   for (const test of [same, near])
-    for (const e of planned) {
-      const hit = found.has(e) ? undefined : [...left].find((d) => optionsOf(e).flatMap((o) => named(o.name)).some((n) => test(n, d.name)));
-      if (hit) found.set(e, hit), left.delete(hit);
+    for (const lines of wanted) {
+      const hit = found.has(lines[0]!) ? undefined : [...left].find((d) => lines.flatMap(optionsOf).flatMap((o) => named(o.name)).some((n) => test(n, d.name)));
+      if (hit) left.delete(hit), lines.forEach((e, i) => found.set(e, hit.lines.slice(i, i + 1 < lines.length ? i + 1 : undefined)));
     }
   const maybe = new Map<Exercise, Did & { as: string }>();
   const pairs = planned.flatMap((e, i) => (found.has(e) ? [] : [...left].filter((d) => d.guessed).flatMap((d) => optionsOf(e).map((o) => ({ e, d, as: o.name, score: fit(d, o, sheets, i / planned.length) })))));
   for (const { e, d, as, score } of pairs.sort((a, b) => b.score - a.score))
     if (score >= LIKELY && !maybe.has(e) && left.delete(d)) maybe.set(e, { ...plain(d), as });
-  const shown = (d: Did | undefined) => (d ? plain(d) : null);
-  return { compared: planned.map((e) => ({ planned: e, done: shown(found.get(e)), maybe: maybe.get(e) ?? null })), unmatched: [...left].map(plain) };
+  return { compared: planned.map((e) => ({ planned: e, done: found.get(e) ?? [], maybe: maybe.get(e) ?? null })), unmatched: [...left].map(plain) };
 }
 
 /** What the watch recognised that day, next to what it most likely was: for the coach to ask, once. */
@@ -82,7 +88,7 @@ export async function toConfirm(store: Store, moment: number): Promise<{ moment:
   const seen = (d: Did) => [d.name, d.sets && `${d.sets} sets`, d.reps && `about ${d.reps} reps`, d.load && `${d.load} kg`].filter(Boolean).join(", ");
   const names = (e: Exercise) => optionsOf(e).map((o) => o.name).join(" or ");
   return [
-    ...compared.flatMap(({ planned, done, maybe }) => { const d = done ?? maybe; return d?.guessed ? [{ moment, seen: seen(d), probably: done ? names(planned) : maybe!.as }] : []; }),
+    ...compared.flatMap(({ planned, done, maybe }) => { const d = done[0] ?? maybe; return d?.guessed ? [{ moment, seen: seen(d), probably: done.length ? names(planned) : maybe!.as }] : []; }),
     ...unmatched.filter((d) => d.guessed).map((d) => ({ moment, seen: seen(d), probably: null })),
   ];
 }

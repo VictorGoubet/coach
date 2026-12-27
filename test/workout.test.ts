@@ -5,10 +5,11 @@ import { essential, more } from "../src/server/coach/context.ts";
 import { save } from "../src/server/memory/save.ts";
 import { show } from "../src/server/memory/show.ts";
 import { page } from "../src/server/page/page.ts";
+import { signals } from "../src/server/progress/signals.ts";
 import { saveActivities } from "../src/server/sources/watch.ts";
-import { allCards, picturesFor } from "../src/server/training/cards.ts";
+import { allCards, known, picturesFor } from "../src/server/training/cards.ts";
 import { lastDay, stateOf } from "../src/server/training/days.ts";
-import { FIGURES } from "../src/server/training/names.ts";
+import { type Did, FIGURES } from "../src/server/training/names.ts";
 import { closePictures, pictureOf, readPicture } from "../src/server/training/pictures.ts";
 import { week } from "../src/server/training/session.ts";
 import { momentPage, routinePage } from "../src/server/page/moment.ts";
@@ -138,12 +139,31 @@ test("two cards never share a name", async () => {
   await assert.rejects(save(store, { labels: [{ kind: "exercise", name: "hack squat", rename: "leg press" }] }), /already called "leg press"/);
 });
 
-test("sets of different loads are noted line by line", async () => {
-  const { store } = await fakeStore();
-  const pyramid = [[12, 60], [10, 70], [8, 80]].map(([reps, load]) => ({ name: "développé couché", sets: 1, reps: reps!, load: load! }));
-  await save(store, { notes: [{ topic: "program", title: "Force", text: "" }], routines: [{ title: "Haut", activity: "other", steps: pyramid }] });
-  const saved = await save(store, { moments: [{ activity: "musculation", title: "Haut", as_planned: true, routine: "Haut" }] });
-  assert.match(JSON.stringify(saved.noted_as_planned), /3 sets, 30 reps in all, 80 kg/);
+test("sets that differ keep a line each, and the heaviest speak for the exercise", async () => {
+  const { store, on, ids } = await fakeStore();
+  on("2026-12-10");
+  const line = (sets: number, reps: number, load: number) => ({ name: "développé couché", sets, reps, load });
+  const pyramid = [line(1, 12, 60), line(1, 10, 70), line(2, 8, 80)];
+  await save(store, { routines: [{ title: "Haut", activity: "musculation", days: [4], steps: [...pyramid, { name: "rowing", sets: 3, reps: 10 }] }] });
+  const today = async (more: object = {}) => {
+    const saved = await save(store, { moments: [{ routine: "Haut", as_planned: true, status: "done", ...more }] });
+    const { compared } = (await show(store, "moment", ids(saved, "moments")[0]!)) as { compared: { done: Did[] }[] };
+    const { last } = (await known(store))({ name: "développé couché" });
+    return [compared.map((c) => c.done.map((d) => [d.sets, d.reps, d.load])), [last!.sets, last!.reps, last!.load]];
+  };
+  assert.deepEqual(await today(), [[[[1, 12, 60]], [[1, 10, 70]], [[2, 8, 80]], [[3, 10, null]]], [2, 8, 80]]);
+  assert.doesNotMatch((await signals(store)).join(), /Lifted more/, "the lighter sets are as planned");
+
+  on("2026-12-17");
+  await assert.rejects(today({ of: { "développé couché": { load: 85 } } }), /several lines.*give all of them/);
+  await assert.rejects(save(store, { routines: [{ title: "Haut", steps: { "développé couché": { load: 85 } } }] }), /several lines.*whole list/);
+  const heavier = { of: { "développé couché": [{ reps: 12, load: 60 }, { reps: 10, load: 70 }, { reps: 8, load: 85 }, { reps: 8, load: 85 }, { reps: 6, load: 85 }] } };
+  assert.deepEqual(await today(heavier), [[[[1, 12, 60]], [[1, 10, 70]], [[2, 8, 85], [1, 6, 85]], [[3, 10, null]]], [3, 7, 85]]);
+
+  on("2026-12-24");
+  assert.deepEqual((await today())[0], [[[1, 12, 60]], [[1, 10, 70]], [[2, 8, 85]], [[3, 10, null]]], "only the heaviest go by what they lifted last");
+  const { moments: [id] } = (await save(store, { moments: [{ routine: "Haut", day: "2026-12-24", as_planned: true, of: { "développé couché": null } }] })) as { moments: number[] };
+  assert.deepEqual(((await show(store, "moment", id!)) as { compared: { done: Did[] }[] }).compared.map((c) => c.done.length), [0, 0, 0, 1], "taken out, with all its lines");
 });
 
 test("a session that took place keeps the content it had", async () => {
@@ -230,11 +250,11 @@ test("what a watch gets wrong is suggested from the session, never assumed", asy
   const asked = saved.ask_what_the_watch_saw as { moment: number; seen: string; probably: string }[];
   assert.deepEqual(asked.map((a) => a.probably), ["développé couché", "presse à cuisses"]);
   const id = asked[0]!.moment;
-  const look = async () => ((await show(store, "moment", id)) as { compared: { done: { name: string } | null; maybe: { name: string; as: string } | null }[] }).compared.at(-1)!;
+  const look = async () => ((await show(store, "moment", id)) as { compared: { done: { name: string }[]; maybe: { name: string; as: string } | null }[] }).compared.at(-1)!;
   const before = await look();
-  assert.deepEqual([before.done, before.maybe!.as], [null, "presse à cuisses"]);
+  assert.deepEqual([before.done, before.maybe!.as], [[], "presse à cuisses"]);
   await save(store, { moments: [{ id, of: { "presse à cuisses": { instead_of: before.maybe!.name } } }] }, "person");
-  assert.deepEqual([(await look()).done?.name, (await look()).maybe], ["presse à cuisses", null]);
+  assert.deepEqual([(await look()).done[0]?.name, (await look()).maybe], ["presse à cuisses", null]);
 });
 
 test("pictures come from the name, are read by the platform, and no other address can be asked", async () => {

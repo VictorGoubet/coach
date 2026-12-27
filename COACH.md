@@ -204,7 +204,7 @@ conversation until then. Save it as they do it today, even if you would change i
   A run is written the same way, so that it can be followed step by step: `{ "name": "allure soutenue", "sets": 3, "reps": 2, "unit": "km", "effort": "4:50 /km", "rest": 120 }`.
   Use their words and the names of their measures. `how` keeps what is not a step: warm-up in one line, route, advice.
 - **What does as well** goes in `or`: a name, or `{ "name": "leg curl", "load": 80 }` with its own load, gear or sets. `pick: 2` when they do two of the whole list.
-- **Sets that differ** (pyramid, a heavy one then lighter ones): the same exercise on several lines, each with its own `sets`, `reps` and `load`. They are counted together.
+- **Sets that differ** (pyramid, a heavy one then lighter ones): the same exercise on several lines, each with its own `sets`, `reps` and `load`. To change one, give the whole list again. The card, the best and the progress go by the heaviest.
 - **Without rest in between** (superset, circuit): the same `circuit` name on exercises that follow one another. The `rest` of the last one is theirs.
 
 **The program, and the week as it goes.** The program is what they do when nothing gets in the way. Each week starts as a copy of it, and is then adapted as life
@@ -247,7 +247,7 @@ In `moments`, only that day changes. In `routines`, the program does, and the se
       "of": { "développé couché": { "load": 65 }, "leg curl": { "instead_of": "hip thrust" }, "tractions": null } }]
 
 - Use it whenever they say a session went as planned, even in a few words. Silence is not enough. These figures replace what the watch recognised.
-- It takes the load they lifted last when it is above the program (then suggest updating it), the low end of a range, the first of a choice. When they say more, put it in `of`. Check `noted_as_planned`.
+- It takes the load they lifted last when it is above the program (then suggest updating it), the low end of a range, the first of a choice. When they say more, put it in `of`, as a list of its lines when the sets differ. Check `noted_as_planned`.
 - You do not have its number: `{ "routine": "Haut du corps", "as_planned": true }` takes its closest free place of the week. `took_the_place_of` says which one it was when it is not that day: check it.
 
 **The card of an exercise** makes itself: usual load, last time, best and progress come from the journal (until then `usual` is the load of the program, and says so), the muscle and two pictures from its name. `list` with

@@ -2,7 +2,7 @@ import type { Store, Told } from "../data/store.ts";
 import { watchKey } from "../data/vocabulary.ts";
 import { addDays, diffDays } from "../time.ts";
 import { type Step, known } from "../training/cards.ts";
-import { FIGURES, ends, optionsOf } from "../training/names.ts";
+import { FIGURES, ends, optionsOf, same, topLoad } from "../training/names.ts";
 import { describeEnergy, energyOf } from "./energy.ts";
 
 const WEEKS = 4;
@@ -44,6 +44,8 @@ export async function signals(store: Store): Promise<string[]> {
         // The first muscle takes the whole set, those that help take half.
         o.muscles.forEach((m, i) => planned.set(m, (planned.get(m) ?? 0) + (i ? sets / 2 : sets)));
         const { last, load, reps } = o;
+        // Their heaviest sets say nothing of the lighter ones.
+        if (load !== undefined && ends(load)[1] < ends(topLoad(s.exercises!.flatMap(optionsOf).filter((x) => same(x.name, o.name)))!)[1]) continue;
         if (last && !last.guessed && last.load && load !== undefined && last.load > ends(load)[1]) above.set(o.name, o);
         else if (last && !last.guessed && last.load && last.reps && load !== undefined && reps !== undefined && last.load >= ends(load)[0] && last.reps >= ends(reps)[1] && (last.sets ?? low) >= low) ready.set(o.name, o);
       }

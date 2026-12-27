@@ -32,7 +32,7 @@ function What({ told, onChange, onGone }: { told: Told; onChange: () => void; on
       {told.auto === "waiting" && <p className="note">{t.sources.waiting_for_coach}</p>}
       {told.estimated && <p className="note">{t.estimate}</p>}
       {told.measures.some((m) => m.guessed) && <p className="note">{t.watch.guessed}</p>}
-      {told.compared.some((c) => c.done || c.maybe) && <PlannedAndDone compared={told.compared} moment={told.id} onChange={onChange} />}
+      {told.compared.some((c) => c.done.length || c.maybe) && <PlannedAndDone compared={told.compared} moment={told.id} onChange={onChange} />}
       <Blocks blocks={told.blocks} text={told.text} />
       {told.others.length > 0 && (
         <details className="others">

@@ -3,7 +3,7 @@ import type { Exercise } from "../data/schemas.ts";
 import type { Label, Labels } from "../data/labels.ts";
 import type { Store } from "../data/store.ts";
 import { normal, watchKey, withoutNulls } from "../data/vocabulary.ts";
-import { type Did, type Option, didOf, kindOf, optionsOf, same } from "./names.ts";
+import { type Did, type Option, didOf, kindOf, linesOf, optionsOf, same, topLoad } from "./names.ts";
 import { closePictures, pictureOf } from "./pictures.ts";
 
 /** What is true of an exercise whatever the session. */
@@ -66,7 +66,7 @@ async function times(store: Store): Promise<Time[]> {
   );
   return [...Map.groupBy(rows, (r) => `${r.moment} ${r.of}`).values()].map((own) => {
     const { name, card } = labels.get(own[0]!.of);
-    return { ...didOf(card.on ?? name, own.map((r) => ({ ...r, unit: labels.get(Number(r.measure_id)).unit! })), keys), day: own[0]!.day, gear: card.on === undefined ? null : card.gear! };
+    return { ...didOf(linesOf(card.on ?? name, own.map((r) => ({ ...r, unit: labels.get(Number(r.measure_id)).unit! })), keys)), day: own[0]!.day, gear: card.on === undefined ? null : card.gear! };
   });
 }
 
@@ -175,7 +175,7 @@ export async function allCards(store: Store, planned: Exercise[]): Promise<objec
     const { loads, ...rest } = step({ name });
     const recent = loads.slice(-RECENT);
     const card = cardOf(sheets, name);
-    const agreed = options.find((o) => o.load !== undefined && [name, ...(card?.also ?? [])].some((n) => same(n, o.name)))?.load;
+    const agreed = topLoad(options.filter((o) => [name, ...(card?.also ?? [])].some((n) => same(n, o.name))));
     return {
       ...rest, ...(rest.usual === null && agreed !== undefined ? { usual: agreed, usual_from: "the program, never noted in a session yet" } : {}),
       ...(card?.also?.length ? { also: card.also } : {}), ...(recent.length > 1 ? { progress: [recent[0]!, recent.at(-1)!].map((l) => `${l.load} kg on ${l.day}`).join(", ") } : {}),

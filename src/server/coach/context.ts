@@ -104,7 +104,7 @@ async function silenceAlert(store: Store, before?: string): Promise<string | und
 /** The day is looked at once, by a schedule or at their first message. */
 async function morningAlert(store: Store, { today, items }: Week): Promise<string | undefined> {
   const done = await morningOf(store);
-  if (done) return done.undone ? "They put back what your review of this morning had changed: leave their day as it is, unless they ask." : undefined;
+  if (done) return done.undone ? "They put back what your review of this morning had changed: leave their day as it is, unless they ask." : `Your review of this morning is on their page: "${oneLine(done.text, 300)}". Stay in line with it, unless something new came up.`;
   if (!items.some((x) => x.start <= today && x.end >= today && x.state === "planned")) return undefined;
   return `TODAY NOT REVIEWED YET${(await store.person()).morning === "scheduled" ? ", the schedule did not run or has not finished" : ""}. Unless this message changes the day by itself, first do "Every morning" of COACH.md, then answer.`;
 }

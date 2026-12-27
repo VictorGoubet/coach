@@ -44,6 +44,7 @@ test("the day is reviewed once, changes that day alone, and can be put back", as
   const context = await essential(store);
   assert.doesNotMatch(context, NOT_YET);
   assert.match(context, /Une séance de moins/);
+  assert.match(context, /review of this morning is on their page: "Plus léger\."/);
   assert.deepEqual((await morningOf(store)), { text: "Plus léger.", idea: "Une séance de moins.", save: (await morningOf(store))!.save, undone: false, can_undo: true });
   assert.notDeepEqual(await today(store), before);
   const undo = (await morningOf(store))!.save!;

@@ -131,7 +131,7 @@ test("planned exercises meet what was done, alternatives included", async () => 
   const [last] = await store.entries("2026-12-20", "2026-12-20");
   const { compared } = (await show(store, "moment", last!.id)) as { compared: { done: unknown }[] };
   assert.deepEqual(compared.map((c) => c.done), [
-    { name: "squat", sets: 4, reps: 8, load: 120, guessed: true }, { name: "rowing assis à la poulie", sets: 3, reps: 10, load: 50, guessed: true }, null,
+    [{ name: "squat", sets: 4, reps: 8, load: 120, guessed: true }], [{ name: "rowing assis à la poulie", sets: 3, reps: 10, load: 50, guessed: true }], [],
   ]);
   assert.match(await more(store), /hip thrust or squat: 4 sets of 8-12 reps, 110 kg[\s\S]*5 sets of 10 s, réglette 20 mm[\s\S]*HIIT \(optional\)/);
   await save(store, { moments: [{ id: planned, how: null, steps: null }] });
@@ -147,7 +147,7 @@ test("sets noted one by one by the coach compare as well", async () => {
   });
   const { moments } = (await save(store, { moments: [{ id: (saved.moments as number[])[0]!, status: "done", of: { "traction lestée": [{ charge: 15 }, { charge: 20 }] } }] })) as { moments: number[] };
   const { compared } = (await show(store, "moment", moments[0]!)) as { compared: { done: object }[] };
-  assert.deepEqual(compared[0]!.done, { name: "traction lestée", sets: 2, reps: null, load: 20, guessed: false });
+  assert.deepEqual(compared[0]!.done, [15, 20].map((load) => ({ name: "traction lestée", sets: 1, reps: null, load, guessed: false })));
 });
 
 test("an optional session never counts without news, and counts once done", async () => {

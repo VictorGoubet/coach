@@ -7,7 +7,7 @@ import type { StepChange } from "../memory/grammar.ts";
 import { longDay } from "../time.ts";
 import { known } from "./cards.ts";
 import { describeExercise } from "./exercises.ts";
-import { type Option, optionsOf, same } from "./names.ts";
+import { type Option, optionsOf, same, topLoad } from "./names.ts";
 
 export interface Program {
   title: string;
@@ -47,11 +47,12 @@ export async function program(store: Store): Promise<Program | null> {
 /** The exercises of a session as they do them now: what they lifted since the program gave its load, when it is more. */
 export async function asLately(store: Store, title: string, day: string): Promise<Exercise[]> {
   const versions = (await store.versionsOf(title)).map((v) => ({ at: v.from, exercises: v.session.exercises ?? [] }));
-  const loadIn = (exercises: Exercise[], name: string) => exercises.flatMap(optionsOf).find((o) => same(o.name, name))?.load;
+  const topIn = (exercises: Exercise[], name: string) => topLoad(exercises.flatMap(optionsOf).filter((o) => same(o.name, name)));
   const step = await known(store);
   const lifted = <T extends Option>(o: T): T => {
-    if (o.load === undefined) return o;
-    const changed = versions.findIndex((v) => !isDeepStrictEqual(loadIn(v.exercises, o.name), o.load));
+    // What they lifted last says nothing of the lighter sets.
+    if (o.load === undefined || !isDeepStrictEqual(o.load, topIn(versions[0]!.exercises, o.name))) return o;
+    const changed = versions.findIndex((v) => !isDeepStrictEqual(topIn(v.exercises, o.name), o.load));
     const since = versions.at(changed < 0 ? -1 : changed - 1)!.at;
     const { loads, last } = step(o);
     const now = last?.guessed ? undefined : loads.findLast((l) => l.day > since && l.day <= day)?.load;
@@ -76,6 +77,9 @@ function orOf(or: NonNullable<Exercise["or"]>, was: string, name: string, change
 }
 
 type Dose = Omit<StepChange, "instead_of" | "after">;
+/** On several lines when its sets differ. */
+const linesIn = (exercises: Exercise[], name: string) => exercises.filter((e) => same(e.name, name));
+const several = (name: string, all: string) => `"${name}" is on several lines, as its sets differ: give all of them, ${all}.`;
 const none = (exercises: Exercise[], name: string) => `No exercise is called "${name}". There are: ${exercises.map((e) => e.name).join(", ") || "none"}.`;
 
 /** One exercise replaced, changed, removed, moved or added. In words when it cannot be. */
@@ -83,6 +87,7 @@ function changedStep(exercises: Exercise[], name: string, change: StepChange | n
   const { instead_of: was = name, after, ...dose } = change ?? {};
   const place = placeOf(exercises, was);
   const found = exercises[place];
+  if (change && linesIn(exercises, was).length > 1) return several(was, "in the whole list of `steps`");
   if (after !== undefined) {
     const rest = found ? exercises.toSpliced(place, 1) : exercises;
     const at = placeOf(rest, after);
@@ -94,7 +99,7 @@ function changedStep(exercises: Exercise[], name: string, change: StepChange | n
     return parseExercises([...exercises, withoutNulls({ name, ...dose }) as Exercise]);
   }
   if (!same(found.name, was)) return parseExercises(exercises.with(place, withoutNulls({ ...found, or: orOf(found.or!, was, name, change && dose) }) as Exercise));
-  if (!change) return exercises.toSpliced(place, 1);
+  if (!change) return exercises.filter((e) => !same(e.name, was));
   const old: Record<string, unknown> = { ...found };
   if (!same(name, found.name)) for (const key of [...OWN, "name"] as const) delete old[key];
   return parseExercises(exercises.with(place, withoutNulls({ name, ...old, ...dose }) as Exercise));
@@ -115,10 +120,11 @@ export function done(exercises: Exercise[], except: Record<string, StepChange | 
   for (const [name, change] of Object.entries(except)) {
     const { instead_of: was = name, after: _after, ...dose } = change ?? {};
     const place = placeOf(list, was);
+    if (change && linesIn(list, was).length > 1) throw new UserError(`As planned, except: ${several(was, '`"' + name + '": [{ "sets": 1, "reps": 12, "load": 60 }, ...]`')}`);
     const option = change && place >= 0 ? optionsOf(list[place]!).find((o) => same(o.name, name)) : undefined;
     const next = option ? parseExercises(list.with(place, withoutNulls({ ...option, ...dose }) as Exercise)) : changedStep(list, name, change && { ...change, instead_of: place < 0 ? change.instead_of : list[place]!.name });
     if (typeof next === "string") throw new UserError(`As planned, except: ${next}`);
-    list = change === null && place >= 0 ? list.toSpliced(place, 1) : next;
+    list = change === null && place >= 0 ? list.filter((e, i) => i !== place && !same(e.name, list[place]!.name)) : next;
   }
   return list.map((e) => optionsOf(e)[0]!);
 }

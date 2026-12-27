@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { Exercise } from "../../server/data/schemas.ts";
 import type { Compared } from "../../server/training/exercises.ts";
 import type { Did, Option } from "../../server/training/names.ts";
@@ -48,10 +48,10 @@ export function PlannedAndDone({ compared, moment, onChange }: { compared: Compa
         {compared.map(({ planned, done, maybe }, i) => (
           <div key={i}>
             <dt>
-              {done ? capital(done.name) : names(planned)}<small>{t.program.planned(dose(planned) || names(planned))}</small>
+              {done[0] ? capital(done[0].name) : names(planned)}<small>{t.program.planned(dose(planned) || names(planned))}</small>
               {maybe && <small>{t.session.watch_saw([maybe.name, did(maybe)].filter(Boolean).join(", "), maybe.as)} <button className="inline" onClick={() => confirm(maybe.name, maybe.as)}>{t.session.yes}</button></small>}
             </dt>
-            <dd>{done ? did(done) : <span className="note">{t.program.not_noted}</span>}</dd>
+            <dd>{done.length ? done.map((d, i) => <Fragment key={i}>{i > 0 && <br />}{did(d)}</Fragment>) : <span className="note">{t.program.not_noted}</span>}</dd>
           </div>
         ))}
       </dl>
