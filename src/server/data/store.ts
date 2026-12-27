@@ -567,11 +567,11 @@ export class Store {
 
   // --- the words behind it --------------------------------------------------
 
-  /** What the person said when it was written. */
   /** What a watch wrote of a moment, read like the words about it. */
   async seenIn(moment: number): Promise<{ id: string; at: string; source: string; text: string }[]> {
     return this.db.all("SELECT uid AS id, '' AS at, 'watch' AS source, text FROM seen WHERE moment = ? AND text <> '' ORDER BY uid", moment);
   }
+  /** What the person said when it was written. */
   async linkedMessages(kind: "moment" | "note", id: number): Promise<Pick<Message, "id" | "at" | "source" | "text">[]> {
     return this.db.all("SELECT DISTINCT m.id, m.at, m.source, m.text FROM change c JOIN message m ON c.save = ANY(m.saves) WHERE c.kind = ? AND c.ref = ? ORDER BY m.at, m.id", kind, id);
   }
