@@ -44,7 +44,7 @@ Sources: [Swann 2026](https://pubmed.ncbi.nlm.nih.gov/41507513/), position stand
 
 **Certainty: weak.** Goals that move with recent performance may hold up better than a fixed 10,000 steps. In a 6-month trial (N = 20) adaptive goals added 2,728 steps/day against 1,598 with a static goal; in a larger 4-month trial (N = 96) static goals started slightly higher, but the gain faded less than half as fast with adaptive goals.
 
-**Do:** Start from the person's own last 1 to 2 weeks, set the next target slightly above their usual, and move it up or down every week or two. Lower it without comment after illness, travel or a bad week. Do not hand out 10,000 steps by default.
+**Do:** Start from the person's own last 1 to 2 weeks, set the next target slightly above their usual, and move it up or down every week or two. After an illness or a trip, lower it for a week, and say when it goes back up. Do not hand out 10,000 steps by default.
 
 **For whom:** Insufficiently active US adults with overweight, 77 to 85% women. Indirect for strength training or for athletes.
 
@@ -92,7 +92,7 @@ Sources: [Zhu 2026](https://pubmed.ncbi.nlm.nih.gov/42586550/), meta-analysis; [
 
 **Certainty: weak.** In a field experiment on 61,293 gym members testing 54 four-week programmes, the best one rewarded people for coming back after a missed workout. Overall 45% of programmes raised weekly visits, by 9 to 27%, but only 8% had a measurable effect afterwards, and experts could not predict the winners.
 
-**Do:** Celebrate the return, never the unbroken run. After a missed session send one light, blame-free proposal for the very next opportunity, easier than planned. Do not use streaks that fall to zero, and do not ask to make up what was missed.
+**Do:** Celebrate the return, never the unbroken run. After a missed session send one blame-free proposal for the very next opportunity, with its day and its time. Shorter if that is what it takes to come back. Do not use streaks that fall to zero. What is worth taking back, and how much: `coaching#making-up-missed-sessions`.
 
 **For whom:** Members of one US gym chain, already signed up. Not inactive people, and not chat coaching.
 

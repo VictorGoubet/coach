@@ -1,9 +1,10 @@
 import type { WatchKey } from "../../languages/index.ts";
-import type { MeasureRow, Person, Target } from "../data/model.ts";
-import type { Store } from "../data/store.ts";
-import { label, watchKey } from "../data/vocabulary.ts";
-import { addDays, diffDays } from "../time.ts";
+import type { MeasureRow, Person, Planned, Target } from "../data/model.ts";
+import { type Store, pausing } from "../data/store.ts";
+import { label, normal, watchKey } from "../data/vocabulary.ts";
+import { addDays, diffDays, longDay, weekStart } from "../time.ts";
 import { known } from "../training/cards.ts";
+import { takesPlace } from "../training/days.ts";
 import { optionsOf } from "../training/names.ts";
 import { OF_THE_BODY, discretion } from "./profile.ts";
 import { LOOKS_BACK, currentValue, lineThrough, named, stats } from "./stats.ts";
@@ -12,6 +13,8 @@ import { MOST_REPS, oneRep } from "./strength.ts";
 /** Whether the work was done, and whether it did anything: one does not go without the other. */
 type Verdict =
   | "forward"
+  /** They get closer, but not by the day they want. */
+  | "slow"
   | "holding"
   /** The work is there and nothing moves: the plan is in question, not the person. */
   | "stalled"
@@ -29,9 +32,11 @@ export interface Work {
   expected: number;
   /** How many of the done ones nobody confirmed. */
   supposed: number;
+  /** Taken out of these weeks, and replaced by nothing. */
+  dropped: number;
 }
 export type Result = { way: Way; guessed: boolean } & (
-  | { kind: "measure"; key: WatchKey | null; name: string; subject: string | null; unit: string; from: number; to: number; goal: number | null; reached: boolean; /** To stay in, not to go past. */ range: boolean }
+  | { kind: "measure"; key: WatchKey | null; name: string; subject: string | null; unit: string; from: number; to: number; goal: number | null; reached: boolean; /** To stay in, not to go past. */ range: boolean; /** The day they want it, and the one it comes at the speed of these weeks. */ by: string | null; arrives: string | null }
   | { kind: "strength"; up: string[]; flat: string[]; down: string[] }
 );
 export interface GoalResult {
@@ -69,12 +74,17 @@ const EDGE = 1 / 3;
 /** What a scale says of fat moves this much without anything changing. */
 const LEAST: Partial<Record<WatchKey, number>> = { body_fat: 1 };
 
+/** Further than this, a speed says nothing of a day. */
+const FARTHEST_DAYS = 730;
+/** A straight line through a few figures is not precise to the week. */
+const WEEKS_LATE = 2;
+
 const round = (n: number) => Math.round(n * 10) / 10;
 
 interface Point { day: string; value: number }
 
 /** Where the line through the points starts and ends, when it moves more than they scatter around it. */
-export function move(points: Point[], least = 0): { from: number; to: number; way: Way } | null {
+export function move(points: Point[], least = 0): { from: number; to: number; way: Way; per_day: number } | null {
   if (points.length < FEWEST_POINTS || diffDays(points[0]!.day, points.at(-1)!.day) < FEWEST_DAYS) return null;
   const xs = points.map((p) => diffDays(points[0]!.day, p.day));
   const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
@@ -84,7 +94,7 @@ export function move(points: Point[], least = 0): { from: number; to: number; wa
   // What is said is what was measured, over a week when it is measured often.
   const around = (x: number) => round(mean(points.filter((_, i) => Math.abs(xs[i]! - x) < 7).map((p) => p.value)));
   const real = Math.abs(to - from) > Math.max(1.5 * scatter, Math.abs(at(mean(xs))) * 0.01, least);
-  return { from: around(0), to: around(xs.at(-1)!), way: real ? (to > from ? 1 : -1) : 0 };
+  return { from: around(0), to: around(xs.at(-1)!), way: real ? (to > from ? 1 : -1) : 0, per_day: (to - from) / xs.at(-1)! };
 }
 
 async function pointsOf(store: Store, m: MeasureRow): Promise<{ points: Point[]; guessed: boolean }> {
@@ -93,7 +103,7 @@ async function pointsOf(store: Store, m: MeasureRow): Promise<{ points: Point[];
 }
 
 /** A rhythm to keep is work. What gets closer to a figure is a result. */
-async function toward(store: Store, { measure: m, value, max, start_value: start }: Target): Promise<Result | null> {
+async function toward(store: Store, { measure: m, value, max, by, start_value: start }: Target): Promise<Result | null> {
   const { points, guessed } = await pointsOf(store, m);
   const moved = move(points, LEAST[watchKey(m)!]);
   const now = await currentValue(store, m, null, true);
@@ -102,9 +112,12 @@ async function toward(store: Store, { measure: m, value, max, start_value: start
   const reached = max !== null ? now >= low && now <= high : start !== null && start !== value ? (value > start ? now >= value : now <= value) : Math.abs(now - value) <= Math.abs(value) * 0.01;
   if (!moved && !reached) return null;
   const wanted = now < low ? 1 : -1;
+  const goal = now < low ? low : now > high ? high : value;
+  const way = reached ? 1 : ((moved!.way * wanted) as Way) || 0;
+  const days = !reached && way === 1 ? Math.ceil((goal - now) / moved!.per_day) : Infinity;
   return {
-    kind: "measure", key: watchKey(m), name: m.name, subject: m.subject, unit: m.unit, guessed, reached, range: max !== null, goal: now < low ? low : now > high ? high : value,
-    from: moved?.from ?? round(now), to: moved?.to ?? round(now), way: reached ? 1 : ((moved!.way * wanted) as Way) || 0,
+    kind: "measure", key: watchKey(m), name: m.name, subject: m.subject, unit: m.unit, guessed, reached, range: max !== null, goal, by, arrives: days <= FARTHEST_DAYS ? addDays(await store.today(), days) : null,
+    from: moved?.from ?? round(now), to: moved?.to ?? round(now), way,
   };
 }
 
@@ -138,7 +151,7 @@ async function strength(store: Store): Promise<{ result: Result | null; unsure: 
 async function trend(store: Store, m: MeasureRow, better: "up" | "down"): Promise<Result | null> {
   const { points, guessed } = await pointsOf(store, m);
   const moved = move(points, LEAST[watchKey(m)!]);
-  return moved && { kind: "measure", key: watchKey(m), name: m.name, subject: m.subject, unit: m.unit, guessed, goal: null, reached: false, range: false, ...moved, way: (better === "up" ? moved.way : -moved.way || 0) as Way };
+  return moved && { kind: "measure", key: watchKey(m), name: m.name, subject: m.subject, unit: m.unit, guessed, goal: null, reached: false, range: false, by: null, arrives: null, from: moved.from, to: moved.to, way: (better === "up" ? moved.way : -moved.way || 0) as Way };
 }
 
 const meanWay = (results: Result[]) => results.reduce((sum, x) => sum + x.way, 0) / results.length;
@@ -180,21 +193,35 @@ async function resultsOf(store: Store): Promise<Pick<Direction, "results" | "goa
     : { results: others, goals, beside, unsure, strong: true };
 }
 
+/** The sessions that left these weeks with nothing in their place: no other week, nothing else they did, and no pause in their life. */
+async function droppedOf(store: Store, planned: Planned[], from: string, to: string): Promise<number> {
+  const events = await store.events();
+  const out = planned.filter((p) => p.state === "cancelled" && !pausing(events, p)).length;
+  if (!out) return 0;
+  const titleOf = (p: Planned) => normal(p.instead_of ?? p.title);
+  const usual = new Map((await store.agreedSessions()).map((s) => [normal(s.title), s.times ?? Math.max(1, s.days?.length ?? 0)]));
+  const weeks = Map.groupBy(planned.filter(takesPlace), (p) => `${weekStart(p.start)} ${titleOf(p)}`);
+  const added = usual.size ? [...weeks.values()].reduce((n, items) => n + Math.max(0, items.length - (usual.get(titleOf(items[0]!)) ?? 0)), 0) : 0;
+  const beside = (await store.unplanned(from)).filter((e) => e.day <= to).length;
+  return Math.max(0, out - added - beside);
+}
+
 async function workOf(store: Store): Promise<Work | null> {
   const today = await store.today();
   const [from, to] = [addDays(today, -WORK_DAYS), addDays(today, -1)];
-  const planned = (await store.planned(from, to)).filter((p) => p.end <= to && p.silence === "done" && p.state !== "cancelled" && p.state !== "paused");
-  if (planned.length >= FEWEST_SESSIONS) {
+  const all = (await store.planned(from, to)).filter((p) => p.end <= to && p.silence === "done");
+  const [planned, dropped] = [all.filter(takesPlace), await droppedOf(store, all, from, to)];
+  if (planned.length + dropped >= FEWEST_SESSIONS) {
     const supposed = planned.filter((p) => p.state === "supposed").length;
-    return { basis: "plan", done: supposed + planned.filter((p) => p.state === "confirmed").length, expected: planned.length, supposed };
+    return { basis: "plan", done: supposed + planned.filter((p) => p.state === "confirmed").length, expected: planned.length, supposed, dropped };
   }
   const usual = Math.round((await store.activeDays(addDays(from, -3 * WORK_DAYS), addDays(from, -1))).length / 3);
-  return usual >= FEWEST_SESSIONS ? { basis: "usual", done: (await store.activeDays(from, to)).length, expected: usual, supposed: 0 } : null;
+  return usual >= FEWEST_SESSIONS ? { basis: "usual", done: (await store.activeDays(from, to)).length, expected: usual, supposed: 0, dropped: 0 } : null;
 }
 
-/** From -1 to 1, the middle third being what holds without building. */
-function levelOf({ done, expected }: Work): number {
-  const share = Math.min(1, done / expected);
+/** From -1 to 1, the middle third being what holds without building. What was taken out was not done either. */
+function levelOf({ done, expected, dropped }: Work): number {
+  const share = Math.min(1, done / (expected + dropped));
   if (share < HOLDS) return -1 + (share / HOLDS) * (1 - EDGE);
   if (share < BUILDS) return -EDGE + ((share - HOLDS) / (BUILDS - HOLDS)) * 2 * EDGE;
   return EDGE + ((share - BUILDS) / (1 - BUILDS)) * (1 - EDGE);
@@ -228,29 +255,47 @@ export async function direction(store: Store): Promise<Direction | null> {
   if (new Set(paused).size * 2 >= WORK_DAYS) return { verdict: "paused", position: 0, work, ...told };
   const found = judge(work, told.results);
   if (strong && told.unsure.length && (!found || found.verdict === "unmeasured")) return { verdict: "unsure", position: 0, work, ...told };
-  return found && { ...found, position: Math.round(found.position * 100) / 100, work, ...told };
+  if (!found) return null;
+  const slow = found.verdict === "forward" && told.results.some((r) => r.kind === "measure" && weeksLate(r) >= WEEKS_LATE);
+  return { verdict: slow ? "slow" : found.verdict, position: Math.round((slow ? Math.min(found.position, EDGE) : found.position) * 100) / 100, work, ...told };
 }
 
 const WAYS: Record<Way, string> = { 1: "going the right way", 0: "not moving", [-1]: "going the wrong way" };
 const TO_DO: Record<Verdict, string> = {
   forward: "Keep the plan. Say what works.",
-  holding: "Enough to hold, not to build. Ask if that is what they want for now.",
+  slow: "They get closer, but after the day they want. Say what works. Say this too, early and once, but in its own moment, never on top of a pain, a loss or a bad day: then do more, take longer, or aim for less (playbook section 11).",
+  holding: "Enough to hold, not to build. Say so, and ask if that is what they want for now: if not, playbook section 11.",
   stalled: "The work is there, the results are not: go through playbook section 10 with them before asking for more.",
   unmeasured: "Nothing measured says if it works: agree on one figure tied to the goal (playbook section 10).",
   unsure: "Only what the watch guessed could say, and it is often wrong: conclude nothing, have the exercises confirmed.",
-  little: "The plan does not fit their life right now: understand why, make it smaller (playbook sections 8 and 10).",
+  little: "Too little work to get there. Say it, find what gets in the way, then settle it with them: do more, take longer, or aim for less (playbook section 11).",
   away: "Results move away from the goal: look for the cause with them (playbook section 10).",
   paused: "Most of the last weeks were a pause: judge nothing, prepare the return (playbook section 5).",
 };
 
+/** How many weeks after the day they want it, at this speed. */
+function weeksLate({ way, reached, by, arrives }: Extract<Result, { kind: "measure" }>): number {
+  if (reached || !by || way !== 1) return 0;
+  return arrives ? Math.max(0, Math.ceil(diffDays(by, arrives) / 7)) : Infinity;
+}
+
+/** When it comes at this speed, next to when they want it. */
+function speed(x: Extract<Result, { kind: "measure" }>): string {
+  const { way, reached, goal, by, arrives } = x;
+  if (reached || goal === null || (!by && !arrives)) return "";
+  const late = weeksLate(x);
+  const comes = arrives ? `at this speed around ${longDay(arrives)}${by ? `, ${late ? `${late} week${late > 1 ? "s" : ""} too late` : "in time"}` : ""}` : way === 1 ? "at this speed not within two years" : "at this speed never";
+  return `; ${goal} wanted${by ? ` by ${longDay(by)}` : ""}, ${comes}`;
+}
+
 const inWords = (x: Result) =>
   x.kind === "strength"
     ? `strength ${WAYS[x.way]} (${[["up", x.up], ["same", x.flat], ["down", x.down]].filter(([, n]) => n!.length).map(([w, n]) => `${w}: ${(n as string[]).slice(0, 6).join(", ")}`).join("; ")})`
-    : `${label(x)} ${x.reached ? (x.range ? "in the range they want to stay in" : "at the goal, so agree on what comes next") : WAYS[x.way]} (${x.reached ? "" : `${x.from} to `}${x.to} ${x.unit}`.trimEnd() + `${x.guessed ? ", partly estimated" : ""})`;
+    : `${label(x)} ${x.reached ? (x.range ? "in the range they want to stay in" : "at the goal, so agree on what comes next") : WAYS[x.way]} (${x.reached ? "" : `${x.from} to `}${x.to} ${x.unit}`.trimEnd() + `${x.guessed ? ", partly estimated" : ""}${speed(x)})`;
 
 /** The same thing in words, for the coach. */
 export function describeDirection({ verdict, work, results, goals, beside, unsure }: Direction): string[] {
-  const did = work && `Work over ${WORK_DAYS / 7} weeks: ${work.done} ${work.basis === "plan" ? `of ${work.expected} planned sessions` : `active days, usually ${work.expected}`}${work.supposed ? `, ${work.supposed} only assumed` : ""}.`;
+  const did = work && `Work over ${WORK_DAYS / 7} weeks: ${work.done} ${work.basis === "plan" ? `of ${work.expected} planned sessions` : `active days, usually ${work.expected}`}${work.supposed ? `, ${work.supposed} only assumed` : ""}.${work.dropped ? ` ${work.dropped} more ${work.dropped === 1 ? "was" : "were"} taken out and replaced by nothing: that makes ${work.done} of ${work.expected + work.dropped}.` : ""}`;
   const all = (found: Result[]) => found.map(inWords).join("; ");
   return [
     `${verdict.toUpperCase()}${goals[0] ? ` for their first goal, "${goals[0].title}"` : ""}. ${TO_DO[verdict]}`,

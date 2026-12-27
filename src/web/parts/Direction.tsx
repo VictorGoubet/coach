@@ -55,7 +55,7 @@ export function Direction() {
       </summary>
       <p>{goals[0] && <span className="note">{t.direction.toward(goals[0].title)}</span>}{said.text}</p>
       <dl>
-        {work && <div><dt>{t.direction.work}<small>{t.direction.over(4)}</small></dt><dd>{done}{work.supposed > 0 && <small>{t.direction.supposed(work.supposed)}</small>}</dd></div>}
+        {work && <div><dt>{t.direction.work}<small>{t.direction.over(4)}</small></dt><dd>{done}{work.supposed > 0 && <small>{t.direction.supposed(work.supposed)}</small>}{work.dropped > 0 && <small>{t.direction.dropped(work.dropped)}</small>}</dd></div>}
         {goals.length ? goals.map((g) => <Goal key={g.title} goal={g} />) : results.map((r) => <Line key={keyOf(r)} result={r} />)}
         {beside.length > 0 && <div className="beside"><dt><small>{t.direction.beside}</small></dt></div>}
         {beside.map((r) => <Line key={keyOf(r)} result={r} />)}

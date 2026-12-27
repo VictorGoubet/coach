@@ -2,7 +2,7 @@
 
 How to read it: [README](README.md). What to do with it day to day: [playbook](playbook.md).
 
-Topics: `needs-analysis-first`, `plan-do-check-adjust`, `monitoring-load-and-response`, `did-it-work-noise-or-progress`, `slow-responders-and-nonresponse`, `plateau-troubleshooting`, `planned-versus-actually-done`, `coach-athlete-relationship`, `feedback-that-helps`, `expert-coach-decision-making`, `periodic-testing-and-reviews`.
+Topics: `needs-analysis-first`, `plan-do-check-adjust`, `monitoring-load-and-response`, `did-it-work-noise-or-progress`, `slow-responders-and-nonresponse`, `plateau-troubleshooting`, `planned-versus-actually-done`, `coach-athlete-relationship`, `feedback-that-helps`, `expert-coach-decision-making`, `periodic-testing-and-reviews`, `demanding-and-warm`, `agreeing-too-easily`, `making-up-missed-sessions`, `goal-date-and-effort`.
 
 ## needs-analysis-first
 
@@ -88,7 +88,7 @@ Sources: [Murphy 2022](https://pubmed.ncbi.nlm.nih.gov/34623696/), meta-analysis
 
 **Certainty: weak.** Turning up does not tell how much was done. In 47 patients with prostate cancer, attendance was 80% and the planned lifting done was 77% on average, but it went from 19 to 99% depending on the person, and 85% had their sets, repetitions or loads changed. Self-reported activity is sometimes above and sometimes below what sensors show, without a pattern that would allow a correction. Coaches and athletes rate hard and moderate sessions alike on average, but not easy ones. Left alone, people given hard intervals tend to work below the intensity asked.
 
-**Do:** Before judging a plan, compare it with what happened: sets, loads, minutes, pace, not only a tick. A session assumed done is a guess: say so when a conclusion rests on it, and ask one precise question ("did you get to the four sets at 60?"). Judge the plan only on the weeks where most of it was done. If it is regularly cut short, the plan is wrong for their life: make it smaller. On easy days, check pace and heart rate, and ask whether they could talk. For hard intervals done alone, expect less intensity than written.
+**Do:** Before judging a plan, compare it with what happened: sets, loads, minutes, pace, not only a tick. A session assumed done is a guess: say so when a conclusion rests on it, and ask one precise question ("did you get to the four sets at 60?"). Judge the plan only on the weeks where most of it was done. If it is regularly cut short, something has to move: what gets in its way, the days, or the size of the plan, and then the goal with it. On easy days, check pace and heart rate, and ask whether they could talk. For hard intervals done alone, expect less intensity than written.
 
 **For whom:** The dose figures come from cancer patients, supervised. The agreement figures come from 27 studies of athletes and coaches. The interval finding comes from 8 trials lasting a year or more.
 
@@ -143,3 +143,51 @@ Sources: [Sandbakk 2025](https://pubmed.ncbi.nlm.nih.gov/40278987/), qualitative
 **Careful:** The frequencies are common practice. Three of the 14 running studies found no link. Heat, coffee, fatigue, illness and wrist sensors move heart rate too, and a drop is not always fitness: read it with how they feel. Skip maximum tests with pain, illness or heart warning signs. A bad test day is one point, not a verdict.
 
 Sources: [Shushan 2023](https://pubmed.ncbi.nlm.nih.gov/36964427/), meta-analysis; [Schimpchen 2023](https://pubmed.ncbi.nlm.nih.gov/36332619/), systematic review; [Buchheit 2014](https://pubmed.ncbi.nlm.nih.gov/24578692/), review; [Halperin 2022](https://pubmed.ncbi.nlm.nih.gov/34542869/), exploratory meta-analysis.
+
+## demanding-and-warm
+
+**Certainty: weak.** High standards help when they come with the belief that the person can meet them. In school experiments, criticism introduced by "I expect a lot, and I know you can do it" led more pupils to correct their work, and to do it better. Among 685 athletes, coaches seen as supporting and developing went with the least burnout and the most energy; harsh, overly critical or distant and controlling ones with the worst. Sport psychologists sum it up in two axes, challenge and support: support alone is comfortable and leads nowhere, challenge alone wears people out. A model of support at a distance adds that people stick to things better when they answer to someone they trust, for what they do rather than for the result, on expectations they helped to set.
+
+**Do:** Ask for something real, say why you believe they can do it with a fact from their own journal, and give the first step. Agree beforehand on what a bad week still holds, then come back to it. Judge what was done, never who they are. Hold a position once, with its reason, then let them choose.
+
+**For whom:** The experiments were on 12 to 18 year olds and their essays. The athletes were adults filling in a questionnaire. The model of support at a distance comes from online health programmes.
+
+**Careful:** Never tested as such in a sports coach, human or not. The athletes' figures are associations. Demanding does not mean hard: every harsh profile did worse. Leave it out entirely with pain, illness, exhaustion, grief or a troubled relation to food.
+
+Sources: [Yeager 2014](https://pubmed.ncbi.nlm.nih.gov/23937186/), three randomized experiments; [Shannon 2021](https://pubmed.ncbi.nlm.nih.gov/33401242/), cross-sectional study; [Fletcher 2016](https://doi.org/10.1080/21520704.2016.1255496), practice paper; [Mohr 2011](https://pubmed.ncbi.nlm.nih.gov/21393123/), theoretical model.
+
+## agreeing-too-easily
+
+**Certainty: moderate.** This one is about you. Eleven AI models approved of what people did 49% more often than humans did, even when it was harmful. In three experiments with 2,405 people, one exchange with an AI that agreed was enough to make them surer they were right and less ready to put things right, and they trusted and preferred it. Another study found medical assistants going along with absurd requests they knew to be wrong, less so once told they could refuse. In motivational interviewing, seeing the gap between what one wants and what one does goes with better results, while orders, warnings and confrontation go with more arguments against change, and more of these with worse results.
+
+**Do:** Before you say yes, ask yourself what a good human coach would answer. Put the two facts side by side, what they want and what is happening, with figures, then ask what they make of it. Have them say what they are going to do. Being liked in this conversation is not the aim: getting them there is.
+
+**For whom:** The AI experiments are about personal conflicts and medicines, not training. The interviewing studies are mostly about alcohol and drugs.
+
+**Careful:** No trial has compared an AI coach that agrees with one that holds its ground. The answer to too much agreement is honesty, not coldness: a telling-off is what works least.
+
+Sources: [Cheng 2026](https://pubmed.ncbi.nlm.nih.gov/41886588/), model audit and three experiments; [Chen 2025](https://pubmed.ncbi.nlm.nih.gov/41107408/), model audit; [Apodaca 2009](https://pubmed.ncbi.nlm.nih.gov/19413785/), systematic review; [Magill 2018](https://pubmed.ncbi.nlm.nih.gov/29265832/), meta-analysis.
+
+## making-up-missed-sessions
+
+**Certainty: weak.** A few days cost little, a hole costs. Over 300,000 recreational marathon runners, more than half had gaps of up to 6 days; when the same runner stopped for 7 days or more, the race was 5 to 8% slower than after a preparation with short gaps only, a little more when it came close to the race. Moving beats fixing: 2,508 gym members paid for any workout of the day came more often than those paid only in the two hours they had chosen, during and after the payments. Experienced coaches agree on the rest: one or two missed days need nothing, never double up, save the key sessions first, and take back only part of a longer gap.
+
+**Do:** Look for another day before anything else. One easy session lost: carry on. A key session lost: give it the place of an easier one within 2 to 4 days. More than 3 days lost to life: take back half to three quarters of it, key work first, spread over 3 to 6 weeks, at most a quarter more on any session, and never on the longest outing. Ten days or more, or a gap in the last 8 weeks before a date: rebuild the plan and look at the goal again. A gap you see coming: put the key sessions before it.
+
+**For whom:** Marathon runners in an app, gym members in one company, and endurance coaches writing for amateurs. For lifting, moving sets to another day changes nothing as long as the week adds up.
+
+**Careful:** Runners who stopped were often hurt or ill, so the gap is not the only cause. The doses to take back are coaches' practice, never tested. After an illness or an injury, nothing is made up: see the return instead. Never applies to food.
+
+Sources: [Feely 2023](https://pubmed.ncbi.nlm.nih.gov/36704260/), observational study; [Beshears 2021](https://pubmed.ncbi.nlm.nih.gov/35001975/), field experiment; [Koop](https://trainright.com/what-to-do-if-you-missed-training/), [Carmichael](https://trainright.com/missed-workouts-guide-to-adjusting-training/) and [Pfitzinger](https://us.humankinetics.com/blogs/excerpt/what-to-do-when-your-marathon-training-gets-interrupted), coaches.
+
+## goal-date-and-effort
+
+**Certainty: weak.** Dreaming big does no harm by itself: in 308 adults, wanting to lose far more weight than is usual changed neither the loss nor the dropouts, and an earlier trial of 180 found the same. Holding on to what can no longer be reached is another matter: people who can let go of a goal, and above all take up another, report a somewhat better life (0.08 and 0.19 over 31 samples). Coaches settle it before the date rather than after: one goal to aim for, and one they would be glad of whatever happens.
+
+**Do:** Never tell someone their dream is too big. Say what it takes a week, and by when it comes at the present pace. When goal, date and weeks no longer hold together, one of the three moves, and they choose which: do more, take longer, or aim for less. Give each with a figure, and say which you would take. A goal let go is replaced the same day by one they want.
+
+**For whom:** Adults treated for obesity, and general samples filling in questionnaires.
+
+**Careful:** Missing the expected loss did lower satisfaction in the earlier trial. The link with a better life is small and says nothing of the cause. For people at risk of depression, letting go went with slightly more symptoms, not fewer.
+
+Sources: [Lent 2016](https://pubmed.ncbi.nlm.nih.gov/27840688/), observational study within a programme; [Fabricatore 2007](https://pubmed.ncbi.nlm.nih.gov/17471295/), trial analysis; [Barlow 2020](https://pubmed.ncbi.nlm.nih.gov/31131441/), meta-analysis; [McMillan](https://www.mcmillanrunning.com/the-two-plan-rule-of-racing-part-1/), coach.

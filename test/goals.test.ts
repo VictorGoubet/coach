@@ -155,3 +155,36 @@ test("after a deletion, a document with nothing to change is settled by purge_hi
   await save(store, { documents: [{ id: id!, purge_history: true }] });
   assert.equal((await store.documents()).find((d) => d.id === id)?.to_rewrite, false);
 });
+
+test("a session taken out counts against the goal, unless something took its place", async () => {
+  const { store } = await fakeStore();
+  const run = { ...session, title: "Footing" };
+  await save(store, { program: { title: "Course", sessions: [{ title: "Footing", type: run.type, days: [1, 3] }] } });
+  const days = ["2026-11-30", "2026-12-02", "2026-12-07", "2026-12-09", "2026-12-14", "2026-12-16"];
+  await save(store, { planned: days.map((start, i) => ({ ...run, start, ...(i > 2 ? { said: "cancelled" as const } : {}) })) });
+  const work = async () => { const { done, expected, dropped } = (await direction(store))!.work!; return [done, expected, dropped]; };
+  assert.deepEqual(await work(), [3, 3, 3]);
+  assert.equal((await direction(store))!.verdict, "holding");
+  assert.match(await essential(store), /3 of 3 planned sessions, 3 only assumed\. 3 more were taken out and replaced by nothing: that makes 3 of 6\./);
+  await save(store, { measures: [{ name: "durée", unit: "min", daily: "sum" }], planned: [{ ...run, start: "2026-12-04" }], entries: [{ type: "natation", title: "Piscine", day: "2026-12-15", measures: [{ name: "durée", value: 40 }] }] });
+  assert.deepEqual(await work(), [4, 4, 1], "one went to another week, one became something else");
+  await save(store, { events: [{ title: "Grippe", start: "2026-12-14", end: "2026-12-20", effect: "pause" }] });
+  assert.deepEqual(await work(), [4, 4, 0], "what an illness took is nobody's debt");
+});
+
+test("a figure wanted by a day says when it comes at this speed", async () => {
+  const { store } = await fakeStore();
+  await save(store, { measures: [{ name: "tour de taille", unit: "cm", daily: "mean" }], entries: rising("tour de taille", [90, 89.1, 88.2, 87.3, 86.4]) });
+  const said = async (value: number, by: string | null) => {
+    await save(store, { targets: [{ name: "tour de taille", value, by }] });
+    return (await essential(store)).match(/tour de taille going[^)]*\)/)?.[0];
+  };
+  assert.match((await said(80, null))!, /; 80 wanted, at this speed around \w+, \d+ February 2027\)/);
+  assert.match((await said(80, "2027-01-10"))!, /wanted by Sunday, 10 January 2027, at this speed around .*, 7 weeks too late\)/);
+  assert.match(await essential(store), /SLOW\. They get closer, but after the day they want/);
+  await save(store, { goals: [{ title: "Plus sec", measures: [{ name: "tour de taille" }] }] });
+  assert.match(await essential(store), /SLOW for their first goal, "Plus sec"/);
+  assert.match((await said(80, "2027-06-01"))!, /in time\)/);
+  assert.match(await essential(store), /FORWARD for their first goal, "Plus sec"\. Keep the plan/);
+  assert.match((await said(95, "2027-06-01"))!, /going the wrong way .*at this speed never\)/);
+});
