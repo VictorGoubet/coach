@@ -46,7 +46,7 @@ export async function save(store: Store, input: SaveInput, author: Author = "coa
     await settleMessages(w, s);
     const { moved } = await lay(store);
     if (result.planned_changed) result.planned_changed = [...new Set([...result.planned_changed, ...moved])];
-    const saved = { save: w.id, ...result, ...(morning ? { morning: morning.id, moments: inOrderOf(s, later, result.moments, morning.moments) } : {}) };
+    const saved = { save: w.id, ...result, ...(morning ? { morning: morning.id, moments: inOrderOf(s, later, result.moments, morning.moments), ...(result.choices || morning.choices ? { choices: { ...result.choices, ...morning.choices } } : {}) } : {}) };
     await close(w, saved);
     return { ...saved, ...(await helps(w, s, [...saved.moments])), ...Object.fromEntries(w.tell) };
   });
@@ -84,19 +84,22 @@ async function refuseReview(store: Store, { routines }: Save): Promise<void> {
 }
 
 /** The review is a write of its own, so that putting back what it changed undoes nothing else. */
-async function writeReview(store: Store, author: Author, s: Save, later: Save["moments"], told: Write["tell"]): Promise<{ id: number; moments: number[][] }> {
+async function writeReview(store: Store, author: Author, s: Save, later: Save["moments"], told: Write["tell"]): Promise<{ id: number; moments: number[][]; choices: Result["choices"] }> {
   const w = await begin(store, author);
   w.tell = told;
   for (const n of s.notes) if (ofDay(n) && n.text) await noteOfDay(w, ofDay(n)!, n.text);
-  const moments = await inOrder(later, async (m) => (await saveMoment(w, m as MomentInput)).map((x) => x.id));
+  // Before the day begins, a figure of today is what to expect of it.
+  const saved = await inOrder(later as MomentInput[], (m) => saveMoment(w, m.figures && !m.status && !m.choose ? { ...m, status: "planned" } : m));
   await close(w, { morning: w.id });
-  return { id: w.id, moments };
+  return { id: w.id, moments: saved.map((all) => all.map((x) => x.id)), choices: choicesOf(saved.flat()) };
 }
 /** The numbers in the order they were asked, whichever write made them. */
 function inOrderOf(s: Save, later: Save["moments"], now: number[], then: number[][]): number[] {
   const [first, second] = [[...now], [...then]];
   return s.moments.flatMap((m) => (later.includes(m) ? second.shift()! : first.splice(0, "ids" in m && m.ids ? m.ids.length : (m as MomentInput).repeat_weeks ?? 1)));
 }
+
+const choicesOf = (saved: Saved[]): Record<number, number[]> | undefined => (saved.some((m) => m.options) ? Object.fromEntries(saved.flatMap((m) => (m.options ? [[m.id, m.options]] : []))) : undefined);
 
 interface Result {
   moments: number[];
@@ -125,8 +128,9 @@ async function write(w: Write, s: Save): Promise<Result> {
   }
   await routines(true);
   for (const m of saved) if (m.unsettled) tell(w, "unsettled", m.id);
+  const choices = choicesOf(saved);
   return {
-    moments: saved.map((m) => m.id), ...(notes.length ? { notes } : {}), ...(saved.some((m) => m.options) ? { choices: Object.fromEntries(saved.flatMap((m) => (m.options ? [[m.id, m.options]] : []))) } : {}),
+    moments: saved.map((m) => m.id), ...(notes.length ? { notes } : {}), ...(choices ? { choices } : {}),
     ...(s.routines.length ? { planned_changed: [...new Set(changed)] } : {}),
   };
 }

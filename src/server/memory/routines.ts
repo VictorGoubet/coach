@@ -58,6 +58,7 @@ export async function saveRoutine(w: Write, input: RoutineInput, why = input.why
   const id = await newVersion(w, old, { ...next, why: say() }, Boolean(input.later_only));
   if (!isDeepStrictEqual(steps, before)) await writeSteps(w, "routine", id, steps);
   await putFigures(w, { routine: id }, figures, "planned");
+  if (input.later_only) await keepLaid(w, old.id);
   const changed = input.later_only ? [] : await follow(w, old, id, next, input);
   if (input.purge_history) await purgeWords(w, (await w.store.routines()).find((r) => r.id === id)!);
   return changed;
@@ -109,6 +110,11 @@ async function newVersion(w: Write, old: RoutineRow, next: Content & { why: stri
   await w.db.all("INSERT INTO value (measure, of, routine, part, value, low, high, trust) SELECT measure, of, ?::int, part, value, low, high, trust FROM value WHERE routine = ? ORDER BY id", id, old.id);
   await set(w, "routine", old.id, { to_day: addDays(w.today, -1) });
   return id;
+}
+
+/** Those the program already laid stay as they are, as if someone had asked for it: only later ones follow. */
+async function keepLaid(w: Write, routine: number): Promise<void> {
+  for (const { id } of await w.db.all<{ id: number }>(`SELECT id FROM moment m WHERE routine = ? AND ${LAID} AND end_day >= ? ORDER BY id`, routine, w.today)) await log(w, "moment", id);
 }
 
 /** Those to come that someone changed are of the session as it is now. The others are laid again. The ones with exercises of their own take the same change, when it speaks of one of theirs. */

@@ -7,7 +7,7 @@ import { codeOf, unwanted, wordOf } from "../data/vocabulary.ts";
 import { reword } from "../data/words.ts";
 import { only } from "../page/layout.ts";
 import { type ForgetInput, parseForget } from "./grammar.ts";
-import { type Thing, USED } from "./history.ts";
+import { type Thing, USED, relabel } from "./history.ts";
 import { emptied } from "./moments.ts";
 
 interface Forgotten {
@@ -25,9 +25,12 @@ export async function forget(store: Store, input: ForgetInput): Promise<Forgotte
     const [messages, flagged, days, related] = [new Set(f.messages), new Set<number>(), [] as string[], [] as Forgotten["from_the_same_words"]];
     const hadPhotos = (await store.photos()).length > 0;
     const names = await namesUsed(store, f);
+    const photos = new Set(f.photos);
+    for (const id of f.moments) await store.mustExist("moment", id, "Moment");
+    const moments = await withAbsorbed(store, f.moments);
+    for (const id of moments) for (const m of await store.linkedMessages("moment", id)) messages.add(m.id);
     for (const id of f.moments) {
-      await store.mustExist("moment", id, "Moment");
-      for (const m of await store.linkedMessages("moment", id)) messages.add(m.id);
+      for (const p of await db.all<{ id: number }>("SELECT id FROM photo WHERE moment = ?", id)) photos.add(p.id);
       const row = (await db.get<{ start_day: string; end_day: string | null; done_on: string | null }>("SELECT start_day, end_day, done_on FROM moment WHERE id = ?", id))!;
       days.push(row.done_on ?? row.start_day, ...(row.end_day ? [row.end_day] : []));
       await forgetMoment(store, id);
@@ -53,9 +56,9 @@ export async function forget(store: Store, input: ForgetInput): Promise<Forgotte
       await db.all("UPDATE save SET result = NULL WHERE id IN (SELECT unnest(saves) FROM message WHERE id = ?)", id);
       await db.all("DELETE FROM message WHERE id = ?", id);
     }
-    await forgetHistory(store, "moment", f.moments);
+    await forgetHistory(store, "moment", moments);
     await forgetHistory(store, "note", f.notes);
-    await forgetHistory(store, "photo", f.photos);
+    await forgetHistory(store, "photo", [...photos]);
     for (const l of f.labels) await forgetLabel(store, l);
     await forgetNames(store, names);
     await forgetReviews(store);
@@ -71,6 +74,16 @@ export async function forget(store: Store, input: ForgetInput): Promise<Forgotte
       reminder: "Look for the erased words with search too: another text may repeat them. A note or a session of the program that does: write it again with `purge_history: true`, which erases its older versions.",
     };
   });
+}
+
+/** With those that became one with them: what they said is kept where they were erased. */
+async function withAbsorbed({ db }: Store, ids: number[]): Promise<number[]> {
+  const all = [...ids];
+  for (let more = ids; more.length; all.push(...more))
+    more = (await db.all<{ ref: number }>(
+      `SELECT DISTINCT c.ref FROM change c WHERE c.kind = 'moment' AND c.ref NOT IN (${all.join(", ")}) AND NOT EXISTS (SELECT 1 FROM moment m WHERE m.id = c.ref) AND c.save IN (SELECT save FROM change WHERE kind = 'moment' AND ref IN (${more.join(", ")})) ORDER BY c.ref`,
+    )).map((c) => c.ref);
+  return all;
 }
 
 const titleOf = async (store: Store, kind: Thing, id: number): Promise<string | undefined> =>
@@ -128,6 +141,7 @@ async function forgetLabel(store: Store, { kind, name, of }: { kind: string; nam
     for (const table of ["step WHERE thing", "tag WHERE label"]) await db.all(`DELETE FROM ${table} = ?`, found.id);
     if (await db.get(`SELECT 1 FROM label WHERE id = ? AND ${USED}`, found.id)) throw new UserError(`"${found.name}" is what some moments, notes or sessions are. Forget these first.`);
     await db.all("DELETE FROM label WHERE id = ?", found.id);
+    await relabel(db, found.id, null);
     return forgetHistory(store, "label", [found.id]);
   }
   const about = of === undefined ? undefined : labels.all.find((l) => l.kind !== "measure" && labels.find(l.kind, of) === l);
@@ -136,8 +150,10 @@ async function forgetLabel(store: Store, { kind, name, of }: { kind: string; nam
   for (const subject of subjects) for (const n of namesOf(found)) await db.all("INSERT INTO seen (uid, sorted) VALUES (?, true) ON CONFLICT DO NOTHING", unwanted({ name: n, subject }));
   if (!about) {
     await db.all("DELETE FROM label WHERE id = ?", found.id);
+    await relabel(db, found.id, null);
     return forgetHistory(store, "label", [found.id]);
   }
+  await relabel(db, found.id, null, (row, owner) => row.of === about.id || (row.of === null && owner.type === about.id));
   await db.all("DELETE FROM value v USING moment m WHERE m.id = v.moment AND v.measure = ? AND v.of IS NULL AND m.type = ?", found.id, about.id);
   await db.all("DELETE FROM value WHERE measure = ? AND of = ?", found.id, about.id);
   await db.all("DELETE FROM target WHERE measure = ? AND of = ?", found.id, about.id);

@@ -106,13 +106,13 @@ Everything is optional, and all of it goes through or none:
 | `title`, `text` | Its own name if it has one, and what they said of it |
 | `day`, or `start` and `end`; `time` | Today otherwise. `start` and `end` when it lasts, or can take place any day between them. `end: null` while nobody knows |
 | `status` | `done` for today and before, `planned` for later, without a word from you. Say it for the rest: `planned` today, `missed`, `cancelled` |
-| `figures` | `{ "distance": 8 }`. `[400, 600]` is an estimate, or a range when it is planned. `null` takes it back |
+| `figures` | `{ "distance": 8 }`. `[400, 600]` is an estimate, or a range when it is planned. `null` takes it back. Of a session still ahead, they are what to expect of it; of the one of today that is not done yet, add `status: "planned"` |
 | `of` | Figures of what is in it: an exercise, a dish, a part of the body. `{ "squat": { "sets": 4, "reps": 8, "load": 80 } }`, `reps` being those of each set. A list of them when sets or laps differ. No `unit` here: a length or a time is a measure, `{ "crawl": { "sets": 10, "distance": 0.1 } }`. `null` takes it out |
 | `tags` | What else to find it by, any kind: `{ "chaussures": ["les bleues"], "effort": ["easy"] }` |
 | `aim`, `how`, `steps`, `why`, `optional`, `choices`, `repeat_weeks` | For what is planned, see "The program" |
 | `effect`, `back_on`, `ask` | For an event, see "Events and feelings" |
 
-With `id`, only the given fields change; `ids` changes several at once. `remove: true` takes it out. Planned then told is the same moment: `{ "id": 12, "text": "...", "figures": {...} }` makes it done.
+With `id`, only the given fields change; `ids` changes several at once. `remove: true` takes it out. Planned then told is the same moment: `{ "id": 12, "text": "...", "figures": {...} }` makes it done, on the `day` you give when it was not the one planned.
 
 - **Names are free**, but stay consistent: look at `list` with `labels` before you make one up. When `save` answers `close_names`, it is often the same thing twice: `merge`.
 - **A new measure** is said in the same save: `"labels": [{ "kind": "measure", "name": "blocs réussis", "unit": "", "daily": "sum" }]`. Everything else makes itself the first time you name it.
@@ -214,7 +214,7 @@ happens. Sport shows them apart, "Week" and "Program", so each change goes in th
 |---|---|
 | "I'm away until Thursday", "it's Christmas", "crazy week" | **This week only**, each session by its number: those that count move before or after, with another `day` and its `why`, a short one stays where they are, and out of the week comes last, with `status: "cancelled"` |
 | "My foot hurts, not today" | **This week only**: what does not hurt, another day, or out of the week |
-| "I'd rather do it on Sunday", "only 20 minutes" | **This week only**: `day`, `figures` or `steps`, with `why`. Nothing is late |
+| "I'd rather do it on Sunday", "only 20 minutes" | **This week only**: `day`, `figures` or `steps`, with `why`, and `status: "planned"` when it is for today. Nothing is late |
 | "I'm off for ten days", an injury that lasts | An `event`, then each session it covers, **and the return**: lighter if the body needs it, what is worth taking back, then the program again |
 | "Fridays never work any more", "I want to run a half marathon in spring", progress, a plan that stalls | **The program**, once they agree, with its own `why`. The weeks to come follow |
 
@@ -232,7 +232,7 @@ happens. Sport shows them apart, "Week" and "Program", so each change goes in th
         "steps": [{ "name": "crawl", "sets": 10, "reps": 200, "unit": "m", "effort": "tu peux parler" }] },
       { "if": "elle fait mal", "activity": "repos" }] }]
 
-Their page shows them all, and `save` gives each its own number. Once you know, `{ "id": 52, "choose": true }` on the one they took: it becomes the session, or takes it out of the week if it is a rest. Until then it counts as nothing.
+Their page shows them all, and `save` gives each its own number. Once you know, `{ "id": 52, "choose": true }` on the one they took: it becomes the session, with what they told of it if you add it there, or takes it out of the week if it is a rest. Until then it counts as nothing.
 
 **Changing one exercise** never sends the whole list again: `steps` then names what changes. `null` removes one, a new name adds one (`after` says where), `instead_of` puts it in the place of another. A name can also be one of an `or`: only that one changes.
 

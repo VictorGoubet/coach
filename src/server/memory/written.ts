@@ -77,7 +77,7 @@ export class Written {
   /** By the name of the exercise, the dish or the part of the body, set by set when they differ. */
   private of(rows: FigureRow[]): Record<string, unknown> {
     const detail = (all: FigureRow[]) => {
-      const named = Object.fromEntries(all.map((v) => [DOSE[this.labels.get(v.measure).code ?? ""] ?? this.labels.get(v.measure).name, amountOf(v)]));
+      const named = Object.fromEntries(all.filter((v) => !this.reader.oneSet(v)).map((v) => [DOSE[this.labels.get(v.measure).code ?? ""] ?? this.labels.get(v.measure).name, amountOf(v)]));
       return named.reps !== undefined && typeof named.sets === "number" && named.sets > 1 ? { ...named, reps: each(named.reps, named.sets) } : named;
     };
     return Object.fromEntries([...Map.groupBy(rows, (v) => v.of!)].map(([of, all]) => {

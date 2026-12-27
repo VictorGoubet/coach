@@ -1,6 +1,7 @@
 import type { Db } from "../data/db.ts";
 import type { Labels } from "../data/labels.ts";
 import type { Row } from "../data/load.ts";
+import { LAID } from "../data/moments.ts";
 import { UserError } from "../data/schemas.ts";
 import type { Store } from "../data/store.ts";
 import { reword } from "../data/words.ts";
@@ -67,6 +68,28 @@ export async function purge(w: Write, kind: Thing, ids: number[]): Promise<void>
   await w.db.all(`UPDATE change SET was = '{}' WHERE save = ? AND was IS NOT NULL AND ${about}`, w.id, kind);
 }
 
+/** The columns that name a label, in the rows that belong to something and in the things themselves. */
+const NAMES = { value: ["measure", "of"], target: ["measure", "of"], step: ["thing"], tag: ["label"], label_in: ["label", "parent"], moment: ["type"], routine: ["type"], note: ["topic"] } as const;
+/** What was kept of the past follows a name that became another one, or loses what a forgotten one said. */
+export async function relabel(db: Db, from: number, into: number | null, about: (row: Row, owner: Row) => boolean = () => true): Promise<void> {
+  const parts = Object.entries(NAMES);
+  const holds = parts.flatMap(([part, names]) => names.flatMap((name) => [`was @> '{"${part}": [{"${name}": ${from}}]}'`, `(kind = '${part}' AND was @> '{"row": {"${name}": ${from}}}')`]));
+  for (const { id, save, kind, was } of await db.all<{ id: number; save: number; kind: string; was: Was }>(`SELECT id, save, kind, was FROM change WHERE ${holds.join(" OR ")}`)) {
+    const names = (part: string, row: Row) => (NAMES[part as keyof typeof NAMES] as readonly string[] | undefined)?.filter((name) => row[name] === from) ?? [];
+    const follow = (part: string, row: Row): Row => ({ ...row, ...Object.fromEntries(names(part, row).map((name) => [name, into])) });
+    if (into === null && names(kind, was.row).length && about(was.row, was.row)) {
+      await db.all("UPDATE save SET result = NULL, hash = NULL WHERE id = ?", save);
+      await db.all("DELETE FROM change WHERE id = ?", id);
+      continue;
+    }
+    const kept = Object.fromEntries(parts.flatMap(([part]) => {
+      const rows = was[part as keyof Was] as Row[] | undefined;
+      return rows ? [[part, into === null ? rows.filter((row) => !names(part, row).length || !about(row, was.row)) : rows.map((row) => follow(part, row))]] : [];
+    }));
+    await db.all("UPDATE change SET was = ?::jsonb WHERE id = ?", JSON.stringify({ ...was, ...kept, row: into === null ? was.row : follow(kind, was.row) }), id);
+  }
+}
+
 /** For what cannot be put back: the write is remembered, and never undone. */
 export async function final(w: Write, kind: Thing, id: number): Promise<void> {
   w.touched.push({ kind, id });
@@ -109,6 +132,16 @@ export async function close({ db, id, author, touched }: Write, result: object |
 
 /** Puts back all that a write touched, as it was, and its messages wait again. Refused when one of these things changed since. */
 export async function undo(store: Store, id: number): Promise<void> {
+  try {
+    await putBack(store, id);
+  } catch (error) {
+    // The database refuses a name taken twice, and a link to what is gone.
+    if (!/^23/.test(String((error as { code?: unknown }).code))) throw error;
+    throw new UserError(`Write ${id} cannot be undone: something took its place since, or what it named is gone. Change it by hand.`, 409);
+  }
+}
+
+async function putBack(store: Store, id: number): Promise<void> {
   const { db } = store;
   const save = await db.get<{ undone: boolean; answered: boolean }>("SELECT undone, result IS NOT NULL AS answered FROM save WHERE id = ?", id);
   if (!save) throw new UserError(`Write ${id} does not exist.`, 404);
@@ -124,6 +157,8 @@ export async function undo(store: Store, id: number): Promise<void> {
   for (const { kind, ref, was } of kept) for (const part of PARTS[kind]) if (was[part]) await db.all(`DELETE FROM ${part} WHERE ${mine(kind, part, "?")}`, ref);
   for (const kind of THINGS.toReversed()) {
     const made = changes.filter((c) => c.kind === kind && c.was === null).map((c) => c.ref);
+    // A session keeps its place in the program of before, or its title when there was none.
+    if (kind === "routine" && made.length) await db.all(`UPDATE moment m SET routine = r.was, title = CASE WHEN r.was IS NULL AND NOT ${LAID} THEN coalesce(m.title, r.title) ELSE m.title END FROM routine r WHERE r.id = m.routine AND r.id IN (${made.join(", ")})`);
     // The review of a morning took place, even once what it changed is put back.
     const but = kind === "label" ? `AND NOT ${USED}` : kind === "note" ? "AND topic NOT IN (SELECT id FROM label WHERE kind = 'topic' AND code IN ('morning', 'idea'))" : "";
     if (made.length) await db.all(`DELETE FROM ${kind} WHERE id IN (${made.join(", ")}) ${but}`);

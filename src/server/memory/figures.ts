@@ -79,8 +79,10 @@ export async function putDetail(w: Write, { moment, day = null }: { moment: numb
     await move(w, moment, was, of);
   }
   if (Array.isArray(detail)) await w.db.all("DELETE FROM value WHERE moment = ? AND of = ? AND trust <> 'planned' AND day IS NOT DISTINCT FROM ?", moment, of.id, day);
-  for (const [i, { gear: _gear, instead_of: _from, reps, ...figures }] of all.entries()) {
+  for (const [i, { gear: _gear, instead_of: _from, reps, ...given }] of all.entries()) {
     const part = Array.isArray(detail) ? i + 1 : null;
+    // Each line of a list is a set, unless it says how many.
+    const figures = part !== null && of.kind === "exercise" && !("sets" in given) && (reps !== undefined || "load" in given) ? { sets: 1, ...given } : given;
     const owner = { moment, day, of: of.id };
     for (const [key, amount] of Object.entries(figures) as [string, Amount][]) await putOne(w, owner, await measure(w, DOSE[key] ?? key), amount, "told", part);
     if (typeof reps === "number" || Array.isArray(reps)) {
@@ -110,9 +112,11 @@ export async function dishesOf(w: Write, moment: number): Promise<Map<number, Su
 export async function putDish(w: Write, moment: number, name: string, given: Detail | Detail[] | null): Promise<void> {
   if (given === null) return void (await putDetail(w, { moment }, name, null, "dish"));
   if (Array.isArray(given)) throw new UserError(`"${name}": say how many \`portions\` they had, in one go.`);
-  const { portions = 1, ...figures } = given as Record<string, Amount>;
+  const { portions: said, ...figures } = given as Record<string, Amount>;
   const labels = await known(w);
   const dish = labels.find("dish", name);
+  const had = dish && (await valuesOf(w, moment, dish.id)).find((v) => labels.get(v.measure).code === "portions");
+  const portions: Amount = said ?? (had ? (had.low === null || had.high === null ? had.value : [had.low, had.high]) : 1);
   const worth = dish ? await w.db.all<Value>("SELECT id, measure, of, part, value, low, high, trust FROM value WHERE of = ? AND num_nonnulls(moment, routine, day) = 0 ORDER BY id", dish.id) : [];
   if (!dish && !Object.keys(figures).length)
     throw new UserError(`No dish is called "${name}". There are: ${labels.ofKind("dish").map((d) => d.name).join(", ") || "none"}. Give what it was worth, { "calories": [low, high] }, or declare it in \`labels\`, in the same save.`);

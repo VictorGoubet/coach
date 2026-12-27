@@ -8,7 +8,7 @@ import { kindOf, near, same } from "../training/names.ts";
 import { closePictures } from "../training/pictures.ts";
 import { putFigures } from "./figures.ts";
 import type { LabelInput } from "./grammar.ts";
-import { USED, type Write, add, erase, final, log, put, set } from "./history.ts";
+import { USED, type Write, add, erase, final, log, put, relabel, set } from "./history.ts";
 
 type Given = Partial<Pick<Label, "code" | "aliases" | "area" | "unit" | "daily" | "card">> & { in?: Label[] };
 
@@ -174,6 +174,7 @@ export async function saveLabel(w: Write, input: LabelInput): Promise<void> {
   await set(w, "label", label.id, {
     name: title, key: normal(title), aliases: [...new Set(aliases)].filter((a) => normal(a) !== normal(title)), card, area: input.area === undefined ? label.area : input.area, ...(input.daily ? { daily: input.daily } : {}),
   });
+  if (kind === "measure" && title !== label.name) await inLayouts(w, (n) => (normal(n) === label.key ? title : n));
   if (input.in) await inside(w, label, input.in);
   if (input.figures) await putFigures(w, { of: label.id }, input.figures, "estimated");
   for (const other of input.merge ?? []) await merge(w, kind, other, label.id);
@@ -217,6 +218,8 @@ async function merge(w: Write, kind: Kind, name: string, into: number): Promise<
   if (!from || from.id === into) throw new UserError(`Cannot merge: no other ${kind} is called "${name}".`);
   if (from.unit !== kept.unit) throw new UserError(`Cannot merge: different units (${from.unit}, ${kept.unit}).`);
   await final(w, "label", into);
+  await relabel(w.db, from.id, into);
+  await w.db.all("DELETE FROM change WHERE kind = 'label' AND ref = ? AND was IS NOT NULL", from.id);
   for (const [table, column] of [["value", "measure"], ["value", "of"], ["moment", "type"], ["routine", "type"], ["step", "thing"], ["note", "topic"]] as const) await w.db.all(`UPDATE ${table} SET ${column} = ? WHERE ${column} = ?`, into, from.id);
   for (const column of ["measure", "of"] as const)
     await w.db.all(`UPDATE target t SET ${column} = ? WHERE ${column} = ? AND NOT EXISTS (SELECT 1 FROM target o WHERE o.goal IS NOT DISTINCT FROM t.goal AND o.per IS NOT DISTINCT FROM t.per AND o.measure = ${column === "measure" ? "?" : "t.measure"} AND o.of IS NOT DISTINCT FROM ${column === "of" ? "?" : "t.of"})`, into, from.id, into);

@@ -160,3 +160,40 @@ test("The first request of the day lays what is missing, whatever it asks", asyn
   assert.deepEqual(items.map((x) => x.start), ["2027-01-11", "2027-01-14"]);
   assert.deepEqual((await days()).slice(4), ["Haut 18", "Haut 21"]);
 });
+
+test("Undoing the program takes away its places, and leaves what was done with its name", async () => {
+  const { days, on, write, rows } = await decided([]);
+  const made = await write({ routines: [HAUT] });
+  assert.equal((await days()).length, 4);
+  await write({ moments: [{ routine: "Haut", text: "Bien." }] });
+  await write({ undo: made.save });
+  on("2027-01-12");
+  assert.deepEqual((await rows()).map((r) => [r.title, r.status]), [["Haut", "done"]]);
+});
+
+test("Undoing a change of the program leaves a session done since to the one of before", async () => {
+  const { store, on, write } = await decided([HAUT]);
+  on("2027-01-05");
+  const changed = await write({ routines: [{ title: "Haut", figures: { durée: 45 }, why: "Plus court." }] });
+  on("2027-01-07");
+  await write({ moments: [{ routine: "Haut", text: "Bien." }] });
+  await write({ undo: changed.save });
+  assert.deepEqual((await store.planned("2027-01-07", "2027-01-07")).map((p) => [p.title, p.state, p.agreed?.duration]), [["Haut", "done", "1 h"]]);
+});
+
+test("Told the day the program is made, a session is not expected again", async () => {
+  const { days, write } = await decided([], { moments: [{ activity: "musculation", title: "Haut", figures: { durée: 60 } }] });
+  await write({ routines: [HAUT, { title: "Footing", activity: "course à pied", days: [1] }] });
+  assert.deepEqual(await days(), ["Footing 04", "Haut 07", "Haut 11", "Footing 11", "Haut 14"]);
+});
+
+test("`later_only` leaves the sessions already laid as they are", async () => {
+  const { store, on, write } = await decided([{ ...HAUT, steps: [{ name: "développé couché", sets: 4, reps: 8, load: 60 }] }]);
+  on("2027-01-05");
+  const said = await write({ routines: [{ title: "Haut", steps: { "développé couché": { load: 65 } }, later_only: true, why: "Tu passes 60 sans forcer." }] });
+  const loads = async (from: string, to: string) => (await store.planned(from, to)).map((p) => p.exercises[0]!.load);
+  assert.deepEqual([said.planned_changed, await loads("2027-01-04", "2027-01-17")], [[], [60, 60, 60, 60]]);
+  on("2027-01-12");
+  await layToday(store);
+  assert.deepEqual(await loads("2027-01-18", "2027-01-24"), [65, 65]);
+});

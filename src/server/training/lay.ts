@@ -1,5 +1,6 @@
 import { LAID, type RoutineRow, rootsOf } from "../data/moments.ts";
 import type { Store } from "../data/store.ts";
+import { normal } from "../data/vocabulary.ts";
 import { reword } from "../data/words.ts";
 import { addDays, diffDays, weekNumber, weekStart } from "../time.ts";
 
@@ -16,6 +17,12 @@ interface Held extends Place, Omit<Row, "routine" | "start_day" | "end_day"> {
   routine: number | null;
   /** Nobody touched it, and it is still to come. */
   free: boolean;
+}
+/** Something they did that no session of the program holds. */
+interface Told {
+  title: string;
+  type: number;
+  day: string;
 }
 interface Work {
   made: (Row & { slot: string })[];
@@ -63,9 +70,11 @@ const busy = ({ made, moved, gone }: Work) => made.length + moved.length + gone.
 async function workOf(store: Store): Promise<Work> {
   const work: Work = { made: [], moved: [], gone: [] };
   const [today, routines] = [await store.today(), await store.routines()];
-  if (!routines.length) return work;
   const mondays = Array.from({ length: WEEKS }, (_, i) => addDays(weekStart(today), 7 * i));
   const families = await heldIn(store, mondays, routines);
+  const told = await store.db.all<Told>(
+    "SELECT coalesce(m.title, l.name) AS title, m.type, coalesce(m.done_on, m.start_day) AS day FROM moment m JOIN label l ON l.id = m.type WHERE m.status = 'done' AND (NOT m.planned OR m.routine IS NULL) AND l.kind = 'activity' AND m.start_day >= ? ORDER BY m.id", mondays[0]!,
+  );
   const program = (await store.notesOn("program")).findLast((n) => !n.ended);
   const root = rootsOf(routines);
   for (const r of routines.filter((x) => x.from_day <= today && (x.to_day === null || x.to_day >= today))) {
@@ -75,7 +84,7 @@ async function workOf(store: Store): Promise<Work> {
       const key = `${root(r.id)}/${monday}`;
       const held = families.get(key) ?? [];
       families.delete(key);
-      settle(work, { r, key, held, places: placesOf(r, monday, from, program?.to_day ?? null), today });
+      settle(work, { r, key, held, places: placesOf(r, monday, from, program?.to_day ?? null), told, today });
     }
   }
   work.gone.push(...[...families.values()].flat().filter((m) => m.free).map((m) => m.id));
@@ -106,11 +115,17 @@ function placesOf({ days, times, every, turn }: RoutineRow, monday: string, from
 }
 
 /** Gives each place of a week to the closest moment that can hold it, then makes, moves or takes away the others. */
-function settle(work: Work, { r, key, held, places, today }: { r: RoutineRow; key: string; held: Held[]; places: Place[]; today: string }): void {
+function settle(work: Work, { r, key, held, places, told, today }: { r: RoutineRow; key: string; held: Held[]; places: Place[]; told: Told[]; today: string }): void {
   const taken = new Map<Held, Place>();
   const left = new Set(places);
   const pairs = held.flatMap((m) => places.filter((p) => !m.free || p.end >= today).map((p) => ({ m, p, far: apart(m, p) })));
   for (const { m, p } of pairs.toSorted((a, b) => a.far - b.far)) if (!taken.has(m) && left.delete(p)) taken.set(m, p);
+
+  // Told before the program held it: it is that session, and is not expected again.
+  for (const p of left) {
+    const it = told.findIndex((t) => t.day >= p.start && t.day <= p.end && (normal(t.title) === normal(r.title) || (p.start === p.end && t.type === r.type)));
+    if (it >= 0 && left.delete(p)) told.splice(it, 1);
+  }
 
   const row = (p: Place): Row => ({ routine: r.id, type: r.type, optional: r.optional, start_day: p.start, end_day: p.end });
   for (const m of held.filter((x) => x.free)) {

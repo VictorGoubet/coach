@@ -231,9 +231,11 @@ export class Reader {
     return {
       id: m.id, type: this.typeName(m.type), kind: this.labels.get(m.type).kind, title: m.name, day: m.on_day, end_day: !m.planned && end > m.on_day ? end : null, time: m.time, text: m.text,
       estimated: figures.some((v) => v.trust === "estimated"), planned: m.planned, auto: m.seen.some((s) => !s.sorted) ? "waiting" : m.seen.length && !m.text && !figures.some((v) => v.trust === "told" || v.trust === "estimated") ? "activity" : null,
-      measures: this.named([...figures, ...this.muscles(figures)], m.type),
+      measures: this.named([...figures.filter((v) => !this.oneSet(v)), ...this.muscles(figures)], m.type),
     };
   }
+  /** A line of its own is one set, which goes without saying. */
+  oneSet = (v: FigureRow): boolean => v.part !== null && v.value === 1 && this.labels.get(v.measure).code === "exercise_sets";
 
   event(m: MomentRow): LifeEvent {
     const about = [m.type, ...m.tags].map((id) => this.labels.get(id));

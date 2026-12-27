@@ -87,7 +87,8 @@ test("without a layout, anything stays readable: who each figure is about, set b
     ],
   }), "moments");
   const [, list, table] = (await shown(store, id!)).blocks;
-  assert.deepEqual(list, { type: "list", figures: [{ name: "duration", value: 60, unit: "min", low: null, high: null }] });
+  assert.ok(list?.type === "list");
+  assert.deepEqual(list.figures.map((f) => [f.name, f.value]), [["duration", 60], ["séries par muscle, cuisses", 2]], "each line is a set");
   assert.ok(table?.type === "table");
   assert.deepEqual(table.rows.map((r) => [r.subject, r.group, ...r.cells.map((c) => c?.value ?? null)]), [["squat", 1, 80, 8], ["squat", 2, 90, 5], ["bench", null, 60, null]]);
   assert.deepEqual((await cards(store))[0], [["duration", 60, "min"], ["charge max par exercice", 90, "kg"], ["repetitions", 13, ""]]);

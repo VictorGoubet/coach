@@ -5,7 +5,12 @@ import { list } from "../src/server/memory/list.ts";
 import { show } from "../src/server/memory/show.ts";
 import type { SaveInput } from "../src/server/memory/grammar.ts";
 import { save } from "../src/server/memory/save.ts";
-import { fakeStore } from "./helpers.ts";
+import type { Store } from "../src/server/data/store.ts";
+import { page } from "../src/server/page/page.ts";
+import { stats } from "../src/server/progress/stats.ts";
+import type { Activity } from "../src/server/data/model.ts";
+import { saveActivities } from "../src/server/sources/watch.ts";
+import { JPEG, fakeStore } from "./helpers.ts";
 
 type Answer = { save: number; moments: number[]; notes: number[]; choices: Record<number, number[]>; planned_changed: number[] } & Record<string, unknown>;
 
@@ -49,7 +54,8 @@ test("Sets that differ, in a sport nobody knew", async () => {
   const said = await write({ moments: [{ activity: "escalade", title: "Bloc en salle", figures: { "blocs réussis": 11, durée: 95 }, of: { "traction lestée": [{ load: 10, reps: 5 }, { load: 15, reps: 3 }] } }] });
   assert.deepEqual(await figures(said.moments[0]!), [
     [null, "blocs réussis", 11], [null, "durée", 95],
-    ["traction lestée", "charge max par exercice", 10, 1], ["traction lestée", "répétitions par exercice", 5, 1], ["traction lestée", "charge max par exercice", 15, 2], ["traction lestée", "répétitions par exercice", 3, 2],
+    ["traction lestée", "séries par exercice", 1, 1], ["traction lestée", "charge max par exercice", 10, 1], ["traction lestée", "répétitions par exercice", 5, 1],
+    ["traction lestée", "séries par exercice", 1, 2], ["traction lestée", "charge max par exercice", 15, 2], ["traction lestée", "répétitions par exercice", 3, 2],
   ]);
   assert.deepEqual(said.types_without_layout, ["escalade"]);
   const [entry] = await store.entriesById(said.moments);
@@ -66,6 +72,11 @@ test("A meal is worth the sum of its dishes, unless they gave the figure of all 
   // A portion corrected: the sum follows. The card corrected: a day that is over keeps what it was worth.
   await write({ moments: [{ id: id!, of: { curry: { portions: 1 } } }] });
   assert.deepEqual((await whole())[0], [null, "calories", [580, 820], "estimated"]);
+  await write({ moments: [{ id: id!, of: { curry: { portions: 2 } } }] });
+  await write({ moments: [{ id: id!, of: { curry: { protéines: 70 } } }] });
+  assert.deepEqual((await whole()).map(([, name, value]) => [name, value]), [["calories", [1080, 1520]], ["protéines", [70, 70]]], "one figure corrected keeps the portions");
+  await write({ moments: [{ id: id!, of: { curry: null } }] });
+  await write({ moments: [{ id: id!, of: { curry: { portions: 1 } } }] });
   await write({ labels: [{ kind: "dish", name: "curry", figures: { calories: 900 } }] });
   assert.deepEqual((await whole())[0], [null, "calories", [580, 820], "estimated"]);
   await write({ moments: [{ id: id!, figures: { calories: 1000 } }] });
@@ -293,4 +304,104 @@ test("What the tools show can be sent back: nothing changes", async () => {
     await write({ labels: [label] } as unknown as SaveInput);
   }
   assert.deepEqual(await all(), before);
+});
+
+test("Figures of a session still ahead are what to expect of it, and what they did of it is done today", async () => {
+  const { write, figures, store } = await started();
+  const [haut, footing] = await store.planned("2027-01-06", "2027-01-10");
+  await write({ moments: [{ id: footing!.id, figures: { distance: 5 }, why: "Peu de temps" }] });
+  assert.deepEqual([await figures(footing!.id), (await store.plannedById([footing!.id]))[0]!.state], [[[null, "distance", 5, "planned"]], "planned"]);
+  await write({ moments: [{ id: footing!.id, day: "2027-01-09", figures: { distance: 6 } }, { routine: "Haut du corps", text: "Dur mais bien." }] });
+  assert.deepEqual((await store.plannedById([footing!.id, haut!.id])).map((p) => [p.title, p.start, p.state]).toSorted(), [["Footing", "2027-01-09", "planned"], ["Haut du corps", "2027-01-06", "done"]]);
+  await write({ moments: [{ id: footing!.id, status: "done" }] });
+  assert.deepEqual(await distances(store), [["2027-01-06", 6]], "ahead of its day, it took place today");
+});
+
+test("The way it went comes with what they told of it, and a way can change one exercise of the program", async () => {
+  const { write, figures, store, row } = await started();
+  const [haut] = await store.planned("2027-01-06", "2027-01-06");
+  const said = await write({
+    moments: [{ id: haut!.id, choices: [{ if: "en forme", routine: "Haut du corps", steps: { "développé couché": { load: 70 } } }, { if: "mal à l'épaule", activity: "repos" }] }],
+    notes: [{ topic: "morning", text: "On verra ce soir." }],
+  });
+  const [strong] = said.choices[haut!.id]!;
+  await write({ moments: [{ id: strong!, choose: true, status: "done", text: "Super.", figures: { durée: 50 } }] });
+  assert.deepEqual([(await row(haut!.id))!.status, (await row(haut!.id))!.text, await figures(haut!.id)], ["done", "Super.", [[null, "durée", 50]]]);
+  assert.equal((await store.plannedById([haut!.id]))[0]!.exercises[0]!.load, 70);
+  await assert.rejects(write({ moments: [{ activity: "yoga", day: "2027-01-08", choices: [{ if: "a", activity: "yoga", steps: { chien: { sets: 2 } } }, { if: "b", activity: "repos" }] }] }), /follows no session of the program/);
+});
+
+test("A measure keeps its place in the ways to show an activity when it changes its name", async () => {
+  const { write, store } = await started();
+  await write({ labels: [{ kind: "activity", name: "escalade", card: { layout: { card: ["blocs réussis"], blocks: [{ type: "figures", measures: ["blocs réussis"] }] } } }] });
+  await write({ labels: [{ kind: "measure", name: "blocs réussis", rename: "blocs" }] });
+  assert.deepEqual((await store.labels()).find("activity", "escalade")!.card.layout, { card: ["blocs"], blocks: [{ type: "figures", measures: ["blocs"] }] });
+});
+
+test("What is forgotten leaves the past too, and what became something else follows it", async () => {
+  const { write, figures, store, everything } = await started();
+  const { moments: [kept] } = await write({ moments: [{ activity: "escalade", text: "Belle séance." }] });
+  const { moments: [twice] } = await write({ moments: [{ activity: "escalade", title: "Bis", text: "SECRET" }] });
+  await write({ moments: [{ id: kept!, absorb: [twice!] }] });
+  const photo = await store.addPhoto(JPEG, undefined, "LEGENDE");
+  await write({ photos: [{ id: photo.id, caption: "autre", moment: kept! }] });
+  await forget(store, { moments: [kept!] });
+  const { moments: [tape] } = await write({ moments: [{ log: "mensurations", figures: { poids: 87.654 } }] });
+  await write({ moments: [{ id: tape!, text: "Le matin." }] });
+  await forget(store, { labels: [{ kind: "measure", name: "poids" }] });
+  for (const word of ["SECRET", "LEGENDE", "87.654"]) assert.ok(!(await everything()).includes(word), word);
+
+  const { moments: [run] } = await write({ moments: [{ activity: "course à pied", figures: { distance: 8.125 } }] });
+  const later = await write({ moments: [{ id: run!, text: "Sous la pluie." }] });
+  await forget(store, { labels: [{ kind: "measure", name: "distance", of: "course à pied" }] });
+  await write({ undo: later.save });
+  assert.deepEqual(await figures(run!), [], "undoing something else does not bring it back");
+
+  const { moments: [lift] } = await write({ moments: [{ activity: "musculation", of: { "rowing barre": { load: 80 } } }] });
+  const said = await write({ moments: [{ id: lift!, text: "Lourd." }] });
+  await write({ labels: [{ kind: "exercise", name: "tirage buste penché" }] });
+  await write({ labels: [{ kind: "exercise", name: "tirage buste penché", merge: ["rowing barre"] }] });
+  await write({ undo: said.save });
+  assert.deepEqual(await figures(lift!), [["tirage buste penché", "charge max par exercice", 80]]);
+});
+
+test("Undoing is refused in words when something took the place since", async () => {
+  const { write, store } = await started();
+  const { notes: [hand] } = await write({ notes: [{ topic: "corps", title: "main", text: "gaucher" }] });
+  const ended = await write({ notes: [{ id: hand!, ended: true }] });
+  await write({ notes: [{ topic: "corps", title: "main", text: "droitier" }] });
+  await assert.rejects(write({ undo: ended.save }), /cannot be undone: something took its place since/);
+  const { moments: [head] } = await write({ moments: [{ activity: "natation", title: "Selon", day: "2027-01-08", choices: [{ if: "ok", activity: "natation", title: "2 km" }, { if: "mal", activity: "repos" }] }] });
+  const gone = await write({ moments: [{ id: head!, remove: true }] });
+  await write({ undo: gone.save });
+  assert.equal((await store.plannedById([head!]))[0]!.choices.length, 2, "a day comes back with the ways it can go");
+});
+
+/** A run as a watch gives it. */
+const run = (id: string, day: string, value: number): Activity => ({ id, kind: "running", name: "Run", day, time: "18:00", text: "", values: [{ key: "distance", unit: "km", daily: "sum", subject: "running", value }] });
+const distances = async (store: Store) => (await stats(store, { measure: "distance", by: "day", from: "2027-01-01", to: "2027-01-31" })).buckets.map((b) => [b.start, b.value]);
+
+test("A session done on another day, or already filled by a watch, counts once", async () => {
+  const { write, store, on } = await started();
+  const [footing] = await store.planned("2027-01-09", "2027-01-09");
+  on("2027-01-08");
+  await write({ moments: [{ id: footing!.id, day: "2027-01-08", figures: { distance: 8 } }] });
+  const { week } = await page(store);
+  assert.deepEqual(week.filter((d) => [...d.planned, ...d.entries].some((x) => x.id === footing!.id)).map((d) => d.day), ["2027-01-08"], "on the day it took place, and only there");
+  await saveActivities(store, "garmin", [run("1", "2027-01-08", 8)], true);
+  assert.deepEqual(await distances(store), [["2027-01-08", 8]]);
+  on("2027-01-16");
+  await saveActivities(store, "garmin", [run("2", "2027-01-16", 9)], true);
+  const said = await write({ moments: [{ routine: "Footing", figures: { distance: 9 }, text: "Bonne sortie." }] });
+  assert.equal(said.took_the_place_of, undefined);
+  assert.deepEqual(await distances(store), [["2027-01-08", 8], ["2027-01-16", 9]]);
+});
+
+test("What they said wins over what a watch saw, whichever moment is kept", async () => {
+  const { write, figures, store } = await started();
+  const { moments: [told] } = await write({ moments: [{ activity: "musculation", title: "Jambes", day: "2027-01-05", of: { squat: { sets: 5, reps: 5, load: 100 } } }] });
+  await saveActivities(store, "garmin", [{ id: "1", kind: "strength_training", name: "Muscu", day: "2027-01-04", time: "18:00", text: "", values: [{ key: "exercise_sets", unit: "", daily: "sum", subject: "squat", value: 4 }, { key: "exercise_load", unit: "kg", daily: "max", subject: "squat", value: 60 }, { key: "duration", unit: "min", daily: "sum", value: 52 }] }], true);
+  const [watch] = await store.entries("2027-01-04", "2027-01-04");
+  await write({ moments: [{ id: watch!.id, absorb: [told!] }] });
+  assert.deepEqual((await figures(watch!.id)).toSorted(), [[null, "durée", 52, "measured"], ["squat", "charge max par exercice", 100], ["squat", "répétitions par exercice", 25], ["squat", "séries par exercice", 5]]);
 });

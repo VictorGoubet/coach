@@ -21,8 +21,8 @@ export async function week(store: Store, from?: string): Promise<Week> {
   const today = await store.today();
   const monday = weekStart(from ?? today);
   const sunday = addDays(monday, 6);
-  // Free within the week: once done, it has its day.
-  const placed = (p: Planned): Planned => (p.start !== p.end && p.done_on && p.done_on >= monday && p.done_on <= sunday ? { ...p, start: p.done_on, end: p.done_on } : p);
+  // Once done, it is on that day.
+  const placed = (p: Planned): Planned => (p.done_on && p.done_on >= monday && p.done_on <= sunday ? { ...p, start: p.done_on, end: p.done_on } : p);
   const all = (await store.planned(monday, sunday)).filter((p) => p.kind !== "meal").map(placed);
   return { today, from: monday, program: all.some((x) => x.agreed), items: all.filter(takesPlace), adjusted: all.some((x) => x.kind === "activity" && changed(x)) };
 }

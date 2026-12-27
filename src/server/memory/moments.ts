@@ -53,7 +53,7 @@ export async function isAhead(w: Write, { id, ids, ...m }: MomentInput & { ids?:
 async function saveOne(w: Write, input: MomentInput): Promise<Saved> {
   if (input.id === undefined) {
     const free = await freePlace(w, input);
-    if (free !== undefined) return saveOne(w, { ...input, id: free });
+    if (free !== undefined) return saveOne(w, { ...input, id: free, ...(saidDone(w, input) ? { status: "done", ...(input.start === undefined ? { day: input.day ?? w.today } : {}) } : {}) });
   }
   if (input.remove) {
     const row = await rowOf(w, input.id!);
@@ -63,7 +63,11 @@ async function saveOne(w: Write, input: MomentInput): Promise<Saved> {
   }
   const old = input.id === undefined ? undefined : await rowOf(w, input.id);
   if (old) await log(w, "moment", old.id);
-  if (input.choose) return choose(w, old!);
+  if (input.choose) {
+    const { choose: _choose, ...told } = input;
+    const chosen = await choose(w, old!);
+    return Object.keys(told).length > 1 ? saveOne(w, { ...told, id: chosen.id }) : chosen;
+  }
   // Said to be one of the program: it takes the place left for it.
   const place = old && !old.planned && input.routine ? await freePlace(w, { day: old.done_on ?? old.start_day, status: "done", ...input }) : undefined;
   const absorbed = [...(input.absorb ?? []), ...(place === undefined ? [] : [place])];
@@ -91,15 +95,23 @@ async function noVolume(w: Write, id: number): Promise<void> {
   if (empty) tell(w, "planned_without_a_duration", empty.title);
 }
 
-/** A session of the program said without its number: its closest place still free that week. What is still to come only takes one nobody touched. */
+/** Without a word of its status, what is new took place, unless its day is still ahead. */
+const saidDone = (w: Write, { status, start, day }: MomentInput) => (status ?? ((start ?? day ?? w.today) > w.today ? "planned" : "done")) === "done";
+
+/** A session of the program said without its number: the one a watch already filled that day, or its closest place still free that week. What is still to come only takes one nobody touched. */
 async function freePlace(w: Write, input: MomentInput): Promise<number | undefined> {
   const [day, kind] = [input.start ?? input.day ?? w.today, kindIn(input) ?? "activity"];
-  const status = input.status ?? (day > w.today ? "planned" : "done");
+  const status = saidDone(w, input) ? "done" : (input.status ?? "planned");
   const agreed = kind !== "activity" ? undefined : input.routine ? await agreedRoutine(w, input.routine, day) : input.title && input.routine === undefined ? await sessionOn(w, input.title, day) : undefined;
   if (!agreed) return undefined;
   const [monday, all] = [weekStart(day), await w.store.routines()];
   const root = rootsOf(all);
   const versions = all.filter((r) => root(r.id) === root(agreed.id)).map((r) => r.id);
+  if (status === "done") {
+    const filled = (await w.store.entries(day, day)).find((e) => e.planned && e.auto);
+    const mine = filled && (await w.db.get<{ id: number }>(`SELECT id FROM moment WHERE id = ? AND routine IN (${versions.join(", ")})`, filled.id));
+    if (mine) return mine.id;
+  }
   const found = await w.db.get<{ id: number; start_day: string; far: number }>(
     `SELECT m.id, m.start_day, CASE WHEN ? BETWEEN m.start_day AND m.end_day THEN 0 ELSE abs(m.start_day::date - ?::date) END AS far FROM moment m
      WHERE m.routine IN (${versions.join(", ")}) AND m.title IS NULL AND m.status = 'planned' AND m.one_of IS NULL AND m.start_day >= ? AND m.end_day <= ? ${status === "planned" || status === "cancelled" ? `AND ${LAID}` : ""}
@@ -112,12 +124,13 @@ async function freePlace(w: Write, input: MomentInput): Promise<number | undefin
 /** A session of the program would come back: it stays, empty and out of the week. */
 async function takeOut(w: Write, row: Row): Promise<void> {
   const laid = await w.db.get("SELECT 1 FROM moment WHERE id = ? AND slot IS NOT NULL", row.id);
-  if (!laid) return erase(w, "moment", row.id);
   await log(w, "moment", row.id);
-  for (const { id } of await w.db.all<{ id: number }>("SELECT id FROM moment WHERE one_of = ? ORDER BY id", row.id)) await erase(w, "moment", id);
+  await dropChoices(w, row.id);
+  if (!laid) return erase(w, "moment", row.id);
   for (const table of ["seen", "photo"]) await w.db.all(`UPDATE ${table} SET moment = NULL WHERE moment = ?`, row.id);
   await emptied(w.db, row.id);
 }
+const dropChoices = async (w: Write, head: number) => { for (const { id } of await w.db.all<{ id: number }>("SELECT id FROM moment WHERE one_of = ? ORDER BY id", head)) await erase(w, "moment", id); };
 /** Its place in the week, without what it said. */
 export async function emptied(db: Db, id: number): Promise<void> {
   for (const table of ["value", "step", "tag"]) await db.all(`DELETE FROM ${table} WHERE moment = ?`, id);
@@ -132,8 +145,7 @@ async function rowFor(w: Write, input: MomentInput, old: Row | undefined): Promi
   const days = daysOf(w, input, old, event);
   const agreed = await followed(w, input, old, days.start_day, kind);
   const type = kindIn(input) ? (await named(w, kind, input[kind]!)).id : (old?.type ?? agreed.type!);
-  const figures = input.figures ?? input.of ?? input.as_planned;
-  const status = input.status ?? (old ? (old.status === "unsorted" || (old.status === "planned" && !event && figures) ? "done" : old.status) : event || days.start_day > w.today ? "planned" : "done");
+  const status = input.status ?? (old ? (old.status === "unsorted" || (old.status === "planned" && !event && tells(w, input, old)) ? "done" : old.status) : event || days.start_day > w.today ? "planned" : "done");
   const row = {
     type, routine: agreed.routine, title: agreed.title, ...days, done_on: days.done_on, time: input.time === undefined ? (old?.time ?? null) : input.time, status,
     planned: old?.planned ?? ((status !== "done" || agreed.routine !== null) && !event), optional: input.optional ?? old?.optional ?? agreed.optional ?? false,
@@ -143,6 +155,12 @@ async function rowFor(w: Write, input: MomentInput, old: Row | undefined): Promi
   };
   if (row.end_day !== null && row.end_day < row.start_day) throw new UserError(`"${await nameOf(w, row)}" ends before it starts.`);
   return row;
+}
+
+/** Its figures say what was done, and not what to expect of a day still ahead. */
+function tells(w: Write, { figures, of, as_planned, day, start }: MomentInput, { start_day }: Pick<Row, "start_day">): boolean {
+  const said = day ?? start;
+  return of || as_planned ? said === undefined || said <= w.today : figures !== undefined && (said ?? start_day) <= w.today;
 }
 
 /** When it takes place. What was planned keeps its days, and the one it was done on. */
@@ -155,14 +173,14 @@ function daysOf(w: Write, input: MomentInput, old: Row | undefined, event: boole
   const { start_day, end_day, done_on } = old;
   // The day of a figure told of something that lasts.
   const point = event && input.day !== undefined && (input.of ?? input.figures) !== undefined;
-  const tookPlace = old.planned && (input.status === "done" || (input.status === undefined && (old.status === "done" || input.figures || input.of || input.as_planned)));
+  const tookPlace = old.planned && (input.status === "done" || (input.status === undefined && (old.status === "done" || tells(w, input, old))));
   if (input.day !== undefined && !point) return tookPlace ? { start_day, end_day, done_on: doneOn(old, input.day) } : { start_day: input.day, end_day: input.day, done_on: null };
   const start = input.start ?? start_day;
   // Moving the start alone moves what takes one day as a whole.
   const end = input.end !== undefined ? input.end : input.start === undefined || end_day === null ? end_day : end_day === start_day || end_day < start ? start : end_day;
   if (input.start !== undefined || (input.status ?? "done") !== "done") return { start_day: start, end_day: end, done_on: null };
-  // Free within the week, it took place the day they say so.
-  const now = tookPlace && done_on === null && end !== null && start < end && start <= w.today && w.today <= end;
+  // Free within the week, or ahead of its day, it took place the day they say so.
+  const now = tookPlace && done_on === null && end !== null && w.today <= end;
   return { start_day: start, end_day: end, done_on: now ? doneOn({ start_day: start, end_day: end }, w.today) : done_on };
 }
 
@@ -280,7 +298,7 @@ async function asPlanned(w: Write, id: number, of: Record<string, Detail | Detai
 
 /** The ways a day can go, in place of those of before. */
 async function putChoices(w: Write, head: number, row: Context["row"], choices: MomentInput["choices"]): Promise<number[]> {
-  for (const { id } of await w.db.all<{ id: number }>("SELECT id FROM moment WHERE one_of = ? ORDER BY id", head)) await erase(w, "moment", id);
+  await dropChoices(w, head);
   return inOrder(choices ?? [], async ({ if: condition, ...option }) => {
     const kind = kindIn(option);
     const agreed = option.routine ? await agreedRoutine(w, option.routine, row.start_day) : undefined;
@@ -288,10 +306,17 @@ async function putChoices(w: Write, head: number, row: Context["row"], choices: 
     const id = await add(w, "moment", {
       type, routine: agreed?.id ?? null, title: option.title ?? null, start_day: row.start_day, end_day: row.end_day, time: row.time, status: "planned", planned: true, aim: option.aim ?? null, how: option.how ?? null, one_of: head, condition,
     });
-    if (Array.isArray(option.steps)) await writeSteps(w, "moment", id, option.steps);
+    if (option.steps) await writeSteps(w, "moment", id, Array.isArray(option.steps) ? option.steps : adjusted(await usualOf(w, agreed?.id ?? row.routine, option.title), option.steps));
     for (const figures of [option.planned, option.figures]) if (figures) await putFigures(w, { moment: id }, figures, "planned");
     return id;
   });
+}
+
+/** The exercises a way to go starts from, when it only says what changes. */
+async function usualOf(w: Write, routine: number | null, title: string | null | undefined): Promise<Exercise[]> {
+  const agreed = (await w.store.routines()).find((r) => r.id === routine);
+  if (!agreed) throw new UserError(`"${title ?? "This way to go"}" follows no session of the program: give its whole list of \`steps\`, or the \`routine\` they change.`);
+  return (await w.store.sessionOf(agreed)).exercises ?? [];
 }
 
 /** What was picked becomes the content of the day. A rest takes it out of the week. They can change their mind. */
@@ -320,15 +345,20 @@ async function choose(w: Write, option: Row): Promise<Saved> {
   return saved;
 }
 
-/** Two moments that are the same thing become one. What was told wins. */
+/** What they said, then what a watch measured, what is a guess, and what a watch thought it saw. */
+const SURE = (v: string) => `array_position(ARRAY['guessed', 'estimated', 'measured', 'told'], ${v}.trust)`;
+/** Two moments that are the same thing become one. */
 async function absorb(w: Write, into: number, from: number): Promise<void> {
   if (from === into) throw new UserError("A moment cannot absorb itself.");
   const [kept, other] = [await rowOf(w, into), await rowOf(w, from)];
   const slot = (await w.db.get<{ slot: string | null }>("SELECT slot FROM moment WHERE id = ? AND NOT EXISTS (SELECT 1 FROM moment WHERE id = ? AND slot IS NOT NULL)", from, into))?.slot;
   await log(w, "moment", from);
-  await w.db.all(
-    "DELETE FROM value v WHERE v.moment = ? AND (v.trust = 'planned' OR EXISTS (SELECT 1 FROM value o WHERE o.moment = ? AND o.measure = v.measure AND o.of IS NOT DISTINCT FROM v.of AND o.trust <> 'planned'))", from, into,
-  );
+  await w.db.all("DELETE FROM value WHERE moment = ? AND trust = 'planned'", from);
+  // The same figure on both sides: the surest stays, the one of the moment kept when they are worth the same.
+  for (const [less, more, than] of [[into, from, ">"], [from, into, ">="]] as const)
+    await w.db.all(
+      `DELETE FROM value v WHERE v.moment = ? AND v.trust <> 'planned' AND EXISTS (SELECT 1 FROM value o WHERE o.moment = ? AND o.measure = v.measure AND o.of IS NOT DISTINCT FROM v.of AND o.trust <> 'planned' AND ${SURE("o")} ${than} ${SURE("v")})`, less, more,
+    );
   for (const table of ["value", "photo", "seen"]) await w.db.all(`UPDATE ${table} SET moment = ? WHERE moment = ?`, into, from);
   await w.db.all("INSERT INTO tag (label, moment) SELECT label, ?::int FROM tag WHERE moment = ? ON CONFLICT DO NOTHING", into, from);
   const day = other.done_on ?? other.start_day;
