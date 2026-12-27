@@ -323,8 +323,8 @@ test("a message says which write came of it, and that write what it gave", () =>
     message_link: [1, 2].flatMap((id) => [{ message_id: id, kind: "entry", ref: 1 }, { message_id: id, kind: "document", ref: 1 }]),
     photo: [{ id: 7, day: "2027-01-05", caption: "Au parc", entry_id: 1 }],
   }));
-  const saves = c.all("message").map((m) => m.save);
-  assert.deepEqual([saves[0] === saves[1], saves[2], saves[3]], [true, null, null]);
+  const saves = c.all("message").map((m) => (m.saves as number[])[0]);
+  assert.deepEqual([saves[0] === saves[1], saves[2], saves[3]], [true, undefined, undefined]);
   assert.deepEqual(c.all("change", { save: saves[0] }).map((x) => [x.kind, x.ref, x.was]), [["moment", 1, null], ["note", 1, {}]]);
   assert.deepEqual([c.one("photo").id, c.one("photo").moment], [7, 1]);
   assert.match(String(c.all("message")[1]!.words), /dix kilometres/);

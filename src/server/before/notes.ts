@@ -166,7 +166,7 @@ export function messages(c: Fresh, journal: Journal, event: Map<number, number>,
       for (const [k, r] of refs) c.log(save, r.kind, r.ref, r.kind === "moment" && !made.has(k) ? null : {});
     }
     for (const [k] of refs) made.add(k);
-    c.rows.message.push({ id: m.id, uid: m.uid, at: m.at, session: m.session, source: m.source, text: m.text, state: m.state, save: save ?? null });
+    c.rows.message.push({ id: m.id, uid: m.uid, at: m.at, session: m.session, source: m.source, text: m.text, state: m.state, saves: save === undefined ? [] : [save] });
   }
 }
 

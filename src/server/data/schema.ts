@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS change (
 CREATE INDEX IF NOT EXISTS change_save ON change(save);
 CREATE INDEX IF NOT EXISTS change_ref ON change(kind, ref);
 
+-- Their exact words, and every write that came from them.
 CREATE TABLE IF NOT EXISTS message (
   id ${ID},
   uid TEXT NOT NULL UNIQUE,
@@ -57,12 +58,11 @@ CREATE TABLE IF NOT EXISTS message (
   source TEXT NOT NULL CHECK (source IN ('person', 'scheduled')),
   text TEXT NOT NULL,
   state TEXT NOT NULL CHECK (state IN ('pending', 'handled', 'nothing')),
-  save INTEGER REFERENCES save(id) ON DELETE SET NULL,
+  saves INTEGER[] NOT NULL DEFAULT '{}',
   words TSVECTOR
 );
 CREATE INDEX IF NOT EXISTS message_state ON message(state);
 CREATE INDEX IF NOT EXISTS message_at ON message(at);
-CREATE INDEX IF NOT EXISTS message_save ON message(save);
 CREATE INDEX IF NOT EXISTS message_words ON message USING GIN (words);
 
 -- A name the person uses, of any kind: a sport, a meal, a measure, an exercise, a part of the body, a pair of shoes.

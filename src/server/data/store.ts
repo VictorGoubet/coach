@@ -546,7 +546,7 @@ export class Store {
 
   /** What the person said when it was written. */
   async linkedMessages(kind: "moment" | "note", id: number): Promise<Pick<Message, "id" | "at" | "source" | "text">[]> {
-    return this.db.all("SELECT DISTINCT m.id, m.at, m.source, m.text FROM change c JOIN message m ON m.save = c.save WHERE c.kind = ? AND c.ref = ? ORDER BY m.at, m.id", kind, id);
+    return this.db.all("SELECT DISTINCT m.id, m.at, m.source, m.text FROM change c JOIN message m ON c.save = ANY(m.saves) WHERE c.kind = ? AND c.ref = ? ORDER BY m.at, m.id", kind, id);
   }
 
   async search(input: SearchInput): Promise<SearchHit[]> {
