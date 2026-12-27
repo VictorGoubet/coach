@@ -267,12 +267,13 @@ test("the sessions of this week and the next hold the place the program gives th
       day("Footing", "2027-01-08", { silence: "optional", why: "Vendredi plutôt" }),
       day("Escalade", "2027-01-11", { instead_of: "Haut du corps", type: "escalade" }),
       day("Haut du corps", "2027-01-12", { exercises: [{ name: "tractions", sets: 2 }] }),
+      day("Footing", "2027-01-16", { end_day: "2027-01-17", silence: "optional" }),
     ],
   }));
   assert.deepEqual(c.all("moment").map((m) => [m.title, m.routine, m.slot]), [
-    [null, 1, null], [null, 1, "1/2027-01-04/0"], [null, 2, "2/2027-01-04/0"], [null, 2, "2/2027-01-04/1"], ["Escalade", 1, "1/2027-01-11/0"], [null, 1, null],
+    [null, 1, null], [null, 1, "1/2027-01-04/0"], [null, 2, "2/2027-01-04/0"], [null, 2, "2/2027-01-04/1"], ["Escalade", 1, "1/2027-01-11/0"], [null, 1, null], [null, 2, "2/2027-01-11/0"],
   ]);
-  assert.deepEqual(c.all("change", { kind: "moment" }).map((x) => x.ref), [4, 5, 6]);
+  assert.deepEqual(c.all("change", { kind: "moment" }).map((x) => x.ref), [4, 5, 6, 7], "changed, or put elsewhere: the program leaves it alone");
   assert.deepEqual(c.all("step", { moment: 6 }).map((s) => s.dose), [{ sets: 2 }]);
   assert.equal(c.all("step", { moment: 2 }).length, 0);
 });

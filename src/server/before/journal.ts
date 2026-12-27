@@ -111,7 +111,7 @@ export function journal(c: Fresh, names: Names): Journal {
     // What answers a session goes by its name: another title said something more.
     const text = e ? [!e.auto && normal(e.title) !== normal(p.title) && e.title, e.text].filter(Boolean).join("\n") : "";
     const moment = c.add("moment", {
-      type: type.id, routine: routine?.id ?? null, slot: slots.get(p.id) ?? null, planned: true, title: asIs ? null : p.title, start_day: p.start_day, end_day: p.end_day,
+      type: type.id, routine: routine?.id ?? null, slot: slots.get(p.id)?.slot ?? null, planned: true, title: asIs ? null : p.title, start_day: p.start_day, end_day: p.end_day,
       done_on: e ? doneOn(p, e.day) : null, time: e?.time ?? p.time, status, optional: p.silence === "optional",
       aim: p.aim ?? (follows ? (agreed.aim ?? null) : null), how: how || null, text, why: p.why,
     });
@@ -129,8 +129,8 @@ export function journal(c: Fresh, names: Names): Journal {
     }
     options(p, moment, routine, type.id);
     found.planned.set(p.id, moment);
-    // Touched: it keeps its place when the program changes.
-    const bare = asIs && !own && status === "planned" && !p.aim && !p.duration && !p.why && !p.time && !p.choices.length && !expected.get(p.id)?.length;
+    // Touched, or put on another day than the program says: it keeps its place when the program changes.
+    const bare = asIs && slots.get(p.id)?.usual !== false && !own && status === "planned" && !p.aim && !p.duration && !p.why && !p.time && !p.choices.length && !expected.get(p.id)?.length;
     if (!bare && p.end_day >= weekStart(today)) c.log(c.save(`${today}T00:00:00.000Z`, "coach"), "moment", moment, null);
     return moment;
   }
@@ -187,8 +187,8 @@ export function journal(c: Fresh, names: Names): Journal {
 }
 
 /** The sessions of this week and the next that already hold the place the program gives them. */
-function placing(c: Fresh, inForce: (title: string, day: string) => Routine | undefined, planned: OldPlanned[], told: (p: OldPlanned) => OldEntry | undefined): Map<number, string> {
-  const slots = new Map<number, string>();
+function placing(c: Fresh, inForce: (title: string, day: string) => Routine | undefined, planned: OldPlanned[], told: (p: OldPlanned) => OldEntry | undefined): Map<number, { slot: string; /** On the days the program gives. */ usual: boolean }> {
+  const slots = new Map<number, { slot: string; usual: boolean }>();
   const monday = weekStart(c.today);
   const items = planned.filter((p) => p.start_day >= monday && !isMeal(p)).flatMap((p) => { const routine = inForce(p.instead_of ?? p.title, p.start_day); return routine && routine.to === null ? [{ p, routine }] : []; });
   for (const own of Map.groupBy(items, ({ p, routine }) => `${routine.root}/${weekStart(p.start_day)}`).values()) {
@@ -205,7 +205,7 @@ function placing(c: Fresh, inForce: (title: string, day: string) => Routine | un
         const place = places.find((x) => !x.taken && fit(p, x));
         if (!place) continue;
         place.taken = true;
-        slots.set(p.id, place.slot);
+        slots.set(p.id, { slot: place.slot, usual: fit === fits[0] });
         left.splice(left.indexOf(p), 1);
       }
   }
