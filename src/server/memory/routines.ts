@@ -1,8 +1,8 @@
 import { isDeepStrictEqual } from "node:util";
-import type { RoutineRow } from "../data/moments.ts";
+import { LAID, type RoutineRow } from "../data/moments.ts";
 import { type Exercise, UserError } from "../data/schemas.ts";
 import { normal } from "../data/vocabulary.ts";
-import { addDays, dayNumber, weekStart } from "../time.ts";
+import { addDays, dayNumber, weekNumber, weekStart } from "../time.ts";
 import { adjusted } from "../training/program.ts";
 import { putFigures } from "./figures.ts";
 import type { Amount, RoutineInput } from "./grammar.ts";
@@ -73,7 +73,7 @@ async function contentOf(w: Write, input: RoutineInput, old: RoutineRow | undefi
   const part = kept(group, old?.part ?? "", "");
   // Weeks A and B, or blocks, are placed by hand.
   const every = input.every === undefined ? (old && old.part === part ? old.every : part ? null : 1) : input.every;
-  const weeks = first === undefined ? undefined : Math.round((Date.parse(weekStart(first)) - Date.parse("1970-01-05")) / 6048e5);
+  const weeks = first === undefined ? undefined : weekNumber(first);
   return {
     type: activity ? (await named(w, "activity", activity)).id : old!.type, title: rename ?? old?.title ?? title, aim: kept(input.aim, old?.aim ?? "", ""), how: kept(input.how, old?.how ?? "", ""),
     days: kept(days, old?.days ?? [], []), other_days: kept(or_days, old?.other_days ?? [], []), times: times === undefined ? (old?.times ?? null) : times, every, turn: weeks === undefined || !every ? (old?.turn ?? 0) : weeks % every,
@@ -111,11 +111,11 @@ async function newVersion(w: Write, old: RoutineRow, next: Content & { why: stri
   return id;
 }
 
-/** Those to come are of the session as it is now. The ones with exercises of their own take the same change, when it speaks of one of theirs. */
+/** Those to come that someone changed are of the session as it is now. The others are laid again. The ones with exercises of their own take the same change, when it speaks of one of theirs. */
 async function follow(w: Write, old: RoutineRow, id: number, next: Content, input: RoutineInput): Promise<number[]> {
   const coming = await w.db.all<{ id: number; title: string | null; start_day: string; end_day: string; own: boolean }>(
     `SELECT id, title, start_day, coalesce(end_day, start_day) AS end_day, (how IS NOT NULL OR EXISTS (SELECT 1 FROM step WHERE moment = m.id)) AS own
-     FROM moment m WHERE routine = ? AND status = 'planned' AND one_of IS NULL AND coalesce(end_day, start_day) >= ? ORDER BY start_day, id`, old.id, w.today,
+     FROM moment m WHERE routine = ? AND status = 'planned' AND NOT ${LAID} AND one_of IS NULL AND coalesce(end_day, start_day) >= ? ORDER BY start_day, id`, old.id, w.today,
   );
   const shaped = COLUMNS.some((k) => !isDeepStrictEqual(old[k], next[k]));
   const [gone, added] = [old.days.filter((d) => !next.days.includes(d)), next.days.filter((d) => !old.days.includes(d))];

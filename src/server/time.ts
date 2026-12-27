@@ -62,6 +62,9 @@ export function weekStart(day: string): string {
   return addDays(day, -((new Date(toUtc(day)).getUTCDay() + 6) % 7));
 }
 
+/** Weeks since the first Monday of 1970, to tell one from the next. */
+export const weekNumber = (day: string) => diffDays("1970-01-05", weekStart(day)) / 7;
+
 /** The first day of the bucket holding `day`. */
 export const bucketStart = (day: string, by: string) => (by === "week" ? weekStart(day) : by === "month" ? `${day.slice(0, 7)}-01` : day);
 

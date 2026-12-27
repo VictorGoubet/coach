@@ -6,7 +6,6 @@ import { doneOn } from "../data/moments.ts";
 import type { Store } from "../data/store.ts";
 import { DETAILS, subjectName, unwanted, watchName } from "../data/vocabulary.ts";
 import { type Write, add, begin, close, put, set } from "../memory/history.ts";
-import { saveMoment } from "../memory/moments.ts";
 import { find, known, named, ownMuscle } from "../memory/names.ts";
 import { answerOf } from "./match.ts";
 
@@ -48,19 +47,19 @@ export async function saveActivities(store: Store, source: string, activities: A
     };
     for (const a of fresh) {
       const twins = fresh.some((x) => x !== a && x.day === a.day && x.kind === a.kind);
-      const answer = await answerOf(store, a, { filled, twins, recent });
+      const answer = await answerOf(store, a, { filled, twins });
       if (typeof answer === "string") {
         alone.push({ a, sure: answer === "alone" });
         continue;
       }
-      const moment = "moment" in answer ? answer.moment : await placed(w, answer.session, a.day);
+      const { moment } = answer;
       await take(w, moment, a);
       // The exercises they told are the right ones.
       await keep(a, moment, { sorted: !recent, checked: detailed.has(moment) });
     }
     for (const { a, sure } of alone) {
       // The one it could have been may have been taken since.
-      const still = !sure && (await answerOf(store, a, { filled, twins: fresh.some((x) => x !== a && x.day === a.day && x.kind === a.kind), recent })) !== "alone";
+      const still = !sure && (await answerOf(store, a, { filled, twins: fresh.some((x) => x !== a && x.day === a.day && x.kind === a.kind) })) !== "alone";
       const type = await named(w, "activity", subjectName(a.kind, language), a.kind === subjectName(a.kind, language) ? {} : { code: a.kind });
       const title = a.name || type.name.charAt(0).toUpperCase() + type.name.slice(1);
       const moment = await add(w, "moment", { type: type.id, title, start_day: a.day, end_day: a.day, time: a.time ?? null, status: still ? "unsorted" : "done" });
@@ -70,12 +69,6 @@ export async function saveActivities(store: Store, source: string, activities: A
   });
 }
 
-/** A session of the program nobody planned takes its place in the week. */
-async function placed(w: Write, { title, start, end }: { title: string; start: string; end: string }, day: string): Promise<number> {
-  const [one] = await saveMoment(w, { routine: title, start: start === end ? day : start, end: start === end ? day : end, status: "planned" });
-  w.tell.clear();
-  return one!.id;
-}
 async function take(w: Write, id: number, { day, time }: Activity): Promise<void> {
   const m = (await w.db.get<{ status: string; start_day: string; end_day: string; time: string | null }>("SELECT status, start_day, end_day, time FROM moment WHERE id = ?", id))!;
   await set(w, "moment", id, { ...(m.status === "done" ? {} : { status: "done", done_on: doneOn(m, day) }), time: m.time ?? time ?? null });

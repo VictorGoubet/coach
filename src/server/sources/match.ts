@@ -1,9 +1,8 @@
 import { LANGUAGES } from "../../languages/index.ts";
-import type { Planned } from "../data/model.ts";
 import type { Store } from "../data/store.ts";
 import { indexable, normal, undecided } from "../data/vocabulary.ts";
-import { dayNumber, weekStart } from "../time.ts";
-import { type WeekItem, week } from "../training/session.ts";
+import { dayNumber } from "../time.ts";
+import { week } from "../training/session.ts";
 
 const wordsOf = (text: string) => indexable(text).split(" ").filter((w) => w.length > 2);
 /** "run" and "running" are the same word. */
@@ -26,8 +25,8 @@ const sameSport = (p: { type: string; title: string }, kind: string, families: M
   return types.some((t) => names(t, kind)) || (!types.some(isSport) && names(p.title, kind));
 };
 
-/** What an activity answers to: a moment, a session of the program nobody planned, nothing, or something only the coach can tell. */
-export type Answer = { moment: number } | { session: WeekItem } | "alone" | "unsure";
+/** What an activity answers to: a moment, nothing, or something only the coach can tell. */
+export type Answer = { moment: number } | "alone" | "unsure";
 interface Seen {
   day: string;
   kind: string;
@@ -39,25 +38,25 @@ interface Seen {
  * Args:
  *   filled: the moments a watch already gave something to.
  *   twins: others of the same sport came with it, for the same day.
- *   recent: the program is laid over the week for what nobody planned.
  */
-export async function answerOf(store: Store, { day, kind }: Seen, { filled, twins, recent }: { filled: Set<number>; twins: boolean; recent: boolean }): Promise<Answer> {
+export async function answerOf(store: Store, { day, kind }: Seen, { filled, twins }: { filled: Set<number>; twins: boolean }): Promise<Answer> {
   const labels = await store.labels();
   const families = new Map(labels.ofKind("activity").map((l) => [l.key, labels.parents(l, "activity").map((p) => p.name)]));
   const learnt = new Set((await store.db.all<{ key: string }>("SELECT DISTINCT l.key FROM seen w JOIN moment m ON m.id = w.moment JOIN label l ON l.id = m.type WHERE w.data->>'kind' = ? AND w.sorted", kind)).map((x) => x.key));
   const alike = (p: { type: string; title: string }) => learnt.has(normal(p.type)) || sameSport(p, kind, families);
 
-  const items: (Planned | WeekItem)[] = recent ? (await week(store, weekStart(day))).items : await store.planned(day, day);
+  const { items } = await week(store, day);
   const told = (await store.entries(day, day)).filter((e) => e.kind === "activity" && e.planned_id === null && !filled.has(e.id)).map(({ id, type, title }) => ({ id, type, title, start: day, end: day }));
-  const free = items.filter((p) => p.kind === "activity" && !(p.id !== null && filled.has(p.id)) && !["cancelled", "not_done", "paused"].includes(p.state));
-  const open = [...free.filter((p) => !undecided(p)), ...told].filter(alike);
-  const usual = (p: (typeof open)[number]) => ("agreed" in p ? [...(p.agreed?.days ?? []), ...(p.agreed?.or_days ?? [])] : []);
+  const free = items.filter((p) => p.kind === "activity" && !filled.has(p.id) && !["cancelled", "not_done", "paused"].includes(p.state));
+  const sessions = free.filter((p) => !undecided(p) && alike(p));
+  const open = [...sessions, ...told.filter(alike)];
   const found = [
     open.filter((p) => p.start === day && p.end === day),
     open.filter((p) => p.start !== p.end && p.start <= day && p.end >= day),
-    open.filter((p) => p.id === null && usual(p).includes(dayNumber(day))),
+    // Nobody chose its day: another one of those the program leaves does too.
+    sessions.filter((p) => p.laid && [...(p.agreed?.days ?? []), ...(p.agreed?.or_days ?? [])].includes(dayNumber(day))),
   ].find((some) => some.length) ?? [];
-  if (found.length === 1 && !twins) return found[0]!.id === null ? { session: found[0] as WeekItem } : { moment: found[0]!.id };
-  const thatDay = [...free.filter((p) => p.id !== null), ...told].some((p) => p.start === day && p.end === day);
+  if (found.length === 1 && !twins) return { moment: found[0]!.id };
+  const thatDay = [...free, ...told].some((p) => p.start === day && p.end === day);
   return found.length || thatDay ? "unsure" : "alone";
 }

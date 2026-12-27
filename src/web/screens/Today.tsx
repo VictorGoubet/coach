@@ -53,7 +53,7 @@ function DoneCard({ entry: e }: { entry: Carded }) {
 }
 
 /** What was noted that day. What answers a planned item already shows with it. */
-const beside = ({ planned, entries }: PageData["week"][number]) => entries.filter((e) => !planned.some((p) => !p.note && p.id !== null && p.id === e.planned_id));
+const beside = ({ planned, entries }: PageData["week"][number]) => entries.filter((e) => !planned.some((p) => !p.note && p.id === e.id));
 
 const isOpen = (p: WeekItem, today: string) =>
   stateOf(p, today) === "planned" && possibleDays(p, weekStart(today)).includes(today);
@@ -111,8 +111,8 @@ export function Today() {
       <div key={shown.day} className="agenda">
         {isToday && data.morning && !data.morning.undone && <Decided morning={data.morning} reload={reload} />}
         {sessions.map((p) => {
-          const entry = shown.entries.find((e) => p.id !== null && e.planned_id === p.id);
-          return entry ? <DoneCard key={entry.id} entry={entry} /> : <SessionCard key={`${p.number} ${p.id}`} planned={p} today={data.today} say={say} />;
+          const entry = shown.entries.find((e) => e.id === p.id);
+          return entry ? <DoneCard key={entry.id} entry={entry} /> : <SessionCard key={p.id} planned={p} today={data.today} say={say} />;
         })}
         {activities.map((e) => <DoneCard key={e.id} entry={e} />)}
         {free.length > 0 && <section className="sessions"><SessionRows items={free} monday={data.week[0]!.day} today={data.today} /></section>}
@@ -177,7 +177,7 @@ function Strip({ data, shown, onChoose }: { data: PageData; shown: string; onCho
       {data.week.map((of) => {
         const { day } = of;
         const sessions = [
-          ...of.planned.filter((p) => !p.note).map((p) => ({ key: `${p.number} ${p.id}`, title: p.title, state: stateOf(p, data.today) })),
+          ...of.planned.filter((p) => !p.note).map((p) => ({ key: p.id, title: p.title, state: stateOf(p, data.today) })),
           ...beside(of).filter((e) => e.activity).map((e) => ({ key: `entry ${e.id}`, title: e.name, state: "confirmed" as const })),
         ];
         return (

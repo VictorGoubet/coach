@@ -21,10 +21,10 @@ export type Lived = WeekItem & { card?: Carded["card"] };
 export async function lived(store: Store, from?: string): Promise<Omit<Week, "items"> & { items: Lived[] }> {
   const found = await week(store, from);
   const entries = await noted(store, found);
-  const planned = new Set(found.items.flatMap((x) => (x.id === null ? [] : [x.id])));
-  const beside = entries.filter((e) => e.activity && !planned.has(e.planned_id ?? 0)).map((e): Lived => ({
-    id: null, entry_id: e.id, title: e.name, type: e.type, kind: e.kind, start: e.day, end: e.day, told_on: e.day, time: e.time, state: "confirmed", silence: "done", card: e.card,
-    content: "", exercises: [], aim: null, duration: null, why: "", adapted: false, measures: [], choices: [], chosen: null, instead_of: null, number: null, agreed: null, usual: null, note: false,
+  const planned = new Set(found.items.map((x) => x.id));
+  const beside = entries.filter((e) => e.activity && !planned.has(e.id)).map((e): Lived => ({
+    id: e.id, entry_id: e.id, title: e.name, type: e.type, kind: e.kind, start: e.day, end: e.day, told_on: e.day, time: e.time, state: "confirmed", silence: "done", card: e.card,
+    content: "", exercises: [], aim: null, duration: null, why: "", adapted: false, measures: [], choices: [], chosen: null, instead_of: null, agreed: null, laid: false, note: false,
   }));
   return { ...found, items: [...found.items.filter((x) => !x.note).map((x) => ({ ...x, card: entries.find((e) => e.id === x.entry_id)?.card ?? [] })), ...beside] };
 }

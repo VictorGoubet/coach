@@ -525,6 +525,8 @@ test("the watch says how the efforts of the check-up felt, and an easy one is se
 
 test("an activity ticks the only session it can be, without the coach", async () => {
   const [session, long] = ["Course libre", "Sortie longue"];
+  const now = t.clock.now;
+  t.on("2026-12-21");
   await save(t.store, {
     person: { name: "Alex" },
     program: { title: "P", sessions: [
@@ -532,6 +534,7 @@ test("an activity ticks the only session it can be, without the coach", async ()
     ] },
     planned: [1, 2].map((n) => ({ title: `Natation ${n}`, type: "natation", start: "2026-12-23", silence: "done" as const })),
   });
+  t.clock.now = now;
   g.activities = [
     activity(1, "running", "2026-12-24T07:00"), activity(2, "strength_training", "2026-12-23T18:00"), activity(3, "road_biking", "2026-12-22T18:00"),
     activity(4, "lap_swimming", "2026-12-23T12:00"), activity(5, "yoga", "2026-12-24T06:00"),

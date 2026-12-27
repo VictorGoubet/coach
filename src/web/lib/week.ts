@@ -16,7 +16,7 @@ export function daysOf({ when, days = [], or_days: others = [] }: Pick<NonNullab
 }
 
 /** One page for one session: what was told of it, once it was. */
-export const linkTo = (x: WeekItem) => (x.entry_id !== null ? `#entry-${x.entry_id}` : x.id === null ? `#session-${x.number}@${x.start}` : `#planned-${x.id}`);
+export const linkTo = (x: WeekItem) => (x.entry_id !== null ? `#entry-${x.entry_id}` : `#planned-${x.id}`);
 
 /** Told, or supposed from silence. */
 export const isDone = ({ state }: Pick<WeekItem, "state">) => state === "confirmed" || state === "supposed";

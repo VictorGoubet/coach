@@ -154,12 +154,12 @@ test("a trip names the usual sessions of the program, until each one is settled,
     events: [{ title: "À la mer", start: "2026-12-30", end: "2027-01-03", effect: "lighter" }],
     planned: ["a", "b"].map(() => ({ title: "Course en bord de mer", type: "course", start: "2026-12-30", end: "2027-01-02", silence: "done" as const })),
   });
-  const during = trip.sessions_during as { planned: number | null; title: string; start: string }[];
-  assert.deepEqual(during.map((x) => [x.title, x.planned !== null]).sort(), [["Course en bord de mer", true], ["Course en bord de mer", true], ["Footing", false], ["Haut", true]]);
+  const during = trip.sessions_during as { planned: number; title: string; start: string }[];
+  assert.deepEqual(during.map((x) => x.title).sort(), ["Course en bord de mer", "Course en bord de mer", "Footing", "Haut"]);
   assert.match(await essential(t.store), /"À la mer".*usual sessions of the program.*Haut.*Footing/);
-  await save(t.store, { planned: during.filter((x) => x.title === "Haut").map((x) => ({ id: x.planned!, said: "cancelled" as const, why: "À la mer" })) });
+  await save(t.store, { planned: during.filter((x) => x.title === "Haut").map((x) => ({ id: x.planned, said: "cancelled" as const, why: "À la mer" })) });
   assert.match(await essential(t.store), /usual sessions of the program on these days[^\n]*: Footing/);
-  await save(t.store, { planned: [{ title: "Footing", type: "sport", start: during.find((x) => x.title === "Footing")!.start, silence: "done", why: "Sur la plage" }] });
+  await save(t.store, { planned: [{ id: during.find((x) => x.title === "Footing")!.planned, why: "Sur la plage" }] });
   assert.doesNotMatch(await essential(t.store), /usual sessions of the program/);
 });
 
@@ -176,10 +176,10 @@ test("a session renamed for a week takes the place of the one it was, which does
   const course = { type: "course", silence: "done" as const };
   const [id] = t.ids(await save(t.store, { planned: [{ ...course, title: "Course avec le club", start: "2026-12-30" }] }), "planned");
   await save(t.store, { planned: [{ id: id!, title: "Course à la campagne", start: "2026-12-30", end: "2027-01-02" }] });
-  const shown = async () => (await week(t.store, "2026-12-30")).items.map((x) => [x.title, x.number]);
-  assert.deepEqual(await shown(), [["Course à la campagne", 1], ["Haut", 2]]);
+  const shown = async () => (await week(t.store, "2026-12-30")).items.map((x) => [x.title, x.agreed?.title]).sort();
+  assert.deepEqual(await shown(), [["Course à la campagne", "Course avec le club"], ["Haut", "Haut"]]);
   await save(t.store, { planned: [{ ...course, title: "Muscu au poids du corps", start: "2026-12-30", end: "2027-01-02", instead_of: "haut" }] });
-  assert.deepEqual(await shown(), [["Course à la campagne", 1], ["Muscu au poids du corps", 2]]);
+  assert.deepEqual(await shown(), [["Course à la campagne", "Course avec le club"], ["Muscu au poids du corps", "Haut"]]);
   await assert.rejects(save(t.store, { planned: [{ ...course, title: "Vélo", start: "2026-12-30", instead_of: "Natation" }] }), /no session "Natation"/);
   await save(t.store, { planned: [{ id: id!, title: "Course avec le club" }] });
   assert.equal((await t.store.plannedById([id!]))[0]!.instead_of, null);

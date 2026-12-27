@@ -7,7 +7,8 @@ import { TOLD } from "../data/moments.ts";
 import type { Store } from "../data/store.ts";
 import { normal } from "../data/vocabulary.ts";
 import { toConfirm } from "../training/exercises.ts";
-import { program, unplanned } from "../training/program.ts";
+import { byHand, lay } from "../training/lay.ts";
+import { program } from "../training/program.ts";
 import { sessionsDuring } from "./events.ts";
 import { putDay } from "./figures.ts";
 import { saveGoals, saveTarget } from "./goals.ts";
@@ -27,6 +28,7 @@ export async function save(store: Store, input: SaveInput, author: Author = "coa
   return store.write(async () => {
     if (s.undo !== undefined) {
       await undo(store, s.undo);
+      await lay(store);
       return { undone: s.undo, pending_messages: (await store.leftover()).map((m) => m.id) };
     }
     const hash = createHash("sha256").update(JSON.stringify([author, s])).digest("hex");
@@ -42,6 +44,8 @@ export async function save(store: Store, input: SaveInput, author: Author = "coa
     const result = await write(w, { ...s, moments: s.moments.filter((m) => !later.includes(m)), notes: s.notes.filter((n) => !review || !ofDay(n)) });
     const morning = review && (await writeReview(store, author, s, later, w.tell));
     await settleMessages(w, s);
+    const { moved } = await lay(store);
+    if (result.planned_changed) result.planned_changed = [...new Set([...result.planned_changed, ...moved])];
     const saved = { save: w.id, ...result, ...(morning ? { morning: morning.id, moments: inOrderOf(s, later, result.moments, morning.moments) } : {}) };
     await close(w, saved);
     return { ...saved, ...(await helps(w, s, [...saved.moments])), ...Object.fromEntries(w.tell) };
@@ -145,7 +149,7 @@ async function helps(w: Write, s: Save, moments: number[]): Promise<Record<strin
     ask_what_the_watch_saw: guesses,
     program_summary_still_says: shaped ? (await program(store))?.summary : undefined,
     first_meeting: s.person?.meeting ? ((await describeMeeting(store)) ?? "Over.") : undefined,
-    to_do: s.routines.length ? await unplanned(store) : undefined,
+    to_do: s.routines.length ? await byHand(store) : undefined,
     sessions_during: unsettled.length ? await sessionsDuring(store, unsettled, events.length ? null : w.today) : undefined,
   };
   return Object.fromEntries(Object.entries(answer).filter(([key, v]) => key === "pending_messages" || (Array.isArray(v) ? v.length || key === "sessions_during" : v)));

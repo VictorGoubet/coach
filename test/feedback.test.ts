@@ -95,7 +95,7 @@ test("one session of the program changes alone, and those to come follow", async
   const saved = await save(t.store, { adjust: [{ session: "Haut", set: { days: [2], duration: "45 min", aim: "Garder la force", title: "Haut du corps" }, why: "Le lundi ne passe plus" }] });
   const sessions = (await program(t.store))!.sessions!;
   assert.deepEqual(sessions.map((s) => [s.title, s.days, s.duration, s.exercises?.length]), [["Haut du corps", [2], "45 min", 1], ["Footing", [3], undefined, undefined]]);
-  assert.deepEqual((await t.store.planned("2026-12-28", "2027-01-10")).map((p) => [p.title, p.start]), [["Haut du corps", "2026-12-29"], ["Haut du corps", "2027-01-05"]]);
+  assert.deepEqual((await t.store.planned("2026-12-28", "2027-01-10")).filter((p) => p.title !== "Footing").map((p) => [p.title, p.start]), [["Haut du corps", "2026-12-29"], ["Haut du corps", "2027-01-05"]]);
   assert.equal((saved.planned_changed as number[]).length, 2);
   await assert.rejects(save(t.store, { adjust: [{ session: "Footing", set: { title: "Haut du corps" }, why: "x" }] }), /already called/);
 });

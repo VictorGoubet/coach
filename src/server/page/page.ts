@@ -30,8 +30,6 @@ export async function page(store: Store): Promise<PageData> {
   const today = await store.today();
   const monday = weekStart(today);
   const now = await week(store);
-  // Nobody knows what became of a past day of the program that nothing was said of.
-  const known = now.items.filter((x) => x.id !== null || x.state !== "unknown");
   const done = await noted(store, now);
   const { fresh, meeting } = await start(store);
   return {
@@ -41,10 +39,11 @@ export async function page(store: Store): Promise<PageData> {
     // The strip shows dated items; those left open within the week are listed apart.
     week: Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((day) => ({
       day,
-      planned: known.filter((x) => x.start === day && x.end === day).toSorted((a, b) => (a.time ?? "").localeCompare(b.time ?? "")),
+      planned: now.items.filter((x) => x.start === day && x.end === day).toSorted((a, b) => (a.time ?? "").localeCompare(b.time ?? "")),
       entries: done.filter((e) => e.day <= day && (e.end_day ?? e.day) >= day).toReversed(),
     })),
-    this_week: known.filter((x) => x.start !== x.end && (x.id !== null || x.silence !== "optional")),
+    // Optional and free within the week, it is not for today unless somebody said so.
+    this_week: now.items.filter((x) => x.start !== x.end && !(x.laid && x.silence === "optional")),
     morning: await morningOf(store),
     events: (await store.events()).filter((e) => (e.end ?? "9999") >= monday && e.start <= addDays(monday, 6)),
     active_today: (await store.activeDays(today, today)).length > 0,

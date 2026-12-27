@@ -25,7 +25,8 @@ CREATE TABLE IF NOT EXISTS person (
   watch TEXT NOT NULL DEFAULT 'always' CHECK (watch IN ('always', 'sport')),
   watch_exercises BOOLEAN NOT NULL DEFAULT true,
   morning TEXT CHECK (morning IN ('scheduled', 'talk')),
-  meeting JSONB
+  meeting JSONB,
+  laid_on ${DAY}
 );
 INSERT INTO person (id) VALUES (1) ON CONFLICT DO NOTHING;
 

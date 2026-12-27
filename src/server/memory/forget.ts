@@ -8,6 +8,7 @@ import { reword } from "../data/words.ts";
 import { only } from "../page/layout.ts";
 import { type ForgetInput, parseForget } from "./grammar.ts";
 import { type Thing, USED } from "./history.ts";
+import { emptied } from "./moments.ts";
 
 interface Forgotten {
   notes_to_rewrite: { id: number; topic: string; title: string }[];
@@ -81,9 +82,8 @@ async function forgetMoment({ db }: Store, id: number): Promise<void> {
   await db.all("UPDATE seen SET moment = NULL, sorted = true, text = '', data = '{}' WHERE moment = ?", id);
   const placed = await db.get("SELECT 1 FROM moment WHERE id = ? AND planned AND routine IS NOT NULL", id);
   if (!placed) return void (await db.all("DELETE FROM moment WHERE id = ?", id));
-  for (const table of ["value", "step", "tag"]) await db.all(`DELETE FROM ${table} WHERE moment = ?`, id);
   await db.all("DELETE FROM moment WHERE one_of = ?", id);
-  await db.all("UPDATE moment SET title = NULL, done_on = NULL, time = NULL, status = 'cancelled', aim = NULL, how = NULL, text = '', why = '', back_on = NULL, ask = '' WHERE id = ?", id);
+  await emptied(db, id);
 }
 
 async function forgetHistory({ db }: Store, kind: Thing, ids: number[]): Promise<void> {

@@ -70,15 +70,15 @@ test("a long program says where the rest is", async () => {
   assert.match(text, /Climber/);
 });
 
-test("what is agreed must reach the calendar", async () => {
+test("what stands in groups is placed by hand, and the coach is told until it is", async () => {
   const { store } = await fakeStore();
-  const saved = await save(store, { program: { title: "Loose", sessions: [{ title: "Run", days: [3], or_days: [4] }] }, documents: [{ kind: "goal", title: "Goal", body: "Finish smiling", load: "always" }] });
-  assert.match(String(saved.to_do), /create the planned items now/);
+  const saved = await save(store, { program: { title: "Loose", sessions: [{ title: "Run", days: [3], or_days: [4] }, { title: "Squat", days: [1], group: "Week A" }] }, documents: [{ kind: "goal", title: "Goal", body: "Finish smiling", load: "always" }] });
+  assert.match(String(saved.to_do), /Nothing says which weeks[^:]*: "Squat" \(Week A\)\./);
   assert.match(await more(store), /Wednesday, can be Thursday/);
   const spoken = async () => (await essential(store)) + (await turn(store, { id: 1, at: "2026-12-24T09:00:00Z" }));
-  assert.equal((await spoken()).match(/create the planned items now/g)?.length, 2);
-  await save(store, { planned: [{ title: "Run", type: "run", start: "2026-12-30", end: "2026-12-31", silence: "done" }] });
-  assert.doesNotMatch(await spoken(), /create the planned items now/);
+  assert.equal((await spoken()).match(/Nothing says which weeks/g)?.length, 2);
+  await save(store, { planned: [{ title: "Squat", type: "gym", start: "2026-12-28", silence: "done" }] });
+  assert.doesNotMatch(await spoken(), /Nothing says which weeks/);
   assert.equal((await goalsOf(store)).words[0]?.text, "Finish smiling");
 });
 

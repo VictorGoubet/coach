@@ -14,8 +14,9 @@ import { signals } from "../progress/signals.ts";
 import { sourceStatus } from "../sources/index.ts";
 import { addDays, diffDays, longDay, localDay, localTime, weekStart } from "../time.ts";
 import { describeExercise } from "../training/exercises.ts";
-import { ahead, describeProgram, program, unplanned } from "../training/program.ts";
-import { unsaid, usual, type Week, week } from "../training/session.ts";
+import { byHand } from "../training/lay.ts";
+import { ahead, describeProgram, program } from "../training/program.ts";
+import { usual, type Week, week } from "../training/session.ts";
 import { describeMeeting, start } from "./start.ts";
 
 /** Claude Code cuts a hook's output at 10,000 characters. */
@@ -127,21 +128,16 @@ async function alerts(store: Store, documents: Doc[]): Promise<string[]> {
   else if (meeting) found.push(`FIRST MEETING, NOT FINISHED: ${await describeMeeting(store)} Answer them first, then take it up where it stopped, and never ask again what you know.`);
   else {
     // One far-off race is not a programme: what matters is whether next week holds anything.
-    const planned = async (from: number, to: number) =>
-      (await store.planned(addDays(today, from), addDays(today, to))).filter(ahead);
-    const last = (await planned(0, 6)).at(-1)?.end;
-    const missing = await unplanned(store);
+    const monday = addDays(weekStart(today), 7);
+    const planned = (await store.planned(today, addDays(monday, 6))).filter(ahead);
+    const missing = await byHand(store);
     if (missing) found.push(missing);
-    else if (!(await planned(7, 14)).length)
-      found.push(`${last ? `The last planned item is on ${longDay(last)}` : "Nothing is planned for the next two weeks"}. Suggest what comes next at the right moment.`);
+    else if (!planned.some((p) => p.end >= monday)) found.push(`${planned.length ? `The last planned item is on ${longDay(planned.at(-1)!.end)}` : "Nothing is planned for this week nor the next"}. Suggest what comes next at the right moment.`);
   }
-  const thisWeek = await week(store);
-  found.unshift(...(await mornings(store, thisWeek, !meeting)));
-  const expected = unsaid(thisWeek);
-  if (expected.length) found.push(`Their page shows these sessions of the program this week, though nothing is planned for them: ${expected.map((x) => `${oneLine(x.title, 80)} (${short(x.start)})`).join(", ")}. If they hold, plan them. If something in life changes them, save it now, moved or \`cancelled\`, with its \`why\`.`);
+  found.unshift(...(await mornings(store, await week(store), !meeting)));
   for (const e of (await store.events()).filter((x) => (x.effect === "lighter" || x.effect === "adapt") && x.end && x.end >= today && x.start <= addDays(today, AHEAD) && diffDays(x.start, x.end) <= AWAY)) {
     const kept = await usual(store, e.start > today ? e.start : today, e.end!);
-    if (kept.length) found.unshift(`"${oneLine(e.title, 100)}" [event ${e.id}], ${short(e.start)} to ${short(e.end!)}: their page still shows the usual sessions of the program on these days, on top of what you planned: ${kept.map((x) => `${oneLine(x.title, 80)}${x.id === null ? "" : ` [planned ${x.id}]`} (${x.start}${x.start === x.end ? "" : ` to ${x.end}`})`).join(", ")}. In your next save, without asking again what they already told you, save as \`cancelled\` with its \`why\` each one that cannot take place, and give a \`why\` to each one that holds.`);
+    if (kept.length) found.unshift(`"${oneLine(e.title, 100)}" [event ${e.id}], ${short(e.start)} to ${short(e.end!)}: their page still shows the usual sessions of the program on these days: ${kept.map((x) => `${oneLine(x.title, 80)} [planned ${x.id}] (${x.start}${x.start === x.end ? "" : ` to ${x.end}`})`).join(", ")}. In your next save, without asking again what they already told you, save as \`cancelled\` with its \`why\` each one that cannot take place, and give a \`why\` to each one that holds.`);
   }
   for (const d of documents) {
     if (d.review_on && d.review_on <= today) found.push(`Review to do: "${oneLine(d.title, 100)}" [document ${d.id}], planned on ${short(d.review_on)}.`);
@@ -375,7 +371,7 @@ export async function turn(store: Store, message: { id: number; at: string }): P
     `Today: ${await titles(today)}. Tomorrow: ${await titles(addDays(today, 1))}.`,
     now.length && `In their life now: ${oneLine(now.map((e) => `${e.title} [event ${e.id}, ${EFFECT[e.effect]}${e.end ? `, until ${short(e.end)}` : ""}]`).join("; "), 400)}.`,
     await morningAlert(store, await week(store)),
-    await unplanned(store),
+    await byHand(store),
     `Message ${message.id} recorded, pending. Before you finish, handle it with the save tool: "messages": [${message.id}] with what must be kept, or "nothing": [${message.id}] if there is nothing to keep.`,
     activities.length && `The watch recorded this, to file in the same save. ${HANDLE_RECORDED}\n${activities.slice(0, 3).map((m) => recorded(m, 1500)).join("\n")}${activities.length > 3 ? "\n- The rest: list pending" : ""}`,
   ]

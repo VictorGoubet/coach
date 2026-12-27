@@ -119,6 +119,8 @@ export interface Planned {
   type: string;
   /** What its type is: a session, a meal, or the rest of a day. */
   kind: Kind;
+  /** The program put it there, and nobody changed it since. */
+  laid: boolean;
   start: string;
   end: string;
   time: string | null;

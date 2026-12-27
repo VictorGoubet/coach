@@ -15,7 +15,7 @@ const rank = (x: Lived, monday: string, today: string) => {
   return days.length === 7 ? 99 : dayNumber((left[0] ?? days[0])!) * 10 + days.length;
 };
 /** The same thing to do several times over the same days is one line. */
-const sameAs = (x: Lived) => (x.start === x.end ? `${x.number} ${x.id} ${x.entry_id} ${x.start}` : [x.title, x.start, x.end, x.state, x.why].join("|"));
+const sameAs = (x: Lived) => (x.start === x.end ? String(x.id) : [x.title, x.start, x.end, x.state, x.why].join("|"));
 
 /** The sessions of a week, the same line on every screen. `mark` circles today. */
 export function SessionRows({ items, monday, today, mark = false }: { items: Lived[]; monday: string; today: string; mark?: boolean }) {

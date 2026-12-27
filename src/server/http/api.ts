@@ -30,6 +30,7 @@ import { allCards, picturesFor } from "../training/cards.ts";
 import { readPicture } from "../training/pictures.ts";
 import { program } from "../training/program.ts";
 import { lived } from "../training/done.ts";
+import { layToday } from "../training/lay.ts";
 import { sessionPage } from "../training/session.ts";
 import { Auth, type Credentials } from "./auth.ts";
 import { SECURITY_HEADERS } from "./headers.ts";
@@ -196,7 +197,9 @@ export function createApp(database: Database, credentials: Credentials, options:
 
   app.use("/api/*", async (c, next) => {
     await database.use(async (db) => {
-      c.set("store", new Store(db, options.clock));
+      const store = new Store(db, options.clock);
+      c.set("store", store);
+      await layToday(store);
       await next();
     });
   });
@@ -268,7 +271,7 @@ export function createApp(database: Database, credentials: Credentials, options:
     const store = c.get("store");
     return c.json(await lived(store, c.req.query("next") ? addDays(await store.today(), 7) : undefined));
   });
-  app.get("/api/session/:from/:id", async (c) => c.json(await sessionPage(c.get("store"), c.req.param("from"), number(c, "id"), c.req.query("day"))));
+  app.get("/api/session/:from/:id", async (c) => c.json(await sessionPage(c.get("store"), c.req.param("from"), number(c, "id"))));
   app.get("/api/goals", async (c) => c.json(await goalsOf(c.get("store"))));
   app.get("/api/direction", async (c) => c.json(await direction(c.get("store"))));
   app.get("/api/profile", async (c) => c.json(await profile(c.get("store"))));

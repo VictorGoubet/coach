@@ -30,6 +30,7 @@ export interface MomentRow {
   name: string;
   /** It is the session of the program, as it is. */
   as_is: boolean;
+  laid: boolean;
   start_day: string;
   end_day: string | null;
   done_on: string | null;
@@ -83,14 +84,24 @@ const figuresOf = (owner: "moment" | "routine", row: string) => `
 const stepsOf = (owner: "moment" | "routine", row: string) => `
   (SELECT coalesce(json_agg(json_build_object('rank', x.rank, 'choice', x.choice, 'thing', x.thing, 'dose', x.dose) ORDER BY x.rank, x.choice), '[]'::json) FROM step x WHERE x.${owner} = ${row}.id) AS steps`;
 
+/** The program put it there, and nobody changed it since. */
+export const LAID = "(m.slot IS NOT NULL AND m.status = 'planned' AND NOT EXISTS (SELECT 1 FROM change c JOIN save w ON w.id = c.save WHERE c.kind = 'moment' AND c.ref = m.id AND NOT w.undone))";
+
 /** The first argument is the day it is. */
 export const MOMENT_QUERY = `
-  SELECT m.id, m.type, m.routine, s.name, m.title IS NULL AS as_is, m.start_day, m.end_day, m.done_on, s.on_day, m.time, m.status, s.state, m.planned, m.optional, m.aim, m.how, m.text, m.why, m.one_of, m.condition, m.effect, m.back_on, m.ask,
+  SELECT m.id, m.type, m.routine, s.name, m.title IS NULL AS as_is, ${LAID} AS laid, m.start_day, m.end_day, m.done_on, s.on_day, m.time, m.status, s.state, m.planned, m.optional, m.aim, m.how, m.text, m.why, m.one_of, m.condition, m.effect, m.back_on, m.ask,
          ${figuresOf("moment", "m")}, ${stepsOf("moment", "m")},
          ARRAY(SELECT label FROM tag WHERE moment = m.id ORDER BY label) AS tags,
          (SELECT coalesce(json_agg(json_build_object('uid', w.uid, 'sorted', w.sorted) ORDER BY w.uid), '[]'::json) FROM seen w WHERE w.moment = m.id) AS seen
   FROM moments(?) s JOIN moment m ON m.id = s.id`;
 export const ROUTINE_QUERY = `SELECT r.*, ${figuresOf("routine", "r")}, ${stepsOf("routine", "r")} FROM routine r ORDER BY r.rank, r.id`;
+
+/** The first version of a session: it stays the same one, whatever changed since. */
+export function rootsOf(routines: RoutineRow[]): (id: number) => number {
+  const was = new Map(routines.map((r) => [r.id, r.was]));
+  const root = (id: number): number => { const before = was.get(id) ?? null; return before === null ? id : root(before); };
+  return root;
+}
 
 /** What the application counts for itself, never shown among the figures. */
 export const APART = ["height", "told", "pain", "portions"];
@@ -196,7 +207,7 @@ export class Reader {
     const differs = agreed !== undefined && ((m.how !== null && m.how !== agreed.how) || m.steps.length > 0);
     const state = m.state === "open" ? (end >= today ? "planned" : "unknown") : STATES[m.state as keyof typeof STATES] ?? "unknown";
     return {
-      id: m.id, title: m.name, type: this.typeName(m.type), kind, start: m.start_day, end, time: m.time, content: open ? (m.how ?? "") : (m.how ?? agreed?.how ?? ""), exercises: open || m.steps.length ? this.exercises(m.steps) : this.exercises(agreed?.steps ?? []),
+      id: m.id, title: m.name, type: this.typeName(m.type), kind, laid: m.laid, start: m.start_day, end, time: m.time, content: open ? (m.how ?? "") : (m.how ?? agreed?.how ?? ""), exercises: open || m.steps.length ? this.exercises(m.steps) : this.exercises(agreed?.steps ?? []),
       silence: kind === "meal" ? "unknown" : m.optional ? "optional" : "done", state, entry_id: happened(m) ? m.id : null, told_on: happened(m) ? m.on_day : m.done_on,
       aim: m.aim ?? (open || differs ? null : (agreed?.aim || null)), duration: own ?? (open || differs ? null : usual), why: m.why || (state === "paused" ? (pause?.title ?? "") : state === "not_done" ? m.text : ""),
       adapted: agreed !== undefined && !open && ((differs && Boolean(agreed.how || agreed.steps.length)) || (own !== null && own !== usual)),

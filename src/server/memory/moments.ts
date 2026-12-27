@@ -1,4 +1,4 @@
-import { type MomentRow, doneOn } from "../data/moments.ts";
+import { LAID, type MomentRow, doneOn, rootsOf } from "../data/moments.ts";
 import { type Exercise, UserError } from "../data/schemas.ts";
 import { normal, undecided } from "../data/vocabulary.ts";
 import { addDays, weekStart } from "../time.ts";
@@ -6,14 +6,14 @@ import { noteExercises } from "../training/exercises.ts";
 import { optionsOf, same } from "../training/names.ts";
 import { adjusted, asLately, done } from "../training/program.ts";
 import { isDeepStrictEqual } from "node:util";
-import { inOrder } from "../data/db.ts";
+import { type Db, inOrder } from "../data/db.ts";
 import { addUp, dishesOf, putDay, putDetail, putDish, putFigures } from "./figures.ts";
 import { type Detail, MOMENT_KINDS, type MomentInput, type MomentKind, type StepChange } from "./grammar.ts";
 import { type Write, add, erase, log, put, set } from "./history.ts";
 import { exercise, known, named, putTags, tell } from "./names.ts";
 import { agreedRoutine, sessionOn } from "./routines.ts";
 
-type Row = Omit<MomentRow, "name" | "as_is" | "on_day" | "state" | "figures" | "steps" | "tags" | "seen"> & { title: string | null };
+type Row = Omit<MomentRow, "name" | "as_is" | "laid" | "on_day" | "state" | "figures" | "steps" | "tags" | "seen"> & { title: string | null };
 export interface Saved {
   id: number;
   title: string;
@@ -57,17 +57,20 @@ async function saveOne(w: Write, input: MomentInput): Promise<Saved> {
   }
   if (input.remove) {
     const row = await rowOf(w, input.id!);
-    await erase(w, "moment", row.id);
+    await takeOut(w, row);
     await w.db.all("UPDATE seen SET sorted = true WHERE uid IN (SELECT jsonb_array_elements_text(was->'seen') FROM change WHERE save = ? AND kind = 'moment' AND ref = ?)", w.id, row.id);
     return { id: row.id, title: await nameOf(w, row), unsettled: false };
   }
   const old = input.id === undefined ? undefined : await rowOf(w, input.id);
   if (old) await log(w, "moment", old.id);
   if (input.choose) return choose(w, old!);
-  for (const id of input.absorb ?? []) await absorb(w, old!.id, id);
+  // Said to be one of the program: it takes the place left for it.
+  const place = old && !old.planned && input.routine ? await freePlace(w, { day: old.done_on ?? old.start_day, status: "done", ...input }) : undefined;
+  const absorbed = [...(input.absorb ?? []), ...(place === undefined ? [] : [place])];
+  for (const id of absorbed) await absorb(w, old!.id, id);
   if (input.detach) await detach(w, old!);
 
-  const row = await rowFor(w, input, old && (input.absorb || input.detach) ? await rowOf(w, old.id) : old);
+  const row = await rowFor(w, input, old && (absorbed.length || input.detach) ? await rowOf(w, old.id) : old);
   const id = old ? old.id : await add(w, "moment", row);
   if (old) await set(w, "moment", id, row);
   if (old) await w.db.all("UPDATE seen SET sorted = true WHERE moment = ?", id);
@@ -88,18 +91,37 @@ async function noVolume(w: Write, id: number): Promise<void> {
   if (empty) tell(w, "planned_without_a_duration", empty.title);
 }
 
-/** Said to be done without its number: the place of the program still free that day, or else that week. */
+/** A session of the program said without its number: its closest place still free that week. What is still to come only takes one nobody touched. */
 async function freePlace(w: Write, input: MomentInput): Promise<number | undefined> {
-  const { routine, status = "done", title } = input;
-  const day = input.day ?? input.start ?? w.today;
-  if (!routine || title || status !== "done" || day > w.today) return undefined;
-  const { id } = await agreedRoutine(w, routine, day);
-  const monday = weekStart(day);
-  const found = await w.db.get<{ id: number }>(
-    `SELECT m.id FROM moment m WHERE m.routine = ? AND m.title IS NULL AND m.status = 'planned' AND m.one_of IS NULL AND m.start_day >= ? AND m.end_day <= ?
-     ORDER BY (m.start_day <= ? AND m.end_day >= ?) DESC, (m.end_day = m.start_day) DESC, m.start_day, m.id LIMIT 1`, id, monday, addDays(monday, 6), day, day,
+  const [day, kind] = [input.start ?? input.day ?? w.today, kindIn(input) ?? "activity"];
+  const status = input.status ?? (day > w.today ? "planned" : "done");
+  const agreed = kind !== "activity" ? undefined : input.routine ? await agreedRoutine(w, input.routine, day) : input.title && input.routine === undefined ? await sessionOn(w, input.title, day) : undefined;
+  if (!agreed) return undefined;
+  const [monday, all] = [weekStart(day), await w.store.routines()];
+  const root = rootsOf(all);
+  const versions = all.filter((r) => root(r.id) === root(agreed.id)).map((r) => r.id);
+  const found = await w.db.get<{ id: number; start_day: string; far: number }>(
+    `SELECT m.id, m.start_day, CASE WHEN ? BETWEEN m.start_day AND m.end_day THEN 0 ELSE abs(m.start_day::date - ?::date) END AS far FROM moment m
+     WHERE m.routine IN (${versions.join(", ")}) AND m.title IS NULL AND m.status = 'planned' AND m.one_of IS NULL AND m.start_day >= ? AND m.end_day <= ? ${status === "planned" || status === "cancelled" ? `AND ${LAID}` : ""}
+     ORDER BY far, m.end_day > m.start_day, m.start_day, m.id LIMIT 1`, day, day, monday, addDays(monday, 6),
   );
+  if (found && found.far > 0) tell(w, "took_the_place_of", { moment: found.id, was_on: found.start_day });
   return found?.id;
+}
+
+/** A session of the program would come back: it stays, empty and out of the week. */
+async function takeOut(w: Write, row: Row): Promise<void> {
+  const laid = await w.db.get("SELECT 1 FROM moment WHERE id = ? AND slot IS NOT NULL", row.id);
+  if (!laid) return erase(w, "moment", row.id);
+  await log(w, "moment", row.id);
+  for (const { id } of await w.db.all<{ id: number }>("SELECT id FROM moment WHERE one_of = ? ORDER BY id", row.id)) await erase(w, "moment", id);
+  for (const table of ["seen", "photo"]) await w.db.all(`UPDATE ${table} SET moment = NULL WHERE moment = ?`, row.id);
+  await emptied(w.db, row.id);
+}
+/** Its place in the week, without what it said. */
+export async function emptied(db: Db, id: number): Promise<void> {
+  for (const table of ["value", "step", "tag"]) await db.all(`DELETE FROM ${table} WHERE moment = ?`, id);
+  await db.all("UPDATE moment SET title = NULL, done_on = NULL, time = NULL, status = 'cancelled', aim = NULL, how = NULL, text = '', why = '', back_on = NULL, ask = '' WHERE id = ?", id);
 }
 
 /** The row of a moment, new or changed. */
@@ -297,6 +319,7 @@ async function choose(w: Write, option: Row): Promise<Saved> {
 async function absorb(w: Write, into: number, from: number): Promise<void> {
   if (from === into) throw new UserError("A moment cannot absorb itself.");
   const [kept, other] = [await rowOf(w, into), await rowOf(w, from)];
+  const slot = (await w.db.get<{ slot: string | null }>("SELECT slot FROM moment WHERE id = ? AND NOT EXISTS (SELECT 1 FROM moment WHERE id = ? AND slot IS NOT NULL)", from, into))?.slot;
   await log(w, "moment", from);
   await w.db.all(
     "DELETE FROM value v WHERE v.moment = ? AND (v.trust = 'planned' OR EXISTS (SELECT 1 FROM value o WHERE o.moment = ? AND o.measure = v.measure AND o.of IS NOT DISTINCT FROM v.of AND o.trust <> 'planned'))", from, into,
@@ -309,6 +332,7 @@ async function absorb(w: Write, into: number, from: number): Promise<void> {
     ...(kept.planned && kept.status !== "done" ? { done_on: doneOn(kept, day) } : {}),
   });
   await erase(w, "moment", from);
+  if (slot) await set(w, "moment", into, { slot, planned: true, routine: kept.routine ?? other.routine });
 }
 
 /** What the watch gave was something else: it gets a moment of its own, and this one is as if it had not come. */

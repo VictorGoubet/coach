@@ -29,7 +29,7 @@ const OPENED = ["session", "planned", "entry"] as const;
 const SCREENS = [...TABS, ...(Object.keys(UNDER) as (keyof typeof UNDER)[]), ...OPENED] as const;
 type Screen = (typeof SCREENS)[number];
 const opened = (screen: Screen) => (OPENED as readonly Screen[]).includes(screen);
-/** "#session-2" opens the second session of the program, "#session-2@2027-01-04" as it stands that day, "#planned-12" one planned item, "#entry-12" what was done. */
+/** "#session-2" opens the second session of the program, "#planned-12" one planned item, "#entry-12" what was done. */
 const currentScreen = () => {
   const [, name, id = ""] = location.hash.match(/^#(\w*)-?(.*)$/) ?? [];
   return { tab: SCREENS.find((s) => s === name) ?? "today", id } as const;

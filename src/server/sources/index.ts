@@ -3,6 +3,7 @@ import type { Database, Db } from "../data/db.ts";
 import { UserError } from "../data/schemas.ts";
 import { Store } from "../data/store.ts";
 import { staminaOf } from "../progress/stamina.ts";
+import { layToday } from "../training/lay.ts";
 import { addDays } from "../time.ts";
 import { garmin } from "./garmin.ts";
 import { type Connector, type Reader, RefusedKey, SourceError, collect } from "./source.ts";
@@ -227,6 +228,7 @@ class Source {
     const start = [from, addDays(today, 1 - RANGE_DAYS)].sort()[1]!;
     const [days, activities] = await Promise.all([reader.days(start, today, today), collect(reader.activities(start, today, timezone))]);
     await this.use(async (db, store) => {
+      await layToday(store);
       await saveDays(store, name, days);
       await saveActivities(store, name, activities.toReversed(), true);
       // After a long silence, the hole is filled again with the history.

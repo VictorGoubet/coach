@@ -4,7 +4,7 @@ import { type Exercise, type ProgramSpec, UserError, parseExercises } from "../d
 import type { Store } from "../data/store.ts";
 import { withoutNulls } from "../data/vocabulary.ts";
 import type { StepChange } from "../memory/grammar.ts";
-import { addDays, longDay } from "../time.ts";
+import { longDay } from "../time.ts";
 import { known } from "./cards.ts";
 import { describeExercise } from "./exercises.ts";
 import { type Option, optionsOf, same } from "./names.ts";
@@ -118,15 +118,6 @@ export function done(exercises: Exercise[], except: Record<string, StepChange | 
 
 /** Still to come, even if something in life puts it on hold. */
 export const ahead = (p: Planned) => p.state === "planned" || p.state === "paused";
-
-/** What is agreed must reach the calendar, or Today stays empty. */
-export async function unplanned(store: Store): Promise<string | undefined> {
-  const agreed = await program(store);
-  const today = await store.today();
-  if (!agreed?.sessions?.length || (agreed.to && agreed.to < today)) return undefined;
-  if ((await store.planned(addDays(today, 1), addDays(today, 14))).some(ahead)) return undefined;
-  return "The program is agreed but none of its sessions is planned for the next two weeks, so nothing can be moved, adapted or counted: create the planned items now, 3 to 4 weeks ahead. When the day is free, give a start and an end.";
-}
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 

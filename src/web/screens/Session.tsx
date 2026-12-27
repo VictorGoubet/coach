@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Planned } from "../../server/data/model.ts";
 import type { Block, Step, Time } from "../../server/training/cards.ts";
-import type { SessionPage, WeekItem } from "../../server/training/session.ts";
+import type { SessionPage } from "../../server/training/session.ts";
 import { lastDay, possibleDays, stateOf, takesPlace } from "../../server/training/days.ts";
 import { api, amount, capital, dayMonth, shortDay, useApi, weekday } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
@@ -11,25 +11,22 @@ import { Icon } from "../ui/Icon.tsx";
 import { Alert, Waiting } from "../ui/State.tsx";
 import { Text } from "../ui/Text.tsx";
 
-type Item = Planned | WeekItem;
 type Said = "confirmed" | "not_done" | null;
 const STATUS = { confirmed: "done", not_done: "missed" } as const;
 export type Say = ReturnType<typeof useSaid>["say"];
 
 /** For what could have taken place, and that no entry already tells. */
-const sayable = (p: Item, today: string) => p.start <= today && p.entry_id === null && p.silence !== "unknown" && takesPlace(p);
+const sayable = (p: Planned, today: string) => p.start <= today && p.entry_id === null && p.silence !== "unknown" && takesPlace(p);
 
 /** Says how a session went, and takes it back. */
 export function useSaid(reload: () => void) {
   const [error, setError] = useState("");
-  const say = async (p: Item, today: string, said: Said) => {
+  const say = async (p: Planned, today: string, said: Said) => {
     const last = lastDay(p);
     // Free within the week: ticked, it keeps the day it was done.
     const day = p.start !== p.end && said === "confirmed" ? { day: last < today ? last : today } : {};
-    // Straight from the program: it takes its place in the calendar now.
-    const which = p.id === null ? { routine: p.title, start: p.start, end: p.end } : { id: p.id };
     try {
-      await api("save", { method: "POST", body: { moments: [{ ...which, ...day, status: said === null ? "planned" : STATUS[said] }] } });
+      await api("save", { method: "POST", body: { moments: [{ id: p.id, ...day, status: said === null ? "planned" : STATUS[said] }] } });
       setError("");
       reload();
     } catch (e) {
@@ -39,7 +36,7 @@ export function useSaid(reload: () => void) {
   return { say, error };
 }
 
-export function SayActions({ planned, today, say }: { planned: Item; today: string; say: Say }) {
+export function SayActions({ planned, today, say }: { planned: Planned; today: string; say: Say }) {
   if (!sayable(planned, today)) return null;
   const state = stateOf(planned, today);
   const answer = (said: "confirmed" | "not_done") => (
@@ -49,7 +46,7 @@ export function SayActions({ planned, today, say }: { planned: Item; today: stri
 }
 
 /** What the session depends on. The coach says which one it is, with them. */
-export function Choices({ planned: { choices, chosen } }: { planned: Item }) {
+export function Choices({ planned: { choices, chosen } }: { planned: Planned }) {
   if (!choices.length) return null;
   return (
     <ol className="choices">
@@ -59,7 +56,7 @@ export function Choices({ planned: { choices, chosen } }: { planned: Item }) {
 }
 
 export function Session({ kind, id, from, back }: { kind: "program" | "planned"; id: string; from: string; back: string }) {
-  const { data, error, reload } = useApi<SessionPage>(`session/${kind}/${id.replace("@", "?day=")}`);
+  const { data, error, reload } = useApi<SessionPage>(`session/${kind}/${id}`);
   const { say, error: refused } = useSaid(reload);
   const head = data?.agreed;
   const done = data?.planned?.told_on;
