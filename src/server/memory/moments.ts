@@ -160,7 +160,10 @@ function daysOf(w: Write, input: MomentInput, old: Row | undefined, event: boole
   const start = input.start ?? start_day;
   // Moving the start alone moves what takes one day as a whole.
   const end = input.end !== undefined ? input.end : input.start === undefined || end_day === null ? end_day : end_day === start_day || end_day < start ? start : end_day;
-  return { start_day: start, end_day: end, done_on: input.start === undefined && (input.status ?? "done") === "done" ? done_on : null };
+  if (input.start !== undefined || (input.status ?? "done") !== "done") return { start_day: start, end_day: end, done_on: null };
+  // Free within the week, it took place the day they say so.
+  const now = tookPlace && done_on === null && end !== null && start < end && start <= w.today && w.today <= end;
+  return { start_day: start, end_day: end, done_on: now ? doneOn({ start_day: start, end_day: end }, w.today) : done_on };
 }
 
 /** The session of the program it is, or takes the place of, and the title it has of its own. */

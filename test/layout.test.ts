@@ -57,6 +57,7 @@ test("the coach is asked once per type, with the measures to choose from", async
       { activity: "Running", title: "Run", day: "2026-12-21", figures: { distance: 10, duration: 55 } },
       { activity: "lifting", title: "Legs", figures: { duration: 60 }, of: { squat: [{ load: 80, repetitions: 8 }, { load: 90, repetitions: 5 }], bench: { load: 60 } } },
       { log: "note", title: "Tired" },
+      { log: "tape", title: "Tape", figures: { distance: 0.001 } },
     ],
   });
   assert.deepEqual(first.types_without_layout, ["running", "lifting"]);

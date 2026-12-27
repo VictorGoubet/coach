@@ -117,6 +117,18 @@ test("Said by its name, a session takes a free place of its week. Another title 
   assert.deepEqual((await days()).slice(2), ["Escalade 12", "Haut 12", "Piscine 13", "Haut 16"], "the free place first, then one more");
 });
 
+test("Free within the week, a session took place the day they say so, or the day they give", async () => {
+  const { store, on, write, rows } = await decided([{ title: "Renfo", activity: "musculation", times: 2, figures: { durée: 15 } }]);
+  const [first, second] = (await rows()).map((r) => r.id);
+  on("2027-01-07");
+  await write({ moments: [{ id: first!, status: "done" }, { id: second!, day: "2027-01-05", status: "done" }] });
+  const done = async () => (await store.moments("m.id IN (?, ?) ORDER BY m.id", first!, second!)).map((m) => [m.start_day, m.end_day, m.on_day]);
+  assert.deepEqual(await done(), [["2027-01-04", "2027-01-10", "2027-01-07"], ["2027-01-04", "2027-01-10", "2027-01-05"]]);
+  on("2027-01-09");
+  await write({ moments: [{ id: first!, text: "Facile." }] });
+  assert.equal((await done())[0]![2], "2027-01-07", "saying more of it later keeps its day");
+});
+
 test("Told apart, then said to be one of the program: it takes its place, and undoing gives it back", async () => {
   const { days, on, write, at, laid, rows } = await decided([HAUT]);
   on("2027-01-05");

@@ -31,7 +31,7 @@ export class Written {
     const { kind, code, name } = this.labels.get(m.type);
     const [event, expected, told] = [kind === "event", m.figures.filter((v) => v.trust === "planned"), m.figures.filter((v) => v.trust !== "planned")];
     const [routine, status] = [m.routine === null ? undefined : this.routines.get(m.routine)?.title, event || m.status === "unsorted" ? null : m.status];
-    const levels = told.filter((v) => v.day !== null).toSorted((a, b) => a.day!.localeCompare(b.day!) || a.id - b.id);
+    const levels = told.filter((v) => v.day !== null && v.of !== null).toSorted((a, b) => a.day!.localeCompare(b.day!) || a.id - b.id);
     return {
       id: m.id, [kind]: code === "other" ? "" : name,
       ...filled({

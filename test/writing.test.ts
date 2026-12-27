@@ -163,6 +163,22 @@ test("A name close to another is made, and said. A measure nobody knows is refus
   await write({ labels: [{ kind: "measure", name: "blocs flashés", unit: "", daily: "sum" }], moments: [{ activity: "escalade", figures: { "blocs flashés": 3 } }] });
 });
 
+test("A grade and the one with a plus are two measures", async () => {
+  const { write, store, figures } = await started();
+  const grade = (name: string) => ({ kind: "measure" as const, name, unit: "", daily: "sum" as const });
+  await write({ labels: [grade("6B réussis")] });
+  const { moments: [id] } = await write({ labels: [grade("6B+ réussis")], moments: [{ activity: "escalade", figures: { "6B+ réussis": 1 } }] });
+  assert.deepEqual(await figures(id!), [[null, "6B+ réussis", 1]]);
+  assert.deepEqual((await store.labels()).ofKind("measure").map((l) => l.name).filter((n) => n.startsWith("6B")), ["6B réussis", "6B+ réussis"]);
+});
+
+test("What is no figure in `of` is refused in words that say what to write", async () => {
+  const { write } = await started();
+  const swum = (detail: Record<string, unknown>) => write({ moments: [{ activity: "natation", of: { crawl: detail } }] } as SaveInput);
+  await assert.rejects(swum({ sets: 10, reps: 100, unit: "m" }), /`reps` are repetitions, without a `unit`/);
+  await assert.rejects(swum({ sets: 10, allure: "2:05" }), /Not a figure: allure\. What is no figure goes in `text`/);
+});
+
 test("Two moments that are the same thing make one, what was told wins, and undoing puts both back", async () => {
   const { write, figures, row } = await started();
   const { moments: [told, other] } = await write({ moments: [{ activity: "course à pied", figures: { distance: 10 }, text: "Facile." }, { activity: "course à pied", figures: { distance: 10.2, durée: 55 }, text: "Le long du canal." }] });
@@ -205,6 +221,22 @@ test("A figure that hurts goes away for good, with its targets", async () => {
   await forget(store, { labels: [{ kind: "measure", name: "poids" }] });
   assert.deepEqual([(await store.measures()).some((m) => m.name === "poids"), await store.targets()], [false, []]);
   assert.ok(await store.db.get("SELECT 1 FROM seen WHERE uid = 'measure-weight'"));
+});
+
+test("Two facts of the same title under two topics are two notes, and it is said", async () => {
+  const { write, store } = await started();
+  const home = { title: "à la maison" };
+  const said = await write({ notes: [{ ...home, topic: "vie", text: "Vit avec Tom" }, { ...home, topic: "matériel", text: "Barre de traction" }] });
+  const [life, gear] = said.notes;
+  assert.deepEqual(said.same_title, [{ note: gear, topic: "matériel", also: { note: life, topic: "vie" } }]);
+  await write({ notes: [{ ...home, topic: "Vie", text: "Vit seule" }] });
+  assert.deepEqual((await store.notes()).filter((n) => n.title === home.title).map((n) => [n.id, n.text]), [[life, "Vit seule"], [gear, "Barre de traction"]]);
+});
+
+test("A bad day with its night can be shown", async () => {
+  const { write, store } = await started();
+  const { moments: [id] } = await write({ moments: [{ event: "ressenti", title: "Jour sans", effect: "adapt", figures: { sommeil: 5 } }] });
+  assert.deepEqual((await show(store, "moment", id!) as { figures: unknown }).figures, { sommeil: 5 });
 });
 
 test("What the person wrote themselves only changes for who has read it", async () => {

@@ -13,8 +13,14 @@ const figures = z.record(label, amount.nullable());
 /** What one exercise, dish or part of the body gave: its figures, by their names. */
 export type Detail = { gear?: string | undefined; instead_of?: string | undefined } & { [measure: string]: Amount | string | undefined };
 const detail = z.object({ gear: label.optional(), instead_of: label.optional() }).catchall(amount) as unknown as z.ZodType<Detail, Detail>;
+/** Why these figures are not some, in words that say what to write. */
+function wordsIn(input: unknown): string {
+  const keys = [input].flat().flatMap((d) => (d && typeof d === "object" ? Object.entries(d) : [])).filter(([k, v]) => !["gear", "instead_of"].includes(k) && !amount.safeParse(v).success).map(([k]) => k);
+  if (keys.includes("unit")) return ". Here `reps` are repetitions, without a `unit`: a length or a time is a measure of its own, { \"sets\": 10, \"distance\": 1 }";
+  return keys.length ? `. Not a figure: ${[...new Set(keys)].join(", ")}. What is no figure goes in \`text\`` : "";
+}
 /** A list when its sets or laps differ. Null when it did not take place. */
-const of = z.record(label, z.union([detail, z.array(detail).min(1).max(60)], "expected its figures, or a list of them").nullable());
+const of = z.record(label, z.union([detail, z.array(detail).min(1).max(60)], { error: ({ input }) => `expected its figures, by the name of the measure, or a list of them${wordsIn(input)}` }).nullable());
 const words = z.string().trim().min(1).max(500);
 const short = z.string().max(1000);
 

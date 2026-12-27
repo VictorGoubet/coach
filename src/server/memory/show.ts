@@ -29,7 +29,7 @@ export async function show(store: Store, kind: string, id: number): Promise<Reco
 }
 
 async function moment(store: Store, id: number): Promise<Record<string, unknown>> {
-  const rows = await store.moments("m.id = ? OR m.one_of = ?", id, id);
+  const rows = await store.moments("m.id = ? OR m.one_of = ? ORDER BY m.id", id, id);
   const row = rows.find((m) => m.id === id);
   if (!row) throw new UserError(`Moment ${id} does not exist.`, 404);
   const [planned, [entry]] = [(await store.plannedById([id])).find((p) => p.id === id), await store.entriesById([id])];

@@ -1,15 +1,15 @@
 import { UserError } from "../data/schemas.ts";
 import type { NoteRow } from "../data/store.ts";
-import { WRITTEN, codeOf, normal } from "../data/vocabulary.ts";
+import { WRITTEN, normal } from "../data/vocabulary.ts";
 import type { NoteInput } from "./grammar.ts";
 import { type Write, add, erase, purge, set } from "./history.ts";
-import { find, named, own, putTags } from "./names.ts";
+import { find, named, own, putTags, tell } from "./names.ts";
 
 const KEEPS: Record<string, NoteRow["recall"]> = { constraints: "always", goal: "always", strategy: "always", look_back: "search", research: "search" };
-/** A fact in a few words, which the coach may file elsewhere without making it another one. */
+/** A fact in a few words, found by its title alone. */
 const plain = (n: NoteRow) => n.code === null || n.code === "other" || !(WRITTEN.includes(n.code) || ["program", "morning", "idea", "phases"].includes(n.code));
 
-/** The one meant: by its number, by its subject and title, or a fact that already goes by this title. */
+/** The one meant: by its number, by its subject and title, or by its title when no subject tells it apart. */
 async function meant(w: Write, { id, topic, title }: NoteInput): Promise<NoteRow | undefined> {
   const all = await w.store.notes();
   if (id !== undefined) {
@@ -19,10 +19,7 @@ async function meant(w: Write, { id, topic, title }: NoteInput): Promise<NoteRow
   }
   const there = all.filter((n) => !n.ended && normal(n.title) === normal(title!));
   const label = topic === undefined ? undefined : await find(w, "topic", topic);
-  const exact = there.find((n) => normal(n.topic) === normal(label?.name ?? topic ?? ""));
-  if (exact) return exact;
-  const code = topic === undefined ? null : codeOf("topic", topic);
-  return topic === undefined || code === null || code === "sport" ? there.find(plain) : undefined;
+  return topic === undefined ? there.find(plain) : there.find((n) => normal(n.topic) === normal(label?.name ?? topic)) ?? there.find((n) => n.code === "other");
 }
 
 /** The same text with some passages changed. */
@@ -58,6 +55,8 @@ export async function saveNote(w: Write, input: NoteInput): Promise<number> {
   const twin = row.ended ? undefined : (await w.store.notes()).find((n) => !n.ended && n.id !== old?.id && normal(n.title) === row.key && normal(n.topic) === normal(topic?.name ?? old!.topic));
   if (twin) throw new UserError(`Another note is already called "${twin.title}" [note ${twin.id}]. Change that one, or end it first.`);
   const id = old ? old.id : await add(w, "note", row);
+  if (!old && w.author === "coach")
+    for (const n of await w.store.notes()) if (!n.ended && n.id !== id && normal(n.title) === row.key) tell(w, "same_title", { note: id, topic: topic!.name, also: { note: n.id, topic: n.topic } });
   if (old) await set(w, "note", id, row);
   if (input.tags) await putTags(w, "note", id, input.tags);
   // Its older versions may still say what was erased.

@@ -560,8 +560,8 @@ export class Store {
     );
     const named = (id: number) => { const { name, unit, code } = labels.get(id); return [`${name}${unit ? ` (${unit})` : ""}`, ...(code === "exercise_sets" ? [measures.muscle_sets] : [])]; };
     return rows.flatMap(({ type, count, measures: all }) => {
-      const [{ code, name, card }, ids] = [labels.get(type), (all ?? []).filter((id) => !APART.includes(labels.get(id).code ?? ""))];
-      return ids.length && card.layout === undefined ? [{ type: code === "other" ? "" : name, count, measures: ids.flatMap(named).sort() }] : [];
+      const [{ kind, code, name, card }, ids] = [labels.get(type), (all ?? []).filter((id) => !APART.includes(labels.get(id).code ?? ""))];
+      return ids.length && kind === "activity" && card.layout === undefined ? [{ type: code === "other" ? "" : name, count, measures: ids.flatMap(named).sort() }] : [];
     }).sort((a, b) => b.count - a.count || a.type.localeCompare(b.type));
   }
 

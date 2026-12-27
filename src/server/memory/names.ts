@@ -40,7 +40,7 @@ async function create(w: Write, kind: Kind, name: string, { in: parents = [], ..
   const code = given.code === undefined ? coded(kind, name) : given.code;
   const area = given.area ?? (kind === "measure" ? MEASURES[code ?? ""]?.area : kind === "topic" ? TOPIC_AREAS[code ?? ""] : AREAS[kind]) ?? null;
   if (w.author === "coach") {
-    const close = labels.ofKind(kind).filter((l) => near(l.name, name)).map((l) => l.name);
+    const close = labels.ofKind(kind).filter((l) => near(l.name, name) && !parents.some((p) => p.id === l.id)).map((l) => l.name);
     if (close.length) tell(w, "close_names", { created: name, kind, close: close.slice(0, 5) });
   }
   const id = await add(w, "label", {

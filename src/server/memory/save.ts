@@ -139,7 +139,7 @@ async function helps(w: Write, s: Save, moments: number[]): Promise<Record<strin
   const rows = moments.length ? await w.db.all<{ id: number; name: string; key: string; code: string | null; kind: string; figures: boolean }>(
     `SELECT m.id, l.name, l.key, l.code, l.kind, EXISTS (SELECT 1 FROM value v WHERE v.moment = m.id AND v.trust <> 'planned') AS figures FROM moment m JOIN label l ON l.id = m.type WHERE m.id IN (${moments.join(", ")}) AND m.status = 'done'`) : [];
   const layouts = await store.layouts();
-  const plain = rows.filter((r) => r.figures && r.kind !== "event" && r.code !== "other" && r.code !== "rest" && !layouts.has(r.key)).map((r) => r.name);
+  const plain = rows.filter((r) => r.figures && r.kind === "activity" && r.code !== "other" && r.code !== "rest" && !layouts.has(r.key)).map((r) => r.name);
   const guesses = w.author === "coach" ? (await inOrder(rows.map((r) => r.id), (id) => toConfirm(store, id))).flat() : [];
   const shaped = s.routines.some((r) => r.ended || r.rename || r.activity || r.days || r.or_days || r.times || r.when || r.figures) && !s.notes.some((n) => n.topic && normal(n.topic) === normal("program"));
   const events = s.moments.filter((m) => m.event && !("id" in m));

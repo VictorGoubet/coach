@@ -25,7 +25,8 @@ function remembered(work: (name: string) => string, most = 5000) {
   };
 }
 
-const words = (name: string) => normal(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((w) => (w.length > 3 && !w.endsWith("ss") ? w.replace(/s$/, "") : w));
+/** The plus of a grade is part of it: 6B+ is not 6B. */
+const words = (name: string) => (normal(name).match(/[\p{L}\p{N}]+\+*/gu) ?? []).map((w) => (w.length > 3 && !w.endsWith("ss") ? w.replace(/s$/, "") : w));
 /** One or several, "tractions" are "traction". */
 const plain = remembered((name: string) => words(name).join(" ") || normal(name));
 
