@@ -215,6 +215,8 @@ export const en = {
   },
   pain: {
     sides: { left: "left", right: "right", both: "both sides" },
+    /** How it can be said, whatever the order of the words. */
+    said: { left: ["on the left", "left"], right: ["on the right", "right"], both: ["on both sides", "both"] },
     level: (level: string) => `${level} out of 10`,
     from: (level: string) => `${level} at first`,
   },

@@ -1,5 +1,5 @@
 import { type Language, LANGUAGES } from "../../languages/index.ts";
-import { type CardData, type CardInput, type Exercise, UserError } from "../data/schemas.ts";
+import type { CardData, Exercise } from "../data/schemas.ts";
 import type { Label, Labels } from "../data/labels.ts";
 import type { Store } from "../data/store.ts";
 import { normal, watchKey, withoutNulls } from "../data/vocabulary.ts";
@@ -24,7 +24,7 @@ export async function cards(store: Store): Promise<Card[]> {
 export const cardOf = (all: Card[], name: string): Card | undefined =>
   all.find((c) => normal(c.name) === normal(name)) ?? all.find((c) => [c.name, ...(c.also ?? [])].some((n) => same(n, name)));
 
-const picture = ({ name, picture: asked }: Card) => {
+export const picture = ({ name, picture: asked }: Card) => {
   if (asked) return pictureOf(asked);
   const kind = kindOf(name);
   return pictureOf(kind.replaceAll("_", " ")) ?? pictureOf(name) ?? null;
@@ -42,27 +42,6 @@ export async function picturesFor(store: Store, name: string, like?: string): Pr
   const wanted = like ?? card.picture ?? chosen ?? name;
   const others = [pictureOf(wanted)?.id, ...closePictures(wanted)].filter((id) => id !== undefined && id !== chosen) as string[];
   return { chosen, others: [...new Set(others)].slice(0, 4) };
-}
-
-export async function saveCard(store: Store, { name, rename, remove, ...change }: CardInput): Promise<{ name: string; picture: string | null; close: string[] } | undefined> {
-  const rows = await store.db.all<{ id: number; name: string; data: CardData }>("SELECT id, name, data FROM exercise WHERE person_id = ?", store.personId);
-  const all = rows.map((r) => ({ ...r.data, name: r.name }));
-  const own = cardOf(all, name);
-  const old = rows.find((r) => r.name === own?.name);
-  if (remove) {
-    if (!old) throw new UserError(`No card is called "${name}".`, 404);
-    await store.db.all("DELETE FROM exercise WHERE id = ?", old.id);
-    return undefined;
-  }
-  const taken = rename && cardOf(all, rename);
-  if (taken && taken !== own) throw new UserError(`Another card is already called "${taken.name}".`);
-  const data: CardData = withoutNulls({ ...old?.data, ...change });
-  const known = rename && rename !== (old?.name ?? name) ? [old?.name ?? name] : [];
-  if (known.length) data.also = [...new Set([...(data.also ?? []), ...known])].filter((n) => n !== rename);
-  if (old) await store.db.all("UPDATE exercise SET name = ?, data = ? WHERE id = ?", rename ?? old.name, JSON.stringify(data), old.id);
-  else await store.db.all("INSERT INTO exercise (person_id, name, data) VALUES (?, ?, ?)", store.personId, rename ?? name, JSON.stringify(data));
-  const found = picture({ ...data, name: rename ?? old?.name ?? name })?.id ?? null;
-  return { name: rename ?? old?.name ?? name, picture: found, close: change.picture && !pictureOf(change.picture) ? closePictures(change.picture) : [] };
 }
 
 /** One time an exercise was done. */

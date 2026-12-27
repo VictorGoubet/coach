@@ -1,23 +1,22 @@
-import { describeMeeting } from "../coach/start.ts";
 import { createHash } from "node:crypto";
+import { describeMeeting } from "../coach/start.ts";
 import { inOrder } from "../data/db.ts";
-import type { Author, Person } from "../data/model.ts";
-import { type Save, type SaveInput, UserError, parseSave } from "../data/schemas.ts";
-import type { LinkKind, Store } from "../data/store.ts";
-import { normal, watchKey } from "../data/vocabulary.ts";
-import { renamed } from "../page/layout.ts";
-import { currentValue } from "../progress/stats.ts";
-import { sayFull } from "../progress/stamina.ts";
-import { setLanguage, watchMeasure } from "../sources/watch.ts";
-import { saveCard } from "../training/cards.ts";
-import { correctExercises, toConfirm } from "../training/exercises.ts";
-import { adjust, program, saveProgram, unplanned } from "../training/program.ts";
-import { saveDish } from "./dishes.ts";
-import { saveDocument } from "./documents.ts";
-import { noteAsPlanned, refuseTwice, saveEntry, settleActivities } from "./entries.ts";
-import { saveEvent, sessionsDuring } from "./events.ts";
-import { startMorning } from "./morning.ts";
-import { refuseContradictions, saidMissed, savePlanned, spread } from "./planned.ts";
+import type { Author } from "../data/model.ts";
+import { UserError } from "../data/schemas.ts";
+import { TOLD } from "../data/moments.ts";
+import type { Store } from "../data/store.ts";
+import { normal } from "../data/vocabulary.ts";
+import { toConfirm } from "../training/exercises.ts";
+import { program, unplanned } from "../training/program.ts";
+import { sessionsDuring } from "./events.ts";
+import { putDay } from "./figures.ts";
+import { saveGoals, saveTarget } from "./goals.ts";
+import { type MomentInput, type PersonInput, type Save, type SaveInput, ofDay, parseSave } from "./grammar.ts";
+import { type Write, begin, close, erase, set, undo } from "./history.ts";
+import { type Saved, isAhead, saveMoment } from "./moments.ts";
+import { known, saveLabel, tell, translate } from "./names.ts";
+import { noteOfDay, saveNote } from "./notes.ts";
+import { saveRoutine } from "./routines.ts";
 
 /** An identical save within this time is the same one, sent again. */
 const REPEAT_MS = 10 * 60_000;
@@ -26,183 +25,147 @@ const REPEAT_MS = 10 * 60_000;
 export async function save(store: Store, input: SaveInput, author: Author = "coach"): Promise<Record<string, unknown>> {
   const s = parseSave(input);
   return store.write(async () => {
-    const { db } = store;
-    const creates = Boolean(s.morning) || [...s.entries, ...s.planned, ...s.documents, ...s.events, ...s.views, ...s.adjust].some((item) => !("id" in item || "ids" in item));
-    const hash = createHash("sha256").update(JSON.stringify([author, s])).digest("hex");
-    await db.all("DELETE FROM save_log WHERE at < ?", new Date(store.now().getTime() - REPEAT_MS).toISOString());
-    const before = creates && (await db.get<{ result: Record<string, unknown> }>("SELECT result FROM save_log WHERE hash = ?", hash));
-    if (before) return { ...before.result, already_saved: true };
-    if (s.entries.some((e) => !e.replaces)) await refuseTwice(store, s.messages);
-
-    const endMorning = await startMorning(store, s);
-    if (s.person) await savePerson(store, s.person);
-    for (const m of s.measures) await store.saveMeasure(m);
-    for (const m of s.merge_measures) await store.mergeMeasure(m.from, m.into);
-    const pictures = (await inOrder(s.exercise_cards, (c) => saveCard(store, c))).filter((x) => x !== undefined);
-    for (const d of s.dishes) await saveDish(store, d);
-    const happened = (await inOrder(s.events, (e) => saveEvent(store, e))).filter((x) => x !== undefined);
-    const events = happened.map((e) => e.id);
-    const entries = await inOrder(s.entries, (e) => saveEntry(store, e));
-    const planned = await inOrder(s.planned.flatMap(spread), (p) => savePlanned(store, p));
-    await refuseContradictions(store, [...planned, ...s.entries.flatMap((e) => e.planned_id ?? [])]);
-    const documents = await inOrder(s.documents, (d) => saveDocument(store, d, author));
-    for (const c of s.coverage) await saveCoverage(store, c);
-    await settleActivities(store, s.messages, s.nothing, entries, new Set(entries.filter((_, i) => s.entries[i]!.planned_id === null)));
-    const noted = (await inOrder([...s.entries.entries()], ([i, e]) => noteAsPlanned(store, entries[i]!, e))).filter((x) => x !== undefined);
-    await correctExercises(store, s.exercises, entries);
-    await sayFull(store, s.efforts, () => watchMeasure(store, { key: "all_out", unit: "", daily: "max", value: 1 }));
-    const views = await inOrder(s.views, (v) => saveView(store, v));
-    for (const x of s.targets) await saveTarget(store, x);
-    if (s.goals) await saveGoals(store, s.goals);
-    for (const l of s.layouts) await saveLayout(store, l);
-    if (s.program) await saveProgram(store, s.program);
-    const adjusted = await adjust(store, s.adjust);
-    await endMorning();
-    const guesses = author === "coach" ? (await inOrder(entries, (id) => toConfirm(store, id))).flat() : [];
-    for (const x of s.traits) await saveTrait(store, x, author);
-    for (const id of s.remove_views) {
-      await store.mustExist("view", id, "View");
-      await db.all("DELETE FROM view WHERE id = ?", id);
+    if (s.undo !== undefined) {
+      await undo(store, s.undo);
+      return { undone: s.undo, pending_messages: (await store.leftover()).map((m) => m.id) };
     }
-    for (const p of s.photos) await savePhoto(store, p);
-    await settleMessages(store, s, { entry: entries, planned, document: documents, event: events });
-    const saved = { entries, planned, documents, views, ...(s.events.length ? { events } : {}) };
-    if (creates) await db.all("INSERT INTO save_log VALUES (?, ?, ?)", hash, store.now().toISOString(), JSON.stringify(saved));
-    const unsettled = happened.filter((e) => e.unsettled).map((e) => e.id);
-    const missed = s.entries.flatMap((e) => e.planned_id ?? []);
-    const [found, lost] = [pictures.filter((p) => p.picture), pictures.filter((p) => p.close.length)];
-    const layouts = await store.layouts();
-    return {
-      ...saved,
-      pending_messages: (await store.leftover()).map((m) => m.id),
-      ...filled({
-        still_missed: await saidMissed(store, missed),
-        types_without_layout: [...new Set(s.entries.filter((e) => (e.measures.length || e.dishes.length) && !layouts.has(normal(e.type))).map((e) => e.type))],
-        pictures_chosen: found.length ? Object.fromEntries(found.map((p) => [p.name, p.picture])) : undefined,
-        pictures_not_found: lost.map(({ name, close }) => ({ name, close })),
-        noted_as_planned: noted,
-        ask_what_the_watch_saw: guesses,
-        program_summary_still_says: !s.program && s.adjust.some((a) => a.set) ? (await program(store))?.summary : undefined,
-        first_meeting: s.person?.meeting ? ((await describeMeeting(store)) ?? "Over.") : undefined,
-        to_do: s.program ? await unplanned(store) : undefined,
-      }),
-      ...(s.adjust.length ? { planned_changed: adjusted } : {}),
-      ...(unsettled.length ? { sessions_during: await sessionsDuring(store, unsettled, s.events.some((e) => !("id" in e)) ? null : await store.today()) } : {}),
-    };
+    const hash = createHash("sha256").update(JSON.stringify([author, s])).digest("hex");
+    const before = await sentBefore(store, s, hash);
+    if (before) return { ...before, already_saved: true };
+    if (s.moments.some((m) => !("id" in m || "ids" in m) && !m.event && (m.status ?? "done") === "done")) await refuseTwice(store, s.messages);
+
+    const review = s.notes.find((n) => ofDay(n) === "morning");
+    if (review) await refuseReview(store, s);
+    const w = await begin(store, author, hash);
+    const later: Save["moments"] = [];
+    if (review) for (const m of s.moments) if (await isAhead(w, m as MomentInput)) later.push(m);
+    const result = await write(w, { ...s, moments: s.moments.filter((m) => !later.includes(m)), notes: s.notes.filter((n) => !review || !ofDay(n)) });
+    const morning = review && (await writeReview(store, author, s, later, w.tell));
+    await settleMessages(w, s);
+    const saved = { save: w.id, ...result, ...(morning ? { morning: morning.id, moments: inOrderOf(s, later, result.moments, morning.moments) } : {}) };
+    await close(w, saved);
+    return { ...saved, ...(await helps(w, s, [...saved.moments])), ...Object.fromEntries(w.tell) };
   });
 }
 
-/** Only what has something to say. */
-const filled = (answer: Record<string, unknown>) => Object.fromEntries(Object.entries(answer).filter(([, v]) => (Array.isArray(v) ? v.length : v)));
-
-async function savePerson(store: Store, { language, meeting, ...person }: NonNullable<Save["person"]>): Promise<void> {
-  if (language) await setLanguage(store, language);
-  if (meeting) await store.db.all("UPDATE person SET meeting = coalesce(meeting, '{}') || ?::jsonb WHERE id = ?", JSON.stringify(meeting), store.personId);
-  for (const [key, value] of Object.entries(person))
-    if (value !== undefined) await store.db.all(`UPDATE person SET ${key} = ? WHERE id = ?`, value !== null && typeof value === "object" ? JSON.stringify(value) : value, store.personId);
-  store.changed();
+/** What made something is the same thing for a while. What only changes it is, as long as nothing was written since. */
+async function sentBefore(store: Store, s: Save, hash: string): Promise<Record<string, unknown> | undefined> {
+  const since = new Date(store.now().getTime() - REPEAT_MS).toISOString();
+  const same = await store.db.get<{ at: string; result: Record<string, unknown> | null; last: boolean }>("SELECT at, result, id = (SELECT max(id) FROM save WHERE author <> 'source') AS last FROM save WHERE hash = ?", hash);
+  const makes = s.moments.some((m) => !("id" in m || "ids" in m)) || s.notes.some((n) => ofDay(n));
+  if (same?.result && same.at >= since && (makes || same.last)) return same.result;
+  if (same) await store.db.all("UPDATE save SET hash = NULL WHERE hash = ?", hash);
+  return undefined;
 }
 
-async function saveCoverage(store: Store, { day, domain, state }: Save["coverage"][number]): Promise<void> {
-  if (state === "unknown") await store.db.all("DELETE FROM day_coverage WHERE person_id = ? AND domain = ? AND day = ?", store.personId, normal(domain), day);
-  else
-    await store.db.all(
-      `INSERT INTO day_coverage (person_id, day, domain, state) VALUES (?, ?, ?, ?)
-       ON CONFLICT (person_id, domain, day) DO UPDATE SET state = excluded.state`,
-      store.personId, day, normal(domain), state,
-    );
-}
-
-async function savePhoto(store: Store, { id, ...change }: Save["photos"][number]): Promise<void> {
-  await store.mustExist("photo", id, "Photo");
-  if (change.entry_id) await store.mustExist("entry", change.entry_id, "Entry");
-  for (const key of ["caption", "day", "entry_id"] as const)
-    if (change[key] !== undefined) await store.db.all(`UPDATE photo SET ${key} = ? WHERE id = ?`, change[key], id);
-}
-
-/** Each message keeps a link to all that was written from it. */
-async function settleMessages(store: Store, { messages, nothing }: Save, written: Record<LinkKind, number[]>): Promise<void> {
-  const settle = async (id: number, state: "handled" | "nothing") => {
-    await store.mustExist("message", id, "Message");
-    await store.db.all("UPDATE message SET state = ? WHERE id = ?", state, id);
-  };
+/** Two conversations, or a retry worded differently, must not record the same words twice. */
+async function refuseTwice(store: Store, messages: number[]): Promise<void> {
   for (const id of messages) {
-    await settle(id, "handled");
-    for (const [kind, refs] of Object.entries(written))
-      for (const ref of refs) await store.db.all("INSERT INTO message_link (message_id, kind, ref) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", id, kind, ref);
-  }
-  for (const id of nothing) await settle(id, "nothing");
-}
-
-async function saveView(store: Store, v: Save["views"][number]): Promise<number> {
-  if (v.id !== undefined) {
-    await store.mustExist("view", v.id, "View");
-    await store.db.all("UPDATE view SET spec = ?, position = coalesce(?, position) WHERE id = ?", JSON.stringify(v.spec), v.position ?? null, v.id);
-    return v.id;
-  }
-  const { last } = (await store.db.get<{ last: number }>("SELECT coalesce(max(position), 0) AS last FROM view WHERE person_id = ?", store.personId))!;
-  return store.insert("INSERT INTO view (person_id, position, spec) VALUES (?, ?, ?)", store.personId, v.position ?? last + 1, JSON.stringify(v.spec));
-}
-
-async function saveTarget(store: Store, { name, subject, value, max, per, by }: Save["targets"][number]): Promise<void> {
-  const measure = await store.findMeasure(name, subject);
-  if (value === null) return void (await store.db.all("DELETE FROM target WHERE measure_id = ?", measure.id));
-  if (typeof max === "number" && max <= value) throw new UserError(`The target of "${name}" needs a max above its value.`);
-  const start = await currentValue(store, measure, per ?? null);
-  await store.db.all(
-    `INSERT INTO target (measure_id, value, max, per, by_day, start_value, start_day) VALUES (?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT (measure_id) DO UPDATE SET value = excluded.value, max = excluded.max, per = excluded.per, by_day = excluded.by_day,
-       start_day = CASE WHEN target.start_value IS NULL THEN excluded.start_day ELSE target.start_day END, start_value = coalesce(target.start_value, excluded.start_value)`,
-    measure.id, value, max ?? null, per ?? null, by ?? null, start, await store.today(),
-  );
-}
-
-/** The whole list each time. A measure without a side to go to would say nothing. */
-async function saveGoals(store: Store, goals: NonNullable<Save["goals"]>): Promise<void> {
-  const aimed = (await store.targets()).filter((x) => x.per === null).map((x) => x.measure.id);
-  const linked = await inOrder(goals, async ({ title, measures, strength }): Promise<Person["goals"][number]> => ({
-    title, strength,
-    measures: await inOrder(measures, async ({ name, subject, better }) => {
-      const m = await store.findMeasure(name, subject);
-      const side = better ?? (watchKey(m) === "vo2_max" ? "up" : null);
-      if (side === null && !aimed.includes(m.id)) throw new UserError(`Goal "${title}": say where "${name}" should go, with \`better\`: "up" or "down". Only a target without \`per\` says it by itself.`);
-      return { id: m.id, better: side };
-    }),
-  }));
-  await store.db.all("UPDATE person SET goals = ? WHERE id = ?", JSON.stringify(linked), store.personId);
-  store.changed();
-}
-
-/** One value per name. What the person wrote themselves only changes for who has read it. */
-async function saveTrait(store: Store, { name, value, topic, about, was }: Save["traits"][number], author: Author): Promise<void> {
-  const old = (await store.traits()).find((x) => normal(x.name) === normal(name));
-  if (old && author === "coach" && old.author === "person" && value !== old.value && was !== old.value)
-    throw new UserError(`The person wrote "${old.name}: ${old.value}" themselves. To change it, send again with "was": ${JSON.stringify(old.value)}.`, 409);
-  if (value === null) {
-    if (!old) throw new UserError(`Nothing is known under "${name}".`, 404);
-    await store.db.all("DELETE FROM trait WHERE id = ?", old.id);
-  } else if (old)
-    await store.db.all(
-      "UPDATE trait SET name = ?, value = ?, topic = ?, about = ?, author = ?, at = ? WHERE id = ?",
-      name, value, topic ?? old.topic, about === undefined ? old.about : about, value === old.value ? old.author : author, store.now().toISOString(), old.id,
+    const known = await store.db.all<{ id: number; title: string }>(
+      `SELECT DISTINCT m.id, coalesce(m.title, r.title, l.name) AS title FROM message x JOIN change c ON c.save = ANY(x.saves) AND c.kind = 'moment' JOIN save w ON w.id = c.save AND NOT w.undone
+       JOIN moment m ON m.id = c.ref JOIN label l ON l.id = m.type LEFT JOIN routine r ON r.id = m.routine WHERE x.id = ? AND l.kind <> 'event' AND m.status = 'done' AND ${TOLD} ORDER BY m.id`, id,
     );
-  else
-    await store.db.all(
-      "INSERT INTO trait (person_id, topic, name, value, about, author, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      store.personId, topic ?? "", name, value, about ?? null, author, store.now().toISOString(),
-    );
+    if (known.length)
+      throw new UserError(
+        `Nothing was saved: message ${id} already gave ${known.map((m) => `moment ${m.id} "${m.title}"`).join(", ")}. To correct it, give its \`id\`. To add something else, send again without ${id} in \`messages\`.`, 409,
+      );
+  }
 }
 
-/** Written with the names of the measures as they are, so that reading needs no guess. */
-async function saveLayout(store: Store, { type, spec }: Save["layouts"][number]): Promise<void> {
-  const measures = await store.measures();
-  const named = (name: string) => {
-    const known = measures.find((m) => normal(m.name) === normal(name)) ?? measures.find((m) => m.subject === null && m.aliases.some((a) => normal(a) === normal(name)));
-    if (!known) throw new UserError(`Layout of "${type}": no measure is called "${name}". Use the name alone, without its subject, or create it in measures.`);
-    return known.name;
+async function refuseReview(store: Store, { routines }: Save): Promise<void> {
+  const today = await store.today();
+  const done = (await store.notesOn("morning")).find((n) => n.title === today);
+  if (done) throw new UserError(`The review of today is already done: "${done.text}". Nothing was saved. If something new came up since, send this again without it.`);
+  if (routines.length) throw new UserError("The review of the morning changes days, never the program: put what you would change in its idea, and change it in another save once they agreed.");
+}
+
+/** The review is a write of its own, so that putting back what it changed undoes nothing else. */
+async function writeReview(store: Store, author: Author, s: Save, later: Save["moments"], told: Write["tell"]): Promise<{ id: number; moments: number[][] }> {
+  const w = await begin(store, author);
+  w.tell = told;
+  for (const n of s.notes) if (ofDay(n) && n.text) await noteOfDay(w, ofDay(n)!, n.text);
+  const moments = await inOrder(later, async (m) => (await saveMoment(w, m as MomentInput)).map((x) => x.id));
+  await close(w, { morning: w.id });
+  return { id: w.id, moments };
+}
+/** The numbers in the order they were asked, whichever write made them. */
+function inOrderOf(s: Save, later: Save["moments"], now: number[], then: number[][]): number[] {
+  const [first, second] = [[...now], [...then]];
+  return s.moments.flatMap((m) => (later.includes(m) ? second.shift()! : first.splice(0, "ids" in m && m.ids ? m.ids.length : (m as MomentInput).repeat_weeks ?? 1)));
+}
+
+interface Result {
+  moments: number[];
+  notes?: number[];
+  /** The ways each day can go, to choose one later. */
+  choices?: Record<number, number[]>;
+  /** The sessions ahead that moved with the program. */
+  planned_changed?: number[];
+}
+/** In the order that lets each thing name what comes before it. A session changed comes last: what was done followed it as it was. */
+async function write(w: Write, s: Save): Promise<Result> {
+  if (s.person) await savePerson(w, s.person);
+  for (const l of s.labels) await saveLabel(w, l);
+  const agreed = new Set((await w.store.agreedSessions()).map((r) => normal(r.title)));
+  const why = s.routines.find((r) => r.why)?.why;
+  const changed: number[] = [];
+  const routines = (known: boolean) => inOrder(s.routines.filter((r) => agreed.has(normal(r.title)) === known), async (r) => changed.push(...(await saveRoutine(w, r, r.why ?? why))));
+  await routines(false);
+  const saved: Saved[] = (await inOrder(s.moments, (m) => saveMoment(w, m as MomentInput))).flat();
+  const notes = await inOrder(s.notes, (n) => (ofDay(n) && n.id === undefined && !n.title ? noteOfDay(w, ofDay(n)!, n.text ?? "") : saveNote(w, n)));
+  for (const t of s.targets) await saveTarget(w, t);
+  if (s.goals) await saveGoals(w, s.goals);
+  for (const { id, ...photo } of s.photos) {
+    if (photo.moment) await w.store.mustExist("moment", photo.moment, "Moment");
+    await set(w, "photo", id, photo);
+  }
+  await routines(true);
+  for (const m of saved) if (m.unsettled) tell(w, "unsettled", m.id);
+  return {
+    moments: saved.map((m) => m.id), ...(notes.length ? { notes } : {}), ...(saved.some((m) => m.options) ? { choices: Object.fromEntries(saved.flatMap((m) => (m.options ? [[m.id, m.options]] : []))) } : {}),
+    ...(s.routines.length ? { planned_changed: [...new Set(changed)] } : {}),
   };
-  await store.db.all(
-    "INSERT INTO layout (person_id, type, spec) VALUES (?, ?, ?) ON CONFLICT (person_id, type) DO UPDATE SET spec = excluded.spec",
-    store.personId, normal(type), spec && JSON.stringify(renamed(spec, named)),
-  );
+}
+
+/** What is worth doing next, or asking, after this write. */
+async function helps(w: Write, s: Save, moments: number[]): Promise<Record<string, unknown>> {
+  const { store } = w;
+  const take = (key: string) => { const ids = (w.tell.get(key) ?? []) as number[]; w.tell.delete(key); return ids; };
+  const unsettled = take("unsettled");
+  const rows = moments.length ? await w.db.all<{ id: number; name: string; key: string; code: string | null; kind: string; figures: boolean }>(
+    `SELECT m.id, l.name, l.key, l.code, l.kind, EXISTS (SELECT 1 FROM value v WHERE v.moment = m.id AND v.trust <> 'planned') AS figures FROM moment m JOIN label l ON l.id = m.type WHERE m.id IN (${moments.join(", ")}) AND m.status = 'done'`) : [];
+  const layouts = await store.layouts();
+  const plain = rows.filter((r) => r.figures && r.kind !== "event" && r.code !== "other" && r.code !== "rest" && !layouts.has(r.key)).map((r) => r.name);
+  const guesses = w.author === "coach" ? (await inOrder(rows.map((r) => r.id), (id) => toConfirm(store, id))).flat() : [];
+  const shaped = s.routines.some((r) => r.ended || r.rename || r.activity || r.days || r.or_days || r.times || r.when || r.figures) && !s.notes.some((n) => n.topic && normal(n.topic) === normal("program"));
+  const events = s.moments.filter((m) => m.event && !("id" in m));
+  const answer = {
+    pending_messages: (await store.leftover()).map((m) => m.id),
+    types_without_layout: [...new Set(plain)],
+    ask_what_the_watch_saw: guesses,
+    program_summary_still_says: shaped ? (await program(store))?.summary : undefined,
+    first_meeting: s.person?.meeting ? ((await describeMeeting(store)) ?? "Over.") : undefined,
+    to_do: s.routines.length ? await unplanned(store) : undefined,
+    sessions_during: unsettled.length ? await sessionsDuring(store, unsettled, events.length ? null : w.today) : undefined,
+  };
+  return Object.fromEntries(Object.entries(answer).filter(([key, v]) => key === "pending_messages" || (Array.isArray(v) ? v.length || key === "sessions_during" : v)));
+}
+
+async function savePerson(w: Write, { language, height, meeting, ...person }: PersonInput): Promise<void> {
+  await set(w, "person", 1, { ...person, ...(language ? { language } : {}) });
+  if (meeting) await w.db.all("UPDATE person SET meeting = coalesce(meeting, '{}') || ?::jsonb", JSON.stringify(meeting));
+  if (language) await translate(w, language);
+  if (height === null) {
+    const code = (await known(w)).coded("measure", "height");
+    for (const v of await w.db.all<{ id: number }>("SELECT id FROM value WHERE measure = ? AND moment IS NULL", code?.id ?? 0)) await erase(w, "value", v.id);
+  } else if (height !== undefined) await putDay(w, "height", w.today, height);
+}
+
+/** Each message keeps the writes that came from it. */
+async function settleMessages(w: Write, { messages, nothing }: Save): Promise<void> {
+  for (const [ids, state] of [[messages, "handled"], [nothing, "nothing"]] as const)
+    for (const id of ids) {
+      await w.store.mustExist("message", id, "Message");
+      await w.db.all("UPDATE message SET state = ?, saves = CASE WHEN ? THEN saves || ?::int ELSE saves END WHERE id = ?", state, state === "handled", w.id, id);
+    }
 }

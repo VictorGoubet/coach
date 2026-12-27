@@ -89,3 +89,40 @@ export const nutrientCode = (names: string[]): Nutrient | null => {
   return NUTRIENTS.find((key) => LANGUAGE_CODES.some((l) => LANGUAGES[l].nutrition.names[key].some((n) => said.includes(normal(n))))) ?? null;
 };
 export const nutrientOf = ({ code }: Pick<MeasureRow, "code">): Nutrient | null => NUTRIENTS.find((key) => key === code) ?? null;
+
+/** The subjects that hold a text to read, rather than a fact in a few words. */
+export const WRITTEN = Object.keys(LANGUAGES.en.kinds);
+
+/** What the application reads by itself: its unit, how to sum up a day, what it is about, and whether each sport has its own. */
+export const MEASURES: Record<string, { unit: string; daily: "sum" | "mean" | "min" | "max" | "last"; area?: "food" | "body"; apart?: boolean }> = {
+  duration: { unit: "min", daily: "sum" }, distance: { unit: "km", daily: "sum", apart: true }, climb: { unit: "m", daily: "sum", apart: true }, activity_heart_rate: { unit: "bpm", daily: "mean", apart: true },
+  activity_energy: { unit: "kcal", daily: "sum" }, felt_effort: { unit: "/10", daily: "mean" }, sets: { unit: "", daily: "sum", apart: true }, repetitions: { unit: "", daily: "sum", apart: true },
+  exercise_sets: { unit: "", daily: "sum" }, exercise_reps: { unit: "", daily: "sum" }, exercise_load: { unit: "kg", daily: "max" },
+  ...Object.fromEntries(NUTRIENTS.map((code) => [code, { unit: code === "calories" ? "kcal" : "g", daily: "sum", area: "food" }])), portions: { unit: "", daily: "sum", area: "food" }, told: { unit: "%", daily: "last", area: "food" },
+  pain: { unit: "/10", daily: "max", area: "body" }, height: { unit: "cm", daily: "last", area: "body" }, weight: { unit: "kg", daily: "mean", area: "body" }, body_fat: { unit: "%", daily: "mean", area: "body" },
+  muscle_mass: { unit: "kg", daily: "mean", area: "body" }, body_water: { unit: "%", daily: "mean", area: "body" }, bone_mass: { unit: "kg", daily: "mean", area: "body" }, visceral_fat: { unit: "", daily: "mean", area: "body" },
+  ...Object.fromEntries(GIRTHS.map((code) => [code, { unit: "cm", daily: "mean", area: "body" }])), vo2_max: { unit: "ml/kg/min", daily: "last", area: "body" }, resting_heart_rate: { unit: "bpm", daily: "mean", area: "body" },
+  sleep: { unit: "h", daily: "sum", area: "body" }, steps: { unit: "", daily: "sum", area: "body" },
+  grip: { unit: "kg", daily: "max" }, jump: { unit: "cm", daily: "max" }, long_jump: { unit: "cm", daily: "max" }, sprint: { unit: "s", daily: "min" }, chair_rises: { unit: "s", daily: "min" },
+  ankle_reach: { unit: "cm", daily: "max" }, toes_reach: { unit: "cm", daily: "max" }, back_reach: { unit: "cm", daily: "max" }, hip_opening: { unit: "cm", daily: "min" }, wrist_bend: { unit: "°", daily: "max" },
+};
+
+/** The code of a name the application knows, for each kind of name, in whatever language. */
+const CODES: Record<string, (keyof (typeof LANGUAGES)["en"]["labels"])[]> = {
+  activity: ["rest", "other"], meal: ["other"], log: ["other"], event: ["pain", "phase", "other"], feeling: ["low", "good"], effort: ["full", "easy"], measure: ["told", "portions", "height", "pain"], topic: ["sport", "program", "morning", "idea", "other"],
+};
+export function codeOf(kind: string, name: string): string | null {
+  const key = normal(name);
+  const own = CODES[kind]?.find((code) => code === key || LANGUAGE_CODES.some((l) => normal(LANGUAGES[l].labels[code]) === key));
+  if (own) return own;
+  if (kind === "topic") return WRITTEN.find((code) => code === key || LANGUAGE_CODES.some((l) => normal((LANGUAGES[l].kinds as Record<string, string>)[code]!) === key)) ?? null;
+  return kind === "measure" ? (watchCode([name]) ?? nutrientCode([name]) ?? (key in MEASURES ? key : null)) : null;
+}
+/** What the application calls something it knows, in the language of the person. */
+export function wordOf(kind: string, code: string, language: Language): string {
+  const { labels, kinds, watch, nutrition } = LANGUAGES[language];
+  const own = CODES[kind]?.find((c) => c === code);
+  if (own) return labels[own];
+  if (kind === "topic") return (kinds as Record<string, string>)[code]!;
+  return code in watch.measures ? watch.measures[code as WatchKey] : nutrition.names[code as Nutrient][0]!;
+}

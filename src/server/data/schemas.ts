@@ -3,15 +3,15 @@ import { z } from "zod";
 import { type ErrorCode, LANGUAGE_CODES } from "../../languages/index.ts";
 import { isDay, isTimeZone } from "../time.ts";
 
-const BODY_PARTS = ["shoulders", "chest", "belly", "hips", "arms", "legs"] as const;
-type BodyPart = (typeof BODY_PARTS)[number];
+export const BODY_PARTS = ["shoulders", "chest", "belly", "hips", "arms", "legs"] as const;
+export type BodyPart = (typeof BODY_PARTS)[number];
 export type BodyShape = Partial<Record<BodyPart, number>>;
 
-const day = z.string().refine(isDay, "expected a date written YYYY-MM-DD");
-const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "expected a time written HH:MM");
-const id = z.number().int().positive().max(2_147_483_647);
-const label = z.string().trim().min(1).max(200);
-const text = z.string().max(50_000);
+export const day = z.string().refine(isDay, "expected a date written YYYY-MM-DD");
+export const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "expected a time written HH:MM");
+export const id = z.number().int().positive().max(2_147_483_647);
+export const label = z.string().trim().min(1).max(200);
+export const text = z.string().max(50_000);
 const aim = z.string().max(1000);
 
 const measureKey = { name: label, subject: label.optional() };
@@ -28,13 +28,13 @@ const measureValue = z
     message: "the range must contain the value",
   });
 
-const reduction = z.enum(["sum", "mean", "min", "max", "last"]);
+export const reduction = z.enum(["sum", "mean", "min", "max", "last"]);
 const bucket = z.enum(["total", "day", "week", "month"]);
 
-const span = z.union([z.number().positive(), z.tuple([z.number().positive(), z.number().positive()]).refine(([a, b]) => a <= b, "the range goes from the smaller to the larger")], "expected a number, or [from, to]");
+export const span = z.union([z.number().positive(), z.tuple([z.number().positive(), z.number().positive()]).refine(([a, b]) => a <= b, "the range goes from the smaller to the larger")], "expected a number, or [from, to]");
 /** Anything nobody planned for: a tempo, a feeling, a setting of the machine. */
-const extras = z.record(label, z.union([z.string().trim().min(1).max(200), z.number()])).refine((r) => Object.keys(r).length <= 12, "12 at most");
-const dose = {
+export const extras = z.record(label, z.union([z.string().trim().min(1).max(200), z.number()])).refine((r) => Object.keys(r).length <= 12, "12 at most");
+export const dose = {
   sets: span.optional(),
   reps: span.optional(),
   /** What `reps` counts when it is not repetitions: "s", "m", "min", "km". */
@@ -53,7 +53,7 @@ const dose = {
   more: extras.optional(),
 };
 /** What to do of one thing, in any sport: sets of squats, hangs on a board, a warm-up, 6 times 400 m. */
-const exercise = z.strictObject({
+export const exercise = z.strictObject({
   name: label,
   ...dose,
   /** Any of these does as well. */
@@ -68,7 +68,7 @@ export type Exercise = z.output<typeof exercise>;
 export const parseExercises = (value: unknown): Exercise[] => parse(exercises, value);
 
 /** Null removes a field. */
-const nullable = <T extends z.ZodRawShape>(shape: T) => Object.fromEntries(Object.entries(shape).map(([k, v]) => [k, (v as z.ZodType).nullable()])) as unknown as { [K in keyof T]: z.ZodNullable<T[K]> };
+export const nullable = <T extends z.ZodRawShape>(shape: T) => Object.fromEntries(Object.entries(shape).map(([k, v]) => [k, (v as z.ZodType).nullable()])) as unknown as { [K in keyof T]: z.ZodNullable<T[K]> };
 /** An exercise done or written otherwise. Null when it goes away. */
 const changed = { was: label.optional(), is: z.strictObject({ ...nullable(exercise.shape), name: label.optional() }).nullable() };
 export type Changed = z.output<z.ZodObject<typeof changed>>;
@@ -204,7 +204,7 @@ const eventNew = z.strictObject(eventFields);
 const eventChange = z.strictObject({ id, remove: z.boolean().optional(), ...z.object(eventFields).partial().shape });
 
 /** Like a union, but the keys present choose the shape, so errors name the field to fix. */
-function either<T extends z.ZodType>(choose: (value: object) => T) {
+export function either<T extends z.ZodType>(choose: (value: object) => T) {
   const schema = z.unknown().transform((value, ctx) => {
     if (typeof value !== "object" || value === null) return ctx.addIssue({ code: "custom", message: "expected an object" });
     const result = choose(value).safeParse(value);
@@ -244,7 +244,7 @@ const layoutItem = z.union([
 ], "expected the name of a measure, or { title, divide, by, times?, unit }");
 const layoutItems = z.array(layoutItem).min(1).max(12);
 
-const layoutSpec = z.strictObject({
+export const layoutSpec = z.strictObject({
   card: z.array(layoutItem).min(1).max(4).optional(),
   blocks: z
     .array(
@@ -513,7 +513,7 @@ export function parse<T extends z.ZodType>(schema: T, value: unknown): z.output<
 }
 
 /** A tool that does not know a key yet sends its content as text. */
-function unpacked(value: unknown): unknown {
+export function unpacked(value: unknown): unknown {
   if (typeof value !== "string" || !/^\s*[[{]/.test(value)) return value;
   try {
     return JSON.parse(value);

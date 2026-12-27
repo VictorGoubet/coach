@@ -1,5 +1,4 @@
 import type { WatchKey } from "../../languages/index.ts";
-import { UserError } from "../data/schemas.ts";
 import type { Store } from "../data/store.ts";
 import { addDays } from "../time.ts";
 import { STAMINA_BEST, STAMINA_FLOOR } from "./norms.ts";
@@ -88,17 +87,4 @@ export async function staminaOf(store: Store): Promise<Stamina | null> {
   });
   const sure = ({ efforts: [short] }: Stamina) => (short.full ? 2 : short.heart ? 1 : 0);
   return found.sort((a, b) => sure(b) - sure(a) || b.share - a.share)[0] ?? null;
-}
-
-/** Whether these efforts were given in full, as the person says. */
-export async function sayFull(store: Store, efforts: { entry_id: number; full: boolean }[], measure: () => Promise<number>): Promise<void> {
-  if (!efforts.length) return;
-  const id = await measure();
-  for (const { entry_id, full } of efforts) {
-    await store.mustExist("entry", entry_id, "Entry");
-    const old = await store.db.get<{ replaced_by: number | null }>("SELECT replaced_by FROM entry WHERE id = ?", entry_id);
-    if (old?.replaced_by) throw new UserError(`Entry ${entry_id} was already replaced by ${old.replaced_by}. Correct that one.`);
-    await store.db.all("DELETE FROM measure_value WHERE entry_id = ? AND measure_id = ?", entry_id, id);
-    await store.db.all("INSERT INTO measure_value (measure_id, entry_id, value) VALUES (?, ?, ?)", id, entry_id, full ? 1 : 0);
-  }
 }

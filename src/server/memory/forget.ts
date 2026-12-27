@@ -1,127 +1,140 @@
 import { isDeepStrictEqual } from "node:util";
-import { type ForgetInput, forgetSchema, parse } from "../data/schemas.ts";
-import type { LinkKind, Store } from "../data/store.ts";
-import { normal, unwanted } from "../data/vocabulary.ts";
+import { LANGUAGE_CODES } from "../../languages/index.ts";
+import type { Kind, Label } from "../data/labels.ts";
+import { UserError } from "../data/schemas.ts";
+import type { Store } from "../data/store.ts";
+import { codeOf, unwanted, wordOf } from "../data/vocabulary.ts";
+import { reword } from "../data/words.ts";
 import { only } from "../page/layout.ts";
-import { forgetInDishes } from "./dishes.ts";
+import { type ForgetInput, parseForget } from "./grammar.ts";
+import { type Thing, USED } from "./history.ts";
 
 interface Forgotten {
-  documents_to_rewrite: { id: number; kind: string; title: string }[];
+  notes_to_rewrite: { id: number; topic: string; title: string }[];
+  /** What the same words also gave, to erase too when it says the same thing. */
   from_the_same_words: { kind: string; id: number; title: string }[];
-  /** Their entry is gone: silence would count them as done again. */
-  planned_to_settle: number[];
   reminder: string;
 }
 
-/** A layout must not go on naming a measure, or a type of activity, that was erased. */
-async function forgetInLayouts(store: Store, types: Set<string>): Promise<void> {
-  const drop = (type: string) => store.db.all("DELETE FROM layout WHERE person_id = ? AND type = ?", store.personId, type);
-  if (types.size) {
-    const left = new Set((await store.db.all<{ type: string }>("SELECT DISTINCT type FROM entry WHERE person_id = ?", store.personId)).map((r) => normal(r.type)));
-    for (const type of types) if (!left.has(type)) await drop(type);
-  }
-  const names = new Set((await store.measures()).map((m) => m.name));
-  for (const [type, spec] of await store.layouts()) {
-    const kept = spec && only(spec, names);
-    if (isDeepStrictEqual(kept, spec)) continue;
-    if (!kept) await drop(type);
-    else await store.db.all("UPDATE layout SET spec = ? WHERE person_id = ? AND type = ?", JSON.stringify(kept), store.personId, type);
-  }
-}
-
-/** Really erases, words of origin included, and says what may still repeat the fact. */
+/** Really erases, words of origin and history included, and says what may still repeat the fact. */
 export async function forget(store: Store, input: ForgetInput): Promise<Forgotten> {
-  const f = parse(forgetSchema, input);
+  const f = parseForget(input);
   const { db } = store;
   return store.write(async () => {
-    // The reviews of the morning may say it too, in words that are not worth keeping.
-    await db.all("UPDATE morning SET text = '', idea = '', before = '[]', after = '[]' WHERE person_id = ?", store.personId);
-    const flagged = new Set<number>();
-    const related: Forgotten["from_the_same_words"] = [];
-    const unsettled = new Set<number>();
-    const messages = new Set(f.messages);
-    const days: string[] = [];
-    const types = new Set<string>();
+    const [messages, flagged, days, related] = [new Set(f.messages), new Set<number>(), [] as string[], [] as Forgotten["from_the_same_words"]];
     const hadPhotos = (await store.photos()).length > 0;
-    const drop = async (kind: LinkKind, id: number, what: string) => {
-      await store.mustExist(kind, id, what);
-      for (const m of await store.linkedMessages(kind, id)) messages.add(m.id);
-      await db.all("DELETE FROM message_link WHERE kind = ? AND ref = ?", kind, id);
-      await store.unindex(kind, id);
-      // The watch still has that day, and would bring it back.
-      if (kind === "entry") await db.all("INSERT INTO source_seen SELECT uid FROM entry WHERE id = ? AND uid IS NOT NULL ON CONFLICT DO NOTHING", id);
-      // Where a target started was worked out from what is being erased.
-      if (kind === "entry" || kind === "planned")
-        await db.all(
-          `UPDATE target SET start_value = NULL WHERE EXISTS (SELECT 1 FROM measure_value v JOIN ${kind} o ON o.id = v.${kind}_id
-           WHERE o.id = ? AND v.measure_id = target.measure_id AND o.${kind === "entry" ? "day" : "start_day"} <= target.start_day)`, id,
-        );
-      await db.all(`DELETE FROM ${kind} WHERE id = ?`, id);
-    };
-    for (const id of f.documents) await drop("document", id, "Document");
+    for (const id of f.moments) {
+      await store.mustExist("moment", id, "Moment");
+      for (const m of await store.linkedMessages("moment", id)) messages.add(m.id);
+      const row = (await db.get<{ start_day: string; end_day: string | null; done_on: string | null }>("SELECT start_day, end_day, done_on FROM moment WHERE id = ?", id))!;
+      days.push(row.done_on ?? row.start_day, ...(row.end_day ? [row.end_day] : []));
+      await forgetMoment(store, id);
+    }
+    for (const id of f.notes) {
+      await store.mustExist("note", id, "Note");
+      for (const m of await store.linkedMessages("note", id)) messages.add(m.id);
+      await db.all("DELETE FROM note WHERE id = ?", id);
+    }
     for (const id of f.photos) {
       await store.mustExist("photo", id, "Photo");
       await db.all("DELETE FROM photo WHERE id = ?", id);
     }
-    for (const id of f.entries) {
-      await store.mustExist("entry", id, "Entry");
-      const chain = await db.all<{ id: number; type: string; day: string; planned_id: number | null }>(
-        `WITH RECURSIVE chain(id) AS (SELECT ?::int UNION SELECT e.id FROM entry e JOIN chain c ON e.replaced_by = c.id)
-         SELECT id, type, day, planned_id FROM entry WHERE id IN (SELECT id FROM chain)`,
-        id,
-      );
-      const settled = chain.find((e) => e.id === id)!.planned_id;
-      if (settled && !f.planned.includes(settled)) unsettled.add(settled);
-      for (const link of chain) {
-        days.push(link.day);
-        types.add(normal(link.type));
-        await db.all("DELETE FROM photo WHERE entry_id = ?", link.id);
-        await drop("entry", link.id, "Entry");
-      }
-    }
-    for (const id of f.planned) {
-      const row = await db.get<{ end_day: string }>("SELECT end_day FROM planned WHERE id = ?", id);
-      if (row) days.push(row.end_day);
-      await drop("planned", id, "Planned item");
-    }
-    for (const id of f.events) {
-      const event = (await store.events()).find((e) => e.id === id);
-      if (event) days.push(event.start, ...(event.end ? [event.end] : []));
-      await drop("event", id, "Event");
-    }
     for (const id of messages) {
       await store.mustExist("message", id, "Message");
-      for (const d of await db.all<{ ref: number }>("SELECT ref FROM message_link WHERE message_id = ? AND kind = 'document'", id))
-        flagged.add(d.ref);
-      for (const kind of ["entry", "planned", "event"] as const)
-        related.push(
-          ...(await db.all<{ id: number; title: string }>(
-            `SELECT t.id, t.title FROM message_link l JOIN ${kind} t ON t.id = l.ref WHERE l.message_id = ? AND l.kind = ? ORDER BY t.id`, id, kind,
-          )).map((item) => ({ kind, ...item })),
-        );
-      await store.unindex("message", id);
+      for (const { kind, ref } of await db.all<{ kind: Thing; ref: number }>("SELECT DISTINCT c.kind, c.ref FROM message m JOIN change c ON c.save = ANY(m.saves) WHERE m.id = ? AND c.kind IN ('moment', 'note', 'routine', 'goal') ORDER BY c.kind, c.ref", id)) {
+        if ((kind === "moment" && f.moments.includes(ref)) || related.some((r) => r.kind === kind && r.id === ref)) continue;
+        if (kind === "note") flagged.add(ref);
+        const title = await titleOf(store, kind, ref);
+        if (title !== undefined && kind !== "note") related.push({ kind, id: ref, title });
+      }
+      // The answer of a write repeats what it wrote.
+      await db.all("UPDATE save SET result = NULL WHERE id IN (SELECT unnest(saves) FROM message WHERE id = ?)", id);
       await db.all("DELETE FROM message WHERE id = ?", id);
     }
-    for (const id of f.measures) {
-      await store.mustExist("measure", id, "Measure");
-      await forgetInDishes(store, id);
-      const { name, subject, aliases } = (await store.measures()).find((m) => m.id === id)!;
-      for (const m of [{ name, subject }, ...aliases.map((a) => (subject === null ? { name: a, subject } : { name, subject: a }))])
-        await db.all("INSERT INTO source_seen VALUES (?) ON CONFLICT DO NOTHING", unwanted(m));
-      await db.all("DELETE FROM measure WHERE id = ?", id);
-      store.changed();
-    }
-    await forgetInLayouts(store, types);
+    await forgetHistory(store, "moment", f.moments);
+    await forgetHistory(store, "note", f.notes);
+    await forgetHistory(store, "photo", f.photos);
+    for (const l of f.labels) await forgetLabel(store, l);
+    await forgetReviews(store);
+    await forgetInLayouts(store);
     // The build was read in the photos.
-    if (f.photos.length || f.entries.length) await db.all("UPDATE person SET shape = NULL WHERE id = ? AND ? AND NOT EXISTS (SELECT 1 FROM photo WHERE person_id = person.id)", store.personId, hadPhotos);
-    const documents = await store.documents();
-    for (const d of documents) if (d.from && days.some((day) => day >= d.from! && day <= (d.to ?? day))) flagged.add(d.id);
-    for (const id of flagged) await db.all("UPDATE document SET to_rewrite = true WHERE id = ?", id);
+    if (hadPhotos) await db.all("UPDATE person SET shape = NULL WHERE NOT EXISTS (SELECT 1 FROM photo)");
+    const notes = (await store.notes()).filter((n) => flagged.has(n.id) || (n.from_day !== null && days.some((day) => day >= n.from_day! && day <= (n.to_day ?? day))));
+    for (const n of notes) await db.all("UPDATE note SET to_check = true WHERE id = ?", n.id);
+    await reword(db, f.moments, notes.map((n) => n.id));
     return {
       from_the_same_words: related,
-      planned_to_settle: [...unsettled],
-      documents_to_rewrite: documents.filter((d) => flagged.has(d.id)).map(({ id, kind, title }) => ({ id, kind, title })),
-      reminder: "Look for the erased words with search too: another text may repeat them. Search does not cover the program and the traits: list both, and correct them (purge_history for the program).",
+      notes_to_rewrite: notes.map(({ id, code, topic, title }) => ({ id, topic: code ?? topic, title })),
+      reminder: "Look for the erased words with search too: another text may repeat them. A note or a session of the program that does: write it again with `purge_history: true`, which erases its older versions.",
     };
   });
+}
+
+const titleOf = async (store: Store, kind: Thing, id: number): Promise<string | undefined> =>
+  (await store.db.get<{ title: string }>(kind === "moment" ? "SELECT coalesce(m.title, r.title, l.name) AS title FROM moment m JOIN label l ON l.id = m.type LEFT JOIN routine r ON r.id = m.routine WHERE m.id = ?" : `SELECT title FROM ${kind} WHERE id = ?`, id))?.title;
+
+/** A watch still has that day, and would bring it back: its name stays, without what it said. A day of the program would come back too: only its place stays, out of the week. */
+async function forgetMoment({ db }: Store, id: number): Promise<void> {
+  await db.all("DELETE FROM photo WHERE moment = ?", id);
+  await db.all("UPDATE seen SET moment = NULL, sorted = true, text = '', data = '{}' WHERE moment = ?", id);
+  const placed = await db.get("SELECT 1 FROM moment WHERE id = ? AND planned AND routine IS NOT NULL", id);
+  if (!placed) return void (await db.all("DELETE FROM moment WHERE id = ?", id));
+  for (const table of ["value", "step", "tag"]) await db.all(`DELETE FROM ${table} WHERE moment = ?`, id);
+  await db.all("DELETE FROM moment WHERE one_of = ?", id);
+  await db.all("UPDATE moment SET title = NULL, done_on = NULL, time = NULL, status = 'cancelled', aim = NULL, how = NULL, text = '', why = '', back_on = NULL, ask = '' WHERE id = ?", id);
+}
+
+async function forgetHistory({ db }: Store, kind: Thing, ids: number[]): Promise<void> {
+  if (!ids.length) return;
+  await db.all(`UPDATE save SET result = NULL, hash = NULL WHERE id IN (SELECT save FROM change WHERE kind = ? AND ref IN (${ids.join(", ")}))`, kind);
+  await db.all(`DELETE FROM change WHERE kind = ? AND ref IN (${ids.join(", ")})`, kind);
+}
+
+/** The reviews of the morning may say it too, in words that are not worth keeping. The day was reviewed all the same. */
+async function forgetReviews({ db }: Store): Promise<void> {
+  const about = (code: string) => `topic IN (SELECT id FROM label WHERE kind = 'topic' AND code = '${code}')`;
+  await db.all(`UPDATE save SET result = NULL WHERE id IN (SELECT c.save FROM change c JOIN note n ON n.id = c.ref WHERE c.kind = 'note' AND n.${about("morning")})`);
+  await db.all(`DELETE FROM change WHERE kind = 'moment' AND save IN (SELECT c.save FROM change c JOIN note n ON n.id = c.ref WHERE c.kind = 'note' AND n.${about("morning")})`);
+  await db.all(`UPDATE note SET text = '', words = NULL WHERE ${about("morning")}`);
+  await db.all(`DELETE FROM note WHERE ${about("idea")}`);
+}
+
+/** Every figure of a measure, its targets, and what a watch would still bring. Another name only goes once nothing else uses it. */
+async function forgetLabel(store: Store, { kind, name, of }: { kind: string; name: string; of?: string | undefined }): Promise<void> {
+  const { db } = store;
+  const labels = await store.labels();
+  const found = labels.find(kind as Kind, name);
+  if (!found) throw new UserError(`No ${kind} is called "${name}".`, 404);
+  if (kind !== "measure") {
+    if (of !== undefined) throw new UserError("`of` goes with a measure.");
+    await db.all("DELETE FROM value WHERE of = ?", found.id);
+    for (const table of ["step WHERE thing", "tag WHERE label"]) await db.all(`DELETE FROM ${table} = ?`, found.id);
+    if (await db.get(`SELECT 1 FROM label WHERE id = ? AND ${USED}`, found.id)) throw new UserError(`"${found.name}" is what some moments, notes or sessions are. Forget these first.`);
+    await db.all("DELETE FROM label WHERE id = ?", found.id);
+    return forgetHistory(store, "label", [found.id]);
+  }
+  const about = of === undefined ? undefined : labels.all.find((l) => l.kind !== "measure" && labels.find(l.kind, of) === l);
+  if (of !== undefined && !about) throw new UserError(`Nothing is called "${of}".`, 404);
+  const subjects = about ? [about.name, ...about.aliases] : [null];
+  for (const subject of subjects) for (const n of namesOf(found)) await db.all("INSERT INTO seen (uid, sorted) VALUES (?, true) ON CONFLICT DO NOTHING", unwanted({ name: n, subject }));
+  if (!about) {
+    await db.all("DELETE FROM label WHERE id = ?", found.id);
+    return forgetHistory(store, "label", [found.id]);
+  }
+  await db.all("DELETE FROM value v USING moment m WHERE m.id = v.moment AND v.measure = ? AND v.of IS NULL AND m.type = ?", found.id, about.id);
+  await db.all("DELETE FROM value WHERE measure = ? AND of = ?", found.id, about.id);
+  await db.all("DELETE FROM target WHERE measure = ? AND of = ?", found.id, about.id);
+}
+/** Whatever the language they choose next. */
+const namesOf = (m: Label) => [m.name, ...m.aliases, ...(m.code && codeOf("measure", m.code) ? LANGUAGE_CODES.map((l) => wordOf("measure", m.code!, l)) : [])];
+
+/** A layout must not go on naming a measure that was erased. */
+async function forgetInLayouts(store: Store): Promise<void> {
+  const labels = await store.labels();
+  const names = new Set(labels.ofKind("measure").map((m) => m.name));
+  for (const l of labels.all) {
+    const { layout, ...card } = l.card;
+    const kept = layout && only(layout, names);
+    if (layout && !isDeepStrictEqual(kept, layout)) await store.db.all("UPDATE label SET card = ?::jsonb WHERE id = ?", JSON.stringify(kept ? { ...card, layout: kept } : card), l.id);
+  }
 }

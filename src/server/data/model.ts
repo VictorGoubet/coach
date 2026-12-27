@@ -37,6 +37,8 @@ export interface Morning {
   text: string;
   /** What it would change in the program, for them to decide. */
   idea: string;
+  /** The write to undo, to put back what it changed. */
+  save: number | null;
   undone: boolean;
   can_undo: boolean;
 }

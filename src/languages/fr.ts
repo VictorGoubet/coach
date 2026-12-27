@@ -223,6 +223,8 @@ export const fr: Texts = {
   },
   pain: {
     sides: { left: "à gauche", right: "à droite", both: "des deux côtés" },
+    /** How it can be said, whatever the order of the words. */
+    said: { left: ["à gauche", "gauche"], right: ["à droite", "droite", "droit"], both: ["des deux côtés", "les deux"] },
     level: (level) => `${level} sur 10`,
     from: (level) => `${level} au départ`,
   },

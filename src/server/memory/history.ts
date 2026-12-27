@@ -1,4 +1,5 @@
-import type { Db, Value } from "../data/db.ts";
+import type { Db } from "../data/db.ts";
+import type { Labels } from "../data/labels.ts";
 import type { Row } from "../data/load.ts";
 import { UserError } from "../data/schemas.ts";
 import type { Store } from "../data/store.ts";
@@ -25,12 +26,16 @@ export interface Write {
   author: "coach" | "person" | "source";
   today: string;
   touched: { kind: Thing; id: number }[];
+  /** Every name there is, until this write adds one. */
+  known: Labels | undefined;
+  /** What the coach should hear about, by what it is. */
+  tell: Map<string, unknown[]>;
 }
 
 /** Opens a write. All that is changed next can be put back together. */
 export async function begin(store: Store, author: Write["author"], hash: string | null = null): Promise<Write> {
   const id = await store.insert("INSERT INTO save (at, author, hash) VALUES (?, ?, ?)", store.now().toISOString(), author, hash);
-  return { store, db: store.db, id, author, today: await store.today(), touched: [] };
+  return { store, db: store.db, id, author, today: await store.today(), touched: [], known: undefined, tell: new Map() };
 }
 
 /** A thing as it is, with all that belongs to it. */
@@ -50,22 +55,46 @@ export async function log(w: Write, kind: Thing, id: number, made = false): Prom
   await w.db.all("INSERT INTO change (save, kind, ref, was) VALUES (?, ?, ?, ?)", w.id, kind, id, was === null ? null : JSON.stringify(was));
 }
 
+const columns = (row: Row) => Object.keys(row).map((k) => `"${k}"`).join(", ");
+const read = (kind: string, row: Row) => `SELECT ${columns(row)} FROM jsonb_populate_record(NULL::${kind}, ?::jsonb)`;
+
+/** What these things were before is gone for good, so no write about them can be undone. */
+export async function purge(w: Write, kind: Thing, ids: number[]): Promise<void> {
+  if (!ids.length) return;
+  const about = `kind = ? AND ref IN (${ids.join(", ")})`;
+  await w.db.all(`UPDATE save SET result = NULL, hash = NULL WHERE id <> ? AND id IN (SELECT save FROM change WHERE ${about})`, w.id, kind);
+  await w.db.all(`DELETE FROM change WHERE ${about} AND save <> ?`, kind, w.id);
+  await w.db.all(`UPDATE change SET was = '{}' WHERE save = ? AND was IS NOT NULL AND ${about}`, w.id, kind);
+}
+
+/** For what cannot be put back: the write is remembered, and never undone. */
+export async function final(w: Write, kind: Thing, id: number): Promise<void> {
+  w.touched.push({ kind, id });
+  await w.db.all("INSERT INTO change (save, kind, ref, was) VALUES (?, ?, ?, '{}')", w.id, kind, id);
+}
+
 /** Adds a row, and remembers this write made it. */
-export async function add(w: Write, kind: Thing, row: Record<string, Value>): Promise<number> {
-  const keys = Object.keys(row);
-  const id = await w.store.insert(`INSERT INTO ${kind} (${keys.map((k) => `"${k}"`).join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`, ...Object.values(row));
+export async function add(w: Write, kind: Thing, row: Row): Promise<number> {
+  const id = await w.store.insert(`INSERT INTO ${kind} (${columns(row)}) ${read(kind, row)}`, JSON.stringify(row));
   await log(w, kind, id, true);
+  if (kind === "label") w.known = undefined;
   return id;
 }
 /** Changes some columns of a row, and remembers what they were. */
-export async function set(w: Write, kind: Thing, id: number, row: Record<string, Value | undefined>): Promise<void> {
-  const given = Object.entries(row).filter((e): e is [string, Value] => e[1] !== undefined);
+export async function set(w: Write, kind: Thing, id: number, change: Row): Promise<void> {
+  const row = Object.fromEntries(Object.entries(change).filter(([, v]) => v !== undefined));
   await log(w, kind, id);
-  if (given.length) await w.db.all(`UPDATE ${kind} SET ${given.map(([k]) => `"${k}" = ?`).join(", ")} WHERE id = ?`, ...given.map(([, v]) => v), id);
+  if (Object.keys(row).length) await w.db.all(`UPDATE ${kind} SET (${columns(row)}) = ROW (${Object.keys(row).map((k) => `r."${k}"`).join(", ")}) FROM jsonb_populate_record(NULL::${kind}, ?::jsonb) r WHERE ${kind}.id = ?`, JSON.stringify(row), id);
+  if (kind === "label") w.known = undefined;
 }
 export async function erase(w: Write, kind: Thing, id: number): Promise<void> {
   await log(w, kind, id);
   await w.db.all(`DELETE FROM ${kind} WHERE id = ?`, id);
+  if (kind === "label") w.known = undefined;
+}
+/** The rows that belong to something, once it was logged. */
+export async function put(w: Write, table: "step" | "value" | "tag" | "label_in", row: Row): Promise<void> {
+  await w.db.all(`INSERT INTO ${table} (${columns(row)}) ${read(table, row)}`, JSON.stringify(row));
 }
 
 const find = (db: Db, touched: Write["touched"]) => reword(db, ...(["moment", "note"] as const).map((kind) => touched.filter((x) => x.kind === kind).map((x) => x.id)) as [number[], number[]]);
@@ -88,15 +117,17 @@ export async function undo(store: Store, id: number): Promise<void> {
   );
   if (moved) throw new UserError(`Write ${id} cannot be undone: ${moved.kind} ${moved.ref} changed again since. Undo what came after first, or change it by hand.`, 409);
   const changes = await db.all<{ kind: Thing; ref: number; was: Was | null }>("SELECT kind, ref, was FROM change WHERE save = ? ORDER BY id", id);
+  if (changes.some((c) => c.was && !c.was.row)) throw new UserError(`Write ${id} cannot be undone: what it changed was not kept. Change it by hand.`);
   const kept = THINGS.flatMap((kind) => changes.flatMap((c) => (c.kind === kind && c.was?.row ? [{ ...c, was: c.was }] : [])));
   for (const { kind, ref, was } of kept) for (const part of PARTS[kind]) if (was[part]) await db.all(`DELETE FROM ${part} WHERE ${mine(kind, part, "?")}`, ref);
   for (const kind of THINGS.toReversed()) {
     const made = changes.filter((c) => c.kind === kind && c.was === null).map((c) => c.ref);
-    if (made.length) await db.all(`DELETE FROM ${kind} WHERE id IN (${made.join(", ")}) ${kind === "label" ? `AND NOT ${USED}` : ""}`);
+    // The review of a morning took place, even once what it changed is put back.
+    const but = kind === "label" ? `AND NOT ${USED}` : kind === "note" ? "AND topic NOT IN (SELECT id FROM label WHERE kind = 'topic' AND code IN ('morning', 'idea'))" : "";
+    if (made.length) await db.all(`DELETE FROM ${kind} WHERE id IN (${made.join(", ")}) ${but}`);
   }
   for (const { kind, ref, was } of kept.toSorted((a, b) => Number(Boolean(a.was.row.one_of)) - Number(Boolean(b.was.row.one_of)))) {
-    const keys = Object.keys(was.row).map((k) => `"${k}"`).join(", ");
-    const row = `SELECT ${keys} FROM jsonb_populate_record(NULL::${kind}, ?::jsonb)`;
+    const [keys, row] = [columns(was.row), read(kind, was.row)];
     const there = await db.get(`SELECT 1 FROM ${kind} WHERE id = ?`, ref);
     if (there) await db.all(`UPDATE ${kind} SET (${keys}) = (${row}) WHERE id = ?`, JSON.stringify(was.row), ref);
     else if (kind !== "photo") await db.all(`INSERT INTO ${kind} (${keys}) ${row}`, JSON.stringify(was.row));

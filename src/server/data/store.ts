@@ -8,7 +8,7 @@ import type { AgreedSession, Author, Carded, Doc, Entry, Journal, LifeEvent, Mea
 import { APART, type FigureRow, MOMENT_QUERY, type MomentRow, Reader, ROUTINE_QUERY, type RoutineRow, TOLD, type Trust, whereOf } from "./moments.ts";
 import { WORN, believed } from "./schema.ts";
 import { type Exercise, type LayoutSpec, type MessageInput, type SearchInput, UserError, messageSchema, parse, searchSchema } from "./schemas.ts";
-import { indexable, label, NIGHT, normal, watchKey } from "./vocabulary.ts";
+import { indexable, label, NIGHT, normal, watchKey, WRITTEN } from "./vocabulary.ts";
 
 /** One figure that counts, on its day. */
 export interface Told {
@@ -88,8 +88,6 @@ const NOTE_QUERY = `
   SELECT n.id, t.code, t.name AS topic, n.title, n.text, n.recall, n.from_day, n.to_day, n.back_on, n.ended, n.to_check, ARRAY(SELECT label FROM tag WHERE note = n.id ORDER BY label) AS tags, w.save, coalesce(w.undone, false) AS undone, w.author, w.at, w.version
   FROM note n JOIN label t ON t.id = n.topic ${LAST_SAVE("note", "n")} ORDER BY n.id`;
 export const PHOTO_QUERY = "SELECT id, mime, day, caption, moment AS entry_id FROM photo";
-/** The subjects that hold a text to read, rather than a fact in a few words. */
-const WRITTEN = Object.keys(LANGUAGES.en.kinds);
 
 export class Store {
   readonly db: Db;
@@ -335,6 +333,10 @@ export class Store {
     return (await this.routines()).filter((r) => r.from_day <= today && (r.to_day === null || r.to_day >= today)).map((r) => reader.session(r));
   }
 
+  async sessionOf(r: RoutineRow): Promise<AgreedSession> {
+    return (await this.reader()).session(r);
+  }
+
   /** What a session of the program held, from its latest version. */
   async versionsOf(title: string): Promise<{ from: string; session: AgreedSession }[]> {
     const [today, reader, all] = [await this.today(), await this.reader(), await this.routines()];
@@ -476,7 +478,7 @@ export class Store {
 
   // --- notes ---------------------------------------------------------------
 
-  private async notes(): Promise<NoteRow[]> {
+  async notes(): Promise<NoteRow[]> {
     return (this.kept.notes ??= await this.db.all<NoteRow>(NOTE_QUERY));
   }
   /** Those on a subject the application knows, the oldest first. */
