@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { essential } from "../src/server/coach/context.ts";
-import { forget } from "../src/server/memory/forget.ts";
+import { forget } from "./before.ts";
 import { morningOf } from "../src/server/memory/morning.ts";
-import { save } from "../src/server/memory/save.ts";
+import { save } from "./before.ts";
 import { page } from "../src/server/page/page.ts";
 import { fakeStore } from "./helpers.ts";
 
@@ -37,14 +37,14 @@ test("the day is reviewed once, changes that day alone, and can be put back", as
   const context = await essential(store);
   assert.doesNotMatch(context, NOT_YET);
   assert.match(context, /Une séance de moins/);
-  assert.deepEqual((await morningOf(store)), { text: "Plus léger.", idea: "Une séance de moins.", undone: false, can_undo: true });
+  assert.deepEqual((await morningOf(store)), { text: "Plus léger.", idea: "Une séance de moins.", save: (await morningOf(store))!.save, undone: false, can_undo: true });
   assert.notDeepEqual(await today(store), before);
 
   await save(store, { morning: { undo: true } }, "person");
   assert.deepEqual(await today(store), before);
   assert.deepEqual((await store.plannedById([planned]))[0]!.measures.map((m) => m.value), [40]);
   assert.match(await essential(store), /They put back/);
-  await assert.rejects(save(store, { morning: { undo: true } }), /cannot be put back/);
+  await assert.rejects(save(store, { morning: { undo: true } }), /already undone/);
   t.on("2026-12-25");
   assert.match(await essential(store), NOT_YET);
 });

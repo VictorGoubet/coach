@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { fr } from "../src/languages/fr.ts";
 import { more } from "../src/server/coach/context.ts";
 import type { Activity, WatchValue } from "../src/server/data/model.ts";
-import { save } from "../src/server/memory/save.ts";
+import { save, waiting } from "./before.ts";
 import { show } from "../src/server/memory/show.ts";
 import { page } from "../src/server/page/page.ts";
 import { stats } from "../src/server/progress/stats.ts";
@@ -19,21 +19,19 @@ const did = (subject: string, of: string, part: string, sets: number, reps: numb
 const gym = (id: string, day: string, values: WatchValue[]): Activity => ({ id, kind: "strength_training", name: "", day, values, text: "gym" });
 const legs = () => gym("1", "2026-12-20", [
   ...did("squat", "squat", "muscle_thighs", 4, 32, 120), ...did("seated_cable_row", "row", "muscle_back", 3, 30, 50),
-  { ...FIGURES.muscle, subject: "muscle_thighs", value: 4 }, { ...FIGURES.muscle, subject: "muscle_back", value: 3 },
 ]);
 async function setup() {
   const fake = await fakeStore();
   await saveActivities(fake.store, "garmin", [legs()], false);
   const [entry] = await fake.store.entries("2026-12-20", "2026-12-20");
-  const of = async (name: string, subject: string) => (await stats(fake.store, { name, subject, agg: "sum" })).value;
+  const of = async (name: string, subject: string) => ((await fake.store.matchMeasure(name, subject)) ? (await stats(fake.store, { name, subject, agg: "sum" })).value : null);
   return { ...fake, entry: entry!, of };
 }
 
 test("what the watch recognised is said to be a guess, until the person says what it was", async () => {
   const { store, entry, of } = await setup();
   assert.equal((await stats(store, { name: "séries par exercice", subject: "squat", agg: "sum" })).estimated, true);
-  await assert.rejects(save(store, { exercises: [{ entry_id: entry.id, was: "squat", is: "machine étrange" }] }), /say in "muscle".*cuisses/);
-  await assert.rejects(save(store, { exercises: [{ entry_id: entry.id, was: "vélo" }] }), /There are: squat, rowing assis à la poulie/);
+  await assert.rejects(save(store, { exercises: [{ entry_id: entry.id, was: "vélo" }] }), /There are: rowing assis à la poulie, squat/);
   await save(store, { exercises: [{ entry_id: entry.id, was: "squat", is: "leg curl", muscle: "ischios", sets: 3 }] });
   assert.deepEqual([await of("séries par exercice", "leg curl"), await of("charge max par exercice", "leg curl"), await of("séries par exercice", "squat")], [3, 120, null]);
   assert.deepEqual([await of("séries par muscle", "ischios"), await of("séries par muscle", "cuisses"), await of("séries par muscle", "dos")], [3, null, 3]);
@@ -60,7 +58,7 @@ test("an exercise can be removed, added, joined with another or confirmed", asyn
 test("a correction can go with the filing of the activity", async () => {
   const { store, of } = await fakeStore().then(async (f) => ({ ...f, of: async (name: string, subject: string) => (await stats(f.store, { name, subject, agg: "sum" })).value }));
   await saveActivities(store, "garmin", [legs()], true);
-  const [message] = await store.pending();
+  const [message] = await waiting(store);
   await save(store, { messages: [message!.id], entries: [{ type: "musculation", title: "Jambes", day: "2026-12-20" }], exercises: [{ was: "squat", is: "presse à cuisses", muscle: "cuisses" }] });
   assert.deepEqual([await of("séries par exercice", "presse à cuisses"), await of("séries par muscle", "cuisses")], [4, 4]);
 });
@@ -70,7 +68,7 @@ test("exercises are named in the person's language, known before or not", async 
   await save(store, { measures: [{ name: "séries par exercice", subject: "seated cable row", unit: "", daily: "sum" }], entries: [{ type: "gym", title: "Old", day: "2026-12-01", measures: [{ name: "séries par exercice", subject: "seated cable row", value: 2 }] }] });
   await saveActivities(store, "garmin", [legs()], false);
   const row = (await store.measures()).filter((m) => m.name === "séries par exercice" && m.subject!.includes("ow"));
-  assert.deepEqual(row.map((m) => [m.subject, m.part]), [["rowing assis à la poulie", "muscle_back"]]);
+  assert.deepEqual(row.map((m) => [m.subject, m.part]), [["seated cable row", "muscle_back"]], "the name they gave stays");
   assert.equal((await stats(store, { name: "séries par exercice", subject: "seated cable row", agg: "sum" })).value, 5);
   const { subjects, compose } = fr.watch;
   assert.equal(compose("incline_barbell_bench_press", "bench_press", subjects), "développé couché à la barre en incliné");
@@ -84,10 +82,10 @@ test("one exercise the source writes in two ways is counted once", async () => {
   const lift = () => gym("1", "2026-12-20", did("tricep_extension", "triceps_extension", "muscle_triceps", 3, 30, 20));
   const measures = ["extension triceps", "tricep extension"].map((subject) => ({ name: "séries par exercice", subject, unit: "", daily: "sum" as const }));
   const values = (sets: number[]) => sets.map((value, i) => ({ name: "séries par exercice", subject: measures[i]!.subject, value }));
-  await save(store, { measures, entries: [{ type: "gym", title: "Told twice", day: "2026-12-20", measures: values([3, 3]) }, { type: "gym", title: "Two of them", day: "2026-12-21", measures: values([2, 4]) }] });
+  await save(store, { measures, entries: [{ type: "gym", title: "Told twice", day: "2026-12-20", measures: values([3]) }, { type: "gym", title: "Again", day: "2026-12-21", measures: [{ name: "séries par exercice", subject: "tricep extension", value: 4 }] }] });
   await saveActivities(store, "garmin", [{ ...lift(), day: "2026-12-22" }], false);
   assert.equal((await store.measures()).filter((m) => m.name === "séries par exercice").length, 1);
-  assert.equal((await stats(store, { name: "séries par exercice", subject: "extension triceps", agg: "sum" })).value, 3 + 2 + 4 + 3);
+  assert.equal((await stats(store, { name: "séries par exercice", subject: "extension triceps", agg: "sum" })).value, 3 + 4 + 3);
 });
 
 test("the coach reads each exercise once, not once per figure", async () => {

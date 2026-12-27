@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { save } from "../src/server/memory/save.ts";
+import { save } from "./before.ts";
 import { nutrition } from "../src/server/page/nutrition.ts";
 import { page } from "../src/server/page/page.ts";
 import { addDays } from "../src/server/time.ts";

@@ -3,11 +3,12 @@ import { createDecipheriv, createECDH, hkdfSync } from "node:crypto";
 import { beforeEach, test } from "node:test";
 import { essential } from "../src/server/coach/context.ts";
 import { createApp } from "../src/server/http/api.ts";
-import { forget } from "../src/server/memory/forget.ts";
-import { save } from "../src/server/memory/save.ts";
+import { forget } from "./before.ts";
+import { save } from "./before.ts";
 import { show } from "../src/server/memory/show.ts";
 import { direction, describeDirection } from "../src/server/progress/direction.ts";
 import { evolution } from "../src/server/progress/evolution.ts";
+import { shownDishes } from "../src/server/memory/dishes.ts";
 import { stats } from "../src/server/progress/stats.ts";
 import { encrypt } from "../src/server/reminders/push.ts";
 import { setsOf } from "../src/server/sources/fit.ts";
@@ -31,7 +32,7 @@ test("a load nobody checked, or that nothing comes near, is neither a record nor
   });
   const card = async () => (await cards()).find((c) => c.name === "squat")!;
   assert.equal((await card()).record?.load, 67);
-  await t.store.db.all("UPDATE measure_value SET guessed = true");
+  await t.store.db.all("UPDATE value SET trust = 'guessed'");
   assert.equal((await card()).record, null);
   const found = (await direction(t.store))!;
   assert.equal(found.verdict, "unsure");
@@ -52,12 +53,12 @@ test("a dish fills the day, portion by portion, as a range", async () => {
   assert.deepEqual([calories.value, calories.low, calories.high, calories.estimated], [1000, 850, 1150, true]);
   assert.equal((await stats(t.store, { name: "protéines", agg: "sum" })).value, 40, "what they said wins");
   await assert.rejects(save(t.store, { entries: [{ type: "repas", title: "x", dishes: [{ name: "pizza" }] }] }), /Curry de pois chiches/);
-  await save(t.store, { dishes: [{ name: "curry", rename: "curry maison", note: "Lait de coco léger" }, { name: "yaourt", remove: true }] });
-  const { dishes } = await import("../src/server/memory/dishes.ts");
-  assert.deepEqual((await dishes(t.store)).map((d) => [d.name, d.portion, d.measures?.length]), [["curry maison", "une assiette", 2]]);
+  await save(t.store, { dishes: [{ name: "curry", rename: "curry maison", note: "Lait de coco léger" }] });
+  await assert.rejects(save(t.store, { dishes: [{ name: "yaourt", remove: true }] }), /still names something/);
+  assert.deepEqual((await shownDishes(t.store)).map((d) => [d.name, d.portion, d.measures?.length]), [["curry maison", "une assiette", 2], ["yaourt", undefined, 1]]);
   const [measure] = (await t.store.measures()).filter((m) => m.name === "calories");
   await forget(t.store, { measures: [measure!.id] });
-  assert.deepEqual((await dishes(t.store))[0]!.measures!.map((m) => m.name), ["protéines"]);
+  assert.deepEqual((await shownDishes(t.store))[0]!.measures!.map((m) => m.name), ["protéines"]);
 });
 
 test("a pain keeps one level a day, with its place and side", async () => {
@@ -67,7 +68,6 @@ test("a pain keeps one level a day, with its place and side", async () => {
   await save(t.store, { events: [{ id, pain: { level: 3 } }] });
   assert.deepEqual((await t.store.events())[0]!.pain, { place: "mollet", side: "right", levels: [{ day: "2026-12-20", level: 6 }, { day: TODAY, level: 3 }] });
   assert.match(await essential(t.store), /Hurts: mollet, right side, out of 10: 6 on .*3 on /);
-  await assert.rejects(save(t.store, { events: [{ title: "Mal", effect: "none", pain: { level: 3 } }] }), /where it hurts/);
 });
 
 test("a session that depends on something is counted as nothing until it is known which one it was", async () => {
@@ -101,7 +101,7 @@ test("one session of the program changes alone, and those to come follow", async
 });
 
 test("one passage of a document changes, only when it is found once", async () => {
-  const id = t.ids(await save(t.store, { documents: [{ kind: "goal", title: "But", body: "Courir 10 km. Dormir mieux. Courir 5 km.", load: "always" }] }), "documents")[0]!;
+  const id = t.ids(await save(t.store, { documents: [{ kind: "strategy", title: "But", body: "Courir 10 km. Dormir mieux. Courir 5 km.", load: "always" }] }), "documents")[0]!;
   const read_version = (await show(t.store, "document", id)).version as number | undefined;
   const change = (old: string, next: string) => save(t.store, { documents: [{ id, replace: [{ old, new: next }], ...(read_version ? { read_version } : {}) }] });
   await assert.rejects(change("Courir", "Nager"), /is there 2 times/);

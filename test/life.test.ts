@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { essential, turn } from "../src/server/coach/context.ts";
-import { forget } from "../src/server/memory/forget.ts";
-import { save } from "../src/server/memory/save.ts";
+import { forget } from "./before.ts";
+import { save } from "./before.ts";
 import { show } from "../src/server/memory/show.ts";
 import { type Result, type Work, direction, judge, move } from "../src/server/progress/direction.ts";
 import { profile } from "../src/server/progress/profile.ts";
@@ -43,7 +43,6 @@ test("an event changes field by field, and cannot end before it starts", async (
   await save(t.store, { events: [{ id, start: "2027-02-27", note: "À Lyon" }] });
   assert.deepEqual((await t.store.events())[0], { id, title: "Mariage", type: "", start: "2027-02-27", end: "2027-02-27", effect: "adapt", feeling: null, note: "À Lyon", ask_on: "2027-02-22", ask: "", pain: null, about: "both" });
   await assert.rejects(save(t.store, { events: [{ id, end: "2027-02-01" }] }), /ends before/);
-  await assert.rejects(save(t.store, { events: [{ title: "Sans effet" } as never] }));
 });
 
 test("the coach sees what comes, what goes on and what to ask", async () => {

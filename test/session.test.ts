@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { serve } from "@hono/node-server";
 import { createApp } from "../src/server/http/api.ts";
-import { save } from "../src/server/memory/save.ts";
+import { save } from "./before.ts";
 import { JPEG, PASSWORD, TOKEN, fakeStore } from "./helpers.ts";
 
 const SOURCE = join(import.meta.dirname, "..");
@@ -53,7 +53,7 @@ test("a message is stored word for word before the coach answers, then must be h
   assert.match(blocked.reason, /message 1: I've done/);
   assert.equal((await hook("stop", { stop_hook_active: true })).out, "", "asks only once");
 
-  const saved = await coach(["save", "-"], JSON.stringify({ messages: [1], entries: [{ type: "run", title: "10 km in July's heat" }] }));
+  const saved = await coach(["save", "-"], JSON.stringify({ messages: [1], moments: [{ activity: "run", title: "10 km in July's heat" }] }));
   assert.equal(saved.code, 0, saved.err);
   assert.equal((await hook("stop", { stop_hook_active: false })).out, "");
 });
@@ -133,8 +133,8 @@ test("the tools speak MCP, show photos and return readable errors", async () => 
   const calls = [
     ["initialize", { protocolVersion: "2025-06-18", capabilities: {} }],
     ["tools/list", {}],
-    ["tools/call", { name: "save", arguments: { entries: [{ type: "run", title: "10 km" }] } }],
-    ["tools/call", { name: "save", arguments: { entries: [{ type: "run" }] } }],
+    ["tools/call", { name: "save", arguments: { moments: [{ activity: "run", title: "10 km" }] } }],
+    ["tools/call", { name: "save", arguments: { moments: [{ activity: "run", day: "tomorrow" }] } }],
     ["unknown", {}],
     ["tools/call", { name: "add_photo", arguments: { path: join(home, "p.jpg") } }],
   ].map(([method, params], id) => JSON.stringify({ jsonrpc: "2.0", id, method, params }));
@@ -145,7 +145,7 @@ test("the tools speak MCP, show photos and return readable errors", async () => 
   assert.ok(results.get(1).tools.some((t: { name: string }) => t.name === "save"));
   assert.equal((await store.entries("2026-12-24", "2026-12-24")).length, 1);
   assert.equal(results.get(3).isError, true);
-  assert.match(results.get(3).content[0].text, /entries\[0\]\.title/);
+  assert.match(results.get(3).content[0].text, /moments\[0\]\.day/);
   const seen = await run([JSON.stringify({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "see_photo", arguments: { id: 1 } } })]);
   assert.deepEqual(seen.get(9).content[0], { type: "image", data: Buffer.from(JPEG).toString("base64"), mimeType: "image/jpeg" });
 });
@@ -208,9 +208,9 @@ test("photos travel both ways", async () => {
 
 test("mistakes come back readable, and the key never leaves over plain http", async () => {
   const { coach } = await setup();
-  const wrong = await coach(["save", "-"], `{"entries":[{"type":"run"}]}`);
+  const wrong = await coach(["save", "-"], `{"moments":[{"activity":"run","day":"tomorrow"}]}`);
   assert.equal(wrong.code, 1);
-  assert.match(wrong.err, /entries\[0\]\.title/);
+  assert.match(wrong.err, /moments\[0\]\.day/);
   assert.match((await coach(["save", "-"], "{oops")).err, /JSON cannot be read/);
   assert.match((await coach(["context"], "", { COACH_URL: "http://example.com" })).err, /https/);
   assert.match((await coach(["search", "-"], `{"query":"nothing","from":"2026-01-01"}`)).out, /^\[\]/);
@@ -220,7 +220,7 @@ test("what the watch recorded is asked for before the coach stops, and read on d
   const climb = { activityId: 5, activityName: "Boulders", activityType: { typeKey: "bouldering" }, startTimeLocal: "2026-12-24 08:00:00", duration: 5400 };
   const answers = async (input: string, init: RequestInit) =>
     init.method === "POST" ? new Response("a.b.c") : input.includes("/activities?") ? Response.json([climb]) : new Response(null, { status: 204 });
-  const { app, store, coach, hook } = await setup({ fetch: answers as unknown as typeof fetch });
+  const { app, coach, hook } = await setup({ fetch: answers as unknown as typeof fetch });
   assert.match((await coach(["garmin", "-"], '{"what":"sleep"}')).err, /Garmin Connect is not connected/);
   const login = await app.request("/api/login", { method: "POST", body: JSON.stringify({ password: PASSWORD }) });
   await app.request("/api/sources/garmin", { method: "POST", headers: { Cookie: login.headers.get("set-cookie")!.split(";")[0]!, "X-Coach": "1" }, body: '{"key":"a-long-enough-key"}' });
@@ -230,7 +230,7 @@ test("what the watch recorded is asked for before the coach stops, and read on d
   const sync = JSON.parse((await coach(["garmin", "-"], '{"what":"sync"}')).out);
   assert.match(sync.activities_to_file[0].text, /duration: 5400 s \(90 min\)/);
   assert.equal(JSON.parse((await coach(["garmin", "-"], '{"what":"activities"}')).out).totals.bouldering.hours, 1.5);
-  await save(store, { messages: [sync.activities_to_file[0].message], entries: [{ type: "session", title: "Boulders" }] });
+  assert.equal((await coach(["save", "-"], JSON.stringify({ moments: [{ id: sync.activities_to_file[0].moment, title: "Boulders, two by two" }] }))).code, 0);
   assert.equal((await hook("stop", { stop_hook_active: false })).out, "");
 });
 

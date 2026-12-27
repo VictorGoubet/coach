@@ -8,7 +8,7 @@ import { after, test } from "node:test";
 import { serve } from "@hono/node-server";
 import { essential } from "../src/server/coach/context.ts";
 import { createApp } from "../src/server/http/api.ts";
-import { save } from "../src/server/memory/save.ts";
+import { save } from "./before.ts";
 import { TOKEN, fakeStore } from "./helpers.ts";
 
 const SOURCE = join(import.meta.dirname, "..");
@@ -102,9 +102,9 @@ test("any app that speaks the protocol gets the coach, its brief, its knowledge 
   assert.match(begun.text, /# You are the coach[\s\S]*VERY FIRST CONVERSATION/);
   assert.match((await call("hear", { words: "I ran 10 km" })).text, /Message 1 recorded/);
   assert.equal((await store.pending())[0]!.text, "I ran 10 km");
-  assert.equal((await call("save", { messages: [1], entries: [{ type: "run", title: "10 km" }] })).isError, false);
+  assert.equal((await call("save", { messages: [1], moments: [{ activity: "run", title: "10 km" }] })).isError, false);
   assert.equal((await store.pending()).length, 0);
-  assert.match((await call("save", { entries: [{ type: "run" }] })).text, /entries\[0\]\.title/);
+  assert.match((await call("save", { moments: [{ activity: "run", day: "tomorrow" }] })).text, /moments\[0\]\.day/);
 
   assert.match((await call("knowledge", { topic: "strength#deload" })).text, /^## deload\n\n\*\*Certainty/);
   assert.match((await call("knowledge", { topic: "playbook" })).text, /## 10\. Is the plan working/);

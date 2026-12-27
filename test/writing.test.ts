@@ -46,8 +46,8 @@ test("Sets that differ, in a sport nobody knew", async () => {
   const { write, figures, store } = await started();
   const said = await write({ moments: [{ activity: "escalade", title: "Bloc en salle", figures: { "blocs réussis": 11, durée: 95 }, of: { "traction lestée": [{ load: 10, reps: 5 }, { load: 15, reps: 3 }] } }] });
   assert.deepEqual(await figures(said.moments[0]!), [
-    ["traction lestée", "charge max par exercice", 10, 1], ["traction lestée", "répétitions par exercice", 5, 1], ["traction lestée", "charge max par exercice", 15, 2], ["traction lestée", "répétitions par exercice", 3, 2],
     [null, "blocs réussis", 11], [null, "durée", 95],
+    ["traction lestée", "charge max par exercice", 10, 1], ["traction lestée", "répétitions par exercice", 5, 1], ["traction lestée", "charge max par exercice", 15, 2], ["traction lestée", "répétitions par exercice", 3, 2],
   ]);
   assert.deepEqual(said.types_without_layout, ["escalade"]);
   const [entry] = await store.entriesById(said.moments);

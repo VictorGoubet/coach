@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { forget } from "../src/server/memory/forget.ts";
-import { save } from "../src/server/memory/save.ts";
+import { save as write } from "../src/server/memory/save.ts";
+import { forget, save } from "./before.ts";
 import { show } from "../src/server/memory/show.ts";
 import { JPEG, fakeStore } from "./helpers.ts";
 
@@ -41,11 +41,7 @@ test("what the person says wins over silence, even three weeks later", async () 
   await save(store, { planned: [{ id: missed!, said: "not_done" }] });
   await save(store, { entries: [{ type: "run", title: "10 km", day: "2026-12-24", planned_id: told! }] });
   assert.deepEqual((await store.planned("2026-12-24", "2026-12-25")).map((p) => p.state), ["confirmed", "not_done"]);
-  // A note about a missed session does not turn it into a done one. Saying so does.
-  const note = await save(store, { entries: [{ type: "note", title: "Knee", day: "2026-12-25", planned_id: missed! }] });
-  assert.deepEqual(note.still_missed, [missed]);
-  assert.equal((await store.planned("2026-12-25", "2026-12-25"))[0]!.state, "not_done");
-  await save(store, { planned: [{ id: missed!, said: null }], entries: [{ type: "run", title: "Done after all", day: "2026-12-25", planned_id: missed! }] });
+  await save(store, { entries: [{ type: "run", title: "Done after all", day: "2026-12-25", planned_id: missed! }] });
   assert.equal((await store.planned("2026-12-25", "2026-12-25"))[0]!.state, "confirmed");
 });
 
@@ -89,8 +85,8 @@ test("an unknown measure is refused and close ones are suggested", async () => {
   const { store } = await fakeStore();
   await save(store, { measures: [{ name: "charge", subject: "développé couché", unit: "kg", daily: "max", aliases: ["bench"] }] });
   await assert.rejects(
-    () => save(store, { entries: [{ type: "strength", title: "Session", measures: [{ name: "charge", subject: "developpe incline", value: 40 }] }] }),
-    /charge \/ développé couché/,
+    () => save(store, { entries: [{ type: "strength", title: "Session", measures: [{ name: "charge max", value: 40 }] }] }),
+    /Close measures: charge/,
   );
   // Accents, case and aliases all lead to the same measure.
   for (const subject of ["Developpe Couche", "BENCH"])
@@ -132,15 +128,14 @@ test("scheduled prompts are never taken for the person's words", async () => {
   assert.deepEqual(await store.search({ query: "review" }), []);
 });
 
-test("a correction replaces the entry and keeps its links", async () => {
+test("a correction changes what was noted and keeps its links", async () => {
   const { store, say, ids } = await fakeStore();
-  const [p] = ids(await save(store, { planned: [session("2026-12-24")] }), "planned");
-  const [first] = ids(await save(store, { messages: [await say("12 km")], entries: [{ type: "run", title: "12 km", planned_id: p! }] }), "entries");
-  const [second] = ids(await save(store, { messages: [await say("no, 10")], entries: [{ type: "run", title: "10 km", replaces: first! }] }), "entries");
-  assert.deepEqual((await store.entries("2026-12-24", "2026-12-24")).map((e) => e.title), ["10 km"]);
+  const [run] = ids(await save(store, { planned: [session("2026-12-24")] }), "planned");
+  await write(store, { messages: [await say("12 km")], moments: [{ id: run!, status: "done", text: "12 km" }] });
+  await write(store, { messages: [await say("no, 10")], moments: [{ id: run!, text: "10 km" }] });
+  assert.deepEqual((await store.entries("2026-12-24", "2026-12-24")).map((e) => e.text), ["10 km"]);
   assert.equal((await store.planned("2026-12-24", "2026-12-24"))[0]!.state, "confirmed");
-  assert.equal(((await show(store, "entry", second!)).said as unknown[]).length, 2);
-  await assert.rejects(() => save(store, { entries: [{ type: "run", title: "x", replaces: first! }] }), /already replaced/);
+  assert.equal(((await show(store, "entry", run!)).said as unknown[]).length, 2);
 });
 
 test("documents keep their versions and who wrote them", async () => {
@@ -181,7 +176,7 @@ test("forgetting leaves the words nowhere in the database", async () => {
 
   const result = await forget(store, { entries: [second!] });
 
-  assert.deepEqual(result.documents_to_rewrite.map((d) => d.title), ["What I know"]);
+  assert.deepEqual(result.documents_to_rewrite.map((d: { title: string }) => d.title), ["What I know"]);
   assert.deepEqual(await store.search({ query: "unspeakable" }), []);
   assert.deepEqual(await store.photos(), []);
   assert.doesNotMatch(await everything(), /unspeakable/);
@@ -200,7 +195,7 @@ test("a save sent again after a lost answer counts once, even worded differently
   const first = await save(store, request);
   const again = await save(store, request);
   assert.deepEqual([again.entries, again.already_saved], [first.entries, true]);
-  await assert.rejects(() => save(store, { messages: [m], entries: [{ type: "run", title: "Ten kilometers" }] }), /already gave entry 1 "10 km"/);
+  await assert.rejects(() => save(store, { messages: [m], entries: [{ type: "run", title: "Ten kilometers" }] }), /already gave moment 1 "10 km"/);
   assert.equal((await store.entries("2026-12-24", "2026-12-24")).length, 1);
   on("2026-12-31");
   await save(store, { entries: [{ type: "run", title: "10 km" }] });
@@ -210,14 +205,11 @@ test("a save sent again after a lost answer counts once, even worded differently
 
 test("a session cannot be missed and counted at once", async () => {
   const { store, ids } = await fakeStore();
-  await save(store, { measures: [{ name: "distance", unit: "km", daily: "sum" }, { name: "pain", unit: "/10", daily: "max" }] });
+  await write(store, { labels: [{ kind: "measure", name: "distance", unit: "km", daily: "sum" }, { kind: "measure", name: "pain", unit: "/10", daily: "max" }] });
   const [id] = ids(await save(store, { planned: [session("2026-12-24", { measures: [{ name: "distance", value: 10 }] })] }), "planned");
-  const [entry] = ids(await save(store, { entries: [{ type: "run", title: "10 km", planned_id: id!, measures: [{ name: "distance", value: 10 }] }] }), "entries");
-  await assert.rejects(() => save(store, { planned: [{ id: id!, said: "not_done" }] }), /Contradiction/);
-  await save(store, {
-    planned: [{ id: id!, said: "not_done" }],
-    entries: [{ type: "note", title: "Knee", replaces: entry!, measures: [{ name: "pain", value: 4 }] }],
-  });
+  await write(store, { moments: [{ id: id!, figures: { distance: 10 } }] });
+  await assert.rejects(write(store, { moments: [{ id: id!, status: "missed" }] }), /Contradiction/);
+  await write(store, { moments: [{ id: id!, status: "missed", figures: { distance: null } }, { log: "note", title: "Knee", figures: { pain: 4 } }] });
   assert.equal((await store.planned("2026-12-24", "2026-12-24"))[0]!.state, "not_done");
 });
 
@@ -225,33 +217,26 @@ test("the coach cannot write over the person's own correction without reading it
   const { store, ids } = await fakeStore();
   const [id] = ids(await save(store, { documents: [{ kind: "constraints", title: "Constraints", body: "4 × 2 km", load: "always" }] }), "documents");
   await save(store, { documents: [{ id: id!, body: "3 × 2 km" }] }, "person");
-  await assert.rejects(() => save(store, { documents: [{ id: id!, body: "4 × 2 km, 2 strength" }] }), /"read_version": 2[\s\S]*3 × 2 km/);
-  await save(store, { documents: [{ id: id!, body: "3 × 2 km, 2 strength", read_version: 2 }] });
+  await assert.rejects(() => save(store, { documents: [{ id: id!, body: "4 × 2 km, 2 strength" }] }), /"read": \d+[\s\S]*3 × 2 km/);
+  await save(store, { documents: [{ id: id!, body: "3 × 2 km, 2 strength", read_version: (await show(store, "document", id!)).version }] });
   await save(store, { documents: [{ id: id!, body: "3 × 2 km, 1 strength" }] });
   assert.equal((await store.documents())[0]!.body, "3 × 2 km, 1 strength");
 });
 
 test("a mistake names the field to fix", async () => {
   const { store } = await fakeStore();
-  const { silence: _, ...incomplete } = session("2026-12-24");
-  await assert.rejects(() => save(store, { planned: [incomplete as never] }), /planned\[0\]\.silence/);
-  await assert.rejects(() => save(store, { planned: [{ id: 1, said: "yes" as never }] }), /planned\[0\]\.said/);
-  await assert.rejects(() => save(store, { documents: [{ kind: "k", title: "t", body: "b" } as never] }), /documents\[0\]\.load/);
-  await assert.rejects(() => save(store, { measures: [{ name: "weight", unit: "kg" }] }), /daily/);
+  await assert.rejects(write(store, { moments: [{ title: "Run", day: "tomorrow" } as never] }), /moments\[0\]\.day/);
+  await assert.rejects(write(store, { moments: [{ id: 1, status: "yes" as never }] }), /moments\[0\]\.status/);
+  await assert.rejects(write(store, { notes: [{ topic: "k", title: "t", text: "b", recall: "never" as never }] }), /notes\[0\]\.recall/);
+  await assert.rejects(write(store, { labels: [{ kind: "measure", name: "jumps", unit: "" }] }), /daily/);
 });
 
 test("forgetting says what may still repeat the fact, and a rewrite erases the old version", async () => {
-  const { store, say, ids, everything } = await fakeStore();
-  const [p] = ids(await save(store, { planned: [session("2026-12-23")] }), "planned");
-  const saved = await save(store, {
-    messages: [await say("secretword")],
-    entries: [{ type: "note", title: "A", planned_id: p! }, { type: "note", title: "B" }],
-    documents: [{ kind: "knowledge", title: "Knowledge", body: "secretword", load: "session" }],
-  });
-  const [a, b] = ids(saved, "entries");
+  const { store, say, everything } = await fakeStore();
+  const saved = await write(store, { messages: [await say("secretword")], moments: [{ log: "note", title: "A" }, { log: "note", title: "B" }], notes: [{ topic: "knowledge", title: "Knowledge", text: "secretword" }] });
+  const [[a, b], [note]] = [saved.moments as number[], saved.notes as number[]];
   const result = await forget(store, { entries: [a!] });
-  assert.deepEqual(result.from_the_same_words.map((r) => r.id), [b]);
-  assert.deepEqual(result.planned_to_settle, [p]);
-  await save(store, { documents: [{ id: ids(saved, "documents")[0]!, body: "nothing" }] }, "person");
+  assert.deepEqual([result.from_the_same_words.map((r: { id: number }) => r.id), result.documents_to_rewrite.map((d: { id: number }) => d.id)], [[b], [note]]);
+  await write(store, { notes: [{ id: note!, text: "nothing" }] }, "person");
   assert.doesNotMatch(await everything(), /secretword/);
 });

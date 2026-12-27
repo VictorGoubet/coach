@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { essential, more } from "../src/server/coach/context.ts";
-import { save } from "../src/server/memory/save.ts";
-import { page } from "../src/server/page/page.ts";
+import { save } from "./before.ts";
 import { evolution } from "../src/server/progress/evolution.ts";
 import { rhythm } from "../src/server/progress/planned.ts";
 import { stats } from "../src/server/progress/stats.ts";
@@ -20,7 +19,6 @@ test("every figure shows, under sport, nutrition or health, and only its own for
       ...["2026-12-20", "2026-12-22"].flatMap((day) => [done("course", day, 60, { name: "distance", value: 10 }), done("bloc", day, 90, { name: "blocs", value: 8 })]),
       ...["2026-12-20", "2026-12-22"].map((day) => ({ type: "note", title: "Note", day, measures: [{ name: "poids", value: 70 }, { name: "humeur", value: 7 }] })),
     ],
-    views: [{ spec: { title: "Mot", type: "text", body: "Doucement." } }],
   });
   const names = async (filter: object) => (await evolution(store, { days: "28", ...filter })).trends.map((x) => x.name);
   const all = await evolution(store, { days: "28" });
@@ -33,7 +31,6 @@ test("every figure shows, under sport, nutrition or health, and only its own for
   assert.deepEqual((await evolution(store, { days: "28", type: "course" })).totals, { sessions: 2, per_week: 2 });
   assert.equal((await stats(store, { name: "durée", type: "bloc" })).value, 180);
   assert.ok((await names({ type: "note" })).includes("humeur"));
-  assert.deepEqual((await page(store)).views.map((v) => v.title), ["Mot"]);
 });
 
 test("the period they pick changes the figures, and what the coach says of it", async () => {

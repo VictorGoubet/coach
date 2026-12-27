@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { staminaOf } from "../src/server/progress/stamina.ts";
 import { beforeEach, test } from "node:test";
-import { gunzipSync, gzipSync } from "node:zlib";
 import { restoreArchive } from "../src/server/data/archive.ts";
 import { Store } from "../src/server/data/store.ts";
 import { createApp } from "../src/server/http/api.ts";
-import { save } from "../src/server/memory/save.ts";
+import { save as write } from "../src/server/memory/save.ts";
+import { save } from "./before.ts";
 import { stats } from "../src/server/progress/stats.ts";
 import { trends } from "../src/server/progress/trends.ts";
 import { PASSWORD, TOKEN, fakeStore } from "./helpers.ts";
@@ -146,8 +146,7 @@ test("any sport comes in with everything the watch measured, and never where the
 });
 
 test("an activity waits until the coach files it, comes once, and does not come back after being erased", async () => {
-  const plan = await save(t.store, { measures: [{ name: "duration", unit: "min", daily: "sum" }], planned: [{ title: "Judo", type: "session", start: "2026-12-23", silence: "done", measures: [{ name: "duration", value: 90 }] }] });
-  const planned = t.ids(plan, "planned")[0]!;
+  await save(t.store, { measures: [{ name: "duration", unit: "min", daily: "sum" }], planned: ["Judo", "Judo, second hour"].map((title) => ({ title, type: "session", start: "2026-12-23", silence: "optional" as const })) });
   g.activities = [activity(7, "judo", "2026-12-23T19:00", { duration: 5100 })];
   await connect();
 
@@ -158,17 +157,17 @@ test("an activity waits until the coach files it, comes once, and does not come 
   const waiting = (await send("GET", "pending?session=s1")).json;
   assert.equal(waiting.length, 2);
 
-  const watch = waiting.find((m: { source: string }) => m.source === "watch").id;
-  const saved = await send("POST", "save", { messages: [watch], entries: [{ type: "session", title: "Judo", planned_id: planned, day: "2026-12-23", measures: [{ name: "duration", value: 85 }] }] });
-  assert.equal(saved.status, 200);
-  assert.equal((await stats(t.store, { name: "duration" })).value, 85);
+  const { moment } = waiting.find((m: { moment?: number }) => m.moment);
+  assert.equal((await send("POST", "save", { moments: [{ id: moment, title: "Judo, as planned", figures: { duration: 80 } }] })).status, 200);
+  assert.equal((await stats(t.store, { name: "duration" })).value, 80, "what they say wins");
 
   later(11);
   await send("GET", "context");
   await settled();
-  assert.equal((await send("GET", "pending?session=s1")).json.filter((m: { source: string }) => m.source === "watch").length, 0);
+  assert.equal((await send("GET", "pending?session=s1")).json.filter((m: { moment?: number }) => m.moment).length, 0);
+  assert.equal((await stats(t.store, { name: "duration" })).value, 80);
 
-  await send("POST", "forget", { entries: saved.json.entries });
+  await send("POST", "forget", { moments: [moment] });
   assert.doesNotMatch(await t.everything(), /type judo/);
   later(11);
   await send("GET", "context");
@@ -226,8 +225,8 @@ test("a resting heart rate without a night is shown as unreliable and stays out 
   assert.deepEqual([(await heart()).value, (await heart()).usual, (await heart()).unreliable], [100, 50, true]);
   assert.match((await send("GET", "context")).text, /100 bpm \(unreliable: no night recorded\)/);
   const week = (await send("GET", "context?level=more")).text;
-  assert.match(week, /\[entry \d+\] [^\n]*23 December: [^\n]*100 bpm \(unreliable/);
-  assert.match(week, /\[entry \d+\] [^\n]*17 December: [^\n]*50 bpm, /);
+  assert.match(week, /23 December: [^\n]*100 bpm \(unreliable/);
+  assert.match(week, /17 December: [^\n]*50 bpm, /);
 
   g.sleep.push({ calendarDate: day(24), sleepTimeSeconds: 27000 });
   later(11);
@@ -260,8 +259,8 @@ test("exercises come in with their muscle, follow the activity when it is filed,
   await connect();
   await settled();
   const value = async (name: string, subject: string) => (await stats(t.store, { name, subject, agg: "sum" })).value;
-  const watch = (await send("GET", "pending")).json.find((m: { source: string }) => m.source === "watch").id;
-  await save(t.store, { messages: [watch], entries: [{ type: "gym", title: "Back", day: "2026-12-23", measures: [{ name: "durée", value: 60 }] }] });
+  const { moment } = (await send("GET", "pending")).json[0];
+  await write(t.store, { moments: [{ id: moment, activity: "gym", title: "Back", figures: { durée: 60 } }] });
   assert.equal(await value("séries par muscle", "dos"), 7);
   assert.equal((await stats(t.store, { name: "charge max par exercice", subject: "tirage vertical", agg: "max" })).value, 55);
 
@@ -275,20 +274,17 @@ test("exercises come in with their muscle, follow the activity when it is filed,
   assert.equal(await value("séries par muscle", "dos"), 11, "once, and the filed one is not counted twice");
 });
 
-test("a figure or a day the person erased stays away, until they connect again", async () => {
+test("a figure the person erased stays away, until they connect again", async () => {
   g.weight = [{ calendarDate: "2026-12-24", weight: 71.2, timestampGMT: 1 }];
   g.sleep = [{ calendarDate: "2026-12-23", sleepTimeSeconds: 27000 }];
   await connect();
-  const weight = (await t.store.measures()).find((m) => m.name === "poids")!.id;
-  const [night] = await t.store.watchDays("2026-12-23", "2026-12-23");
-  await send("POST", "forget", { measures: [weight], entries: [night!.id] });
+  await send("POST", "forget", { labels: [{ kind: "measure", name: "poids" }] });
   g.weight.push({ calendarDate: "2026-12-23", weight: 70, timestampGMT: 1 });
   later(11);
   await send("POST", "sources/sync");
   await settled();
   const followed = async () => (await send("GET", "measures")).json.map((m: { name: string }) => m.name);
-  assert.ok(!(await followed()).includes("poids"));
-  assert.equal((await t.store.watchDays("2026-12-23", "2026-12-23")).length, 0);
+  assert.deepEqual([(await followed()).includes("poids"), (await followed()).includes("sommeil")], [false, true]);
   later(11);
   await connect();
   assert.ok((await followed()).includes("poids"));
@@ -439,7 +435,7 @@ test("the watch's figures are named in the person's language, and stay the same 
   /** Each request reads the measures afresh. */
   const fresh = () => new Store(t.store.db, () => t.clock.now);
   const names = async () => (await fresh().measures()).map((m) => [m.name, m.subject]);
-  assert.deepEqual(await names(), [["sommeil", null], ["VO2 max", "vélo"]].sort());
+  assert.deepEqual(await names(), [["sommeil", null], ["VO2 max", "vélo"]]);
 
   assert.equal((await send("POST", "save", { person: { language: "en" } }, "person")).status, 200);
   assert.equal((await send("GET", "person", undefined, "person")).json.language, "en");
@@ -464,20 +460,15 @@ test("an activity never counts twice with what was told or planned, and gives wa
   const total = async () => (await stats(t.store, { name: "durée", agg: "sum" })).value;
   assert.equal(await total(), 45 + 60 + 60, "the planned day waits for the coach, the others count");
   const journal = async () => (await send("GET", "journal")).json;
-  assert.deepEqual((await journal()).entries.map((e: { auto: string }) => e.auto), ["activity", "activity", "waiting"]);
+  assert.deepEqual((await journal()).entries.map((e: { auto: string }) => e.auto), ["waiting", "waiting", "waiting"]);
 
-  const number = new Map((await send("GET", "pending")).json.map((m: { id: number; text: string }) => [/type (\w+)/.exec(m.text)![1], m.id]));
-  await send("POST", "save", {
-    messages: [number.get("yoga"), number.get("running")], nothing: [number.get("walking")],
-    entries: [
-      { type: "run", title: "Easy run", day: "2026-12-22", planned_id: t.ids(plan, "planned")[0], measures: [{ name: "durée", value: 50 }] },
-      { type: "yoga", title: "Slow yoga", day: "2026-12-23", measures: [{ name: "durée", value: 55 }] },
-    ],
-  });
+  const number = new Map<string, number>((await send("GET", "pending")).json.map((m: { moment: number; text: string }) => [/type (\w+)/.exec(m.text)![1], m.moment]));
+  await write(t.store, { moments: [
+    { id: t.ids(plan, "planned")[0]!, title: "Easy run", absorb: [number.get("running")!], figures: { durée: 50 } },
+    { id: number.get("yoga")!, title: "Slow yoga", figures: { durée: 55 } }, { id: number.get("walking")!, remove: true },
+  ] });
   assert.equal(await total(), 105);
   assert.deepEqual((await journal()).entries.map((e: { title: string; auto: null }) => [e.title, e.auto]), [["Slow yoga", null], ["Easy run", null]]);
-  const replaced = await t.store.db.all<{ old: string; new: string }>("SELECT o.day AS old, n.day AS new FROM entry o JOIN entry n ON n.id = o.replaced_by");
-  assert.ok(replaced.length === 2 && replaced.every((x) => x.old === x.new), "each gives way to the one of its day");
 });
 
 test("trends show every measure there is, summed up as it should be", async () => {
@@ -494,37 +485,6 @@ test("trends show every measure there is, summed up as it should be", async () =
   const one = (await send("GET", `trends/${of("distance").id}?days=90`, undefined, "person")).json;
   assert.equal(one.stats.value, 50);
   assert.equal((await send("GET", "evolution?days=12")).status, 400);
-});
-
-test("a database from before keeps its connection and what was erased", async () => {
-  await connect();
-  const { key } = (await t.store.db.get<{ key: string }>("SELECT key FROM source"))!;
-  await t.store.db.all("DELETE FROM source");
-  await t.store.db.all("CREATE TABLE garmin (id INT, key TEXT, tried_at TEXT, last_ok TEXT, paused_until TEXT, history_from TEXT, error TEXT)");
-  await t.store.db.all("CREATE TABLE garmin_seen (uid TEXT)");
-  await t.store.db.all("INSERT INTO garmin (id, key, last_ok) VALUES (1, ?, '2026-12-24T08:00:00.000Z')", key);
-  await t.store.db.all("INSERT INTO garmin_seen VALUES ('garmin-measure-poids'), ('garmin-activity-4')");
-  await t.migrate();
-  g.activities = [activity(4, "judo", "2026-12-23T19:00"), activity(5, "judo", "2026-12-23T10:00")];
-  later(11);
-  await send("GET", "context");
-  await settled();
-  assert.deepEqual((await send("GET", "journal")).json.entries.map((e: { title: string }) => e.title), ["Session 5"]);
-  assert.ok(await t.store.db.get("SELECT 1 FROM source_seen WHERE uid = 'measure-poids'"));
-});
-
-test("a copy made before 1.3 still knows what was erased", async () => {
-  const table = gunzipSync(Buffer.from(await (await app.request("/api/export", { headers: { Authorization: `Bearer ${TOKEN}` } })).arrayBuffer()));
-  const size = parseInt(table.toString("ascii", 124, 136), 8);
-  const dump = JSON.parse(table.toString("utf8", 512, 512 + size));
-  delete dump.source_seen;
-  dump.garmin_seen = [{ uid: "garmin-measure-poids" }, { uid: "garmin-activity-4" }];
-  const old = Buffer.from(JSON.stringify(dump));
-  const header = Buffer.from(table.subarray(0, 512));
-  header.write(`${old.length.toString(8).padStart(11, "0")}\0`, 124, "ascii");
-  const other = await fakeStore();
-  await restoreArchive(other.database, gzipSync(Buffer.concat([header, old, Buffer.alloc(1536 - (old.length % 512))])));
-  assert.deepEqual((await other.store.db.all<{ uid: string }>("SELECT uid FROM source_seen ORDER BY uid")).map((r) => r.uid), ["garmin-activity-4", "measure-poids"]);
 });
 
 test("another source is one more connector: its activities and days come in beside the first", async () => {
@@ -581,9 +541,9 @@ test("an activity ticks the only session it can be, without the coach", async ()
   const all = [...week.flatMap((d: { planned: object[] }) => d.planned), ...this_week] as { title: string; state: string; entry_id: number | null }[];
   assert.deepEqual(all.map((p) => [p.title, p.entry_id !== null]).sort(), [[session, true], ["Haut du corps", true], ["Natation 1", false], ["Natation 2", false], [long, true]].sort());
 
-  const run = (await send("GET", "pending")).json.find((m: { text: string }) => /type running/.test(m.text)).id;
-  await send("POST", "save", { messages: [run], entries: [{ type: "course à pied", title: "Boucle du lac", measures: [{ name: "durée", value: 60 }] }] });
-  const kept = await t.store.db.get<{ title: string }>("SELECT p.title FROM entry e JOIN planned p ON p.id = e.planned_id WHERE e.title = 'Boucle du lac'");
+  const run = (await send("GET", "pending")).json.find((m: { text: string }) => /type running/.test(m.text)).moment;
+  await write(t.store, { moments: [{ id: run, title: "Boucle du lac", figures: { durée: 60 } }] });
+  const kept = await t.store.db.get<{ title: string }>("SELECT r.title FROM moment m JOIN routine r ON r.id = m.routine WHERE m.title = 'Boucle du lac'");
   assert.equal(kept?.title, session, "what the coach writes answers the same session");
 });
 

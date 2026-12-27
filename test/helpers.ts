@@ -1,7 +1,7 @@
 import { after } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
-import { Db, embedded, postgres } from "../src/server/data/db.ts";
+import { type Database, Db, embedded, postgres } from "../src/server/data/db.ts";
 import { Store } from "../src/server/data/store.ts";
 
 /** The address of a throwaway server, whose content is erased, to run the same tests on a real Postgres. */
@@ -23,11 +23,15 @@ async function emptyDatabase() {
     await direct.query(RESET);
     const database = postgres(SERVER);
     await database.use(async () => {});
-    return { database, db: new Db(direct) };
+    return beside(database, new Db(direct));
   }
   const lite = await (shared ??= PGlite.create());
   await lite.exec(RESET);
-  return { database: await embedded(lite), db: new Db(lite) };
+  return beside(await embedded(lite), new Db(lite));
+}
+/** The store of a test outlives the requests it sends, which write through others: what they changed is read again. */
+function beside(database: Database, db: Db): { database: Database; db: Db } {
+  return { db, database: { use: (work) => database.use(work).finally(() => db.changes++) } };
 }
 
 /** An empty store with a clock the test can move. Starts on Thursday 24 December 2026, 10:00 in Paris. */

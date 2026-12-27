@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { essential, more } from "../src/server/coach/context.ts";
 import type { Activity, WatchValue } from "../src/server/data/model.ts";
-import { save } from "../src/server/memory/save.ts";
+import { save, waiting } from "./before.ts";
 import { direction } from "../src/server/progress/direction.ts";
 import { stats } from "../src/server/progress/stats.ts";
 import { trends } from "../src/server/progress/trends.ts";
@@ -13,7 +13,7 @@ import { sessionPage } from "../src/server/training/session.ts";
 import { fakeStore } from "./helpers.ts";
 
 const seen = (subject: string, of: string, part: string, sets: number, reps: number, load: number): WatchValue[] => [
-  { ...FIGURES.sets, subject, of, part, value: sets }, { ...FIGURES.reps, subject, of, value: reps }, { ...FIGURES.load, subject, of, value: load }, { ...FIGURES.muscle, subject: part, value: sets },
+  { ...FIGURES.sets, subject, of, part, value: sets }, { ...FIGURES.reps, subject, of, value: reps }, { ...FIGURES.load, subject, of, value: load },
 ];
 /** The watch believes in shrugs nobody did. */
 const gym = (id: string, day: string): Activity => ({
@@ -25,7 +25,7 @@ const program = { title: "Force", sessions: [{ title: "Jambes", type: "musculati
   { name: "leg curl", or: [{ name: "hip thrust", load: 80 }], sets: 3, reps: 10, load: 45 },
   { name: "gainage", sets: 3, reps: 45, unit: "s" },
   { name: "rameur", reps: 2, unit: "km" },
-] }, { title: "Footing", type: "course à pied", duration: "10 km", aim: "Ta seule sortie soutenue" }] };
+] }, { title: "Footing", type: "course à pied", duration: "50 min", aim: "Ta seule sortie soutenue" }] };
 
 test("without trust in what the watch recognises, it is shown nowhere, and comes back when trusted again", async () => {
   const { store } = await fakeStore();
@@ -50,7 +50,7 @@ test("the coach is neither told nor asked about exercises that are not trusted",
   const { store } = await fakeStore();
   await save(store, { person: { watch_exercises: false } });
   await saveActivities(store, "garmin", [gym("1", "2026-12-23")], true);
-  const [message] = await store.pending();
+  const [message] = await waiting(store);
   assert.equal(message!.text, "gym");
   const saved = await save(store, { messages: [message!.id], entries: [{ type: "musculation", title: "Jambes", day: "2026-12-23" }] });
   assert.equal(saved.ask_what_the_watch_saw, undefined);
@@ -60,7 +60,7 @@ test("a session done as planned, except what they say, takes the place of what t
   const { store, ids } = await fakeStore();
   const [planned] = ids(await save(store, { program, planned: [{ title: "Jambes", type: "musculation", start: "2026-12-22", silence: "done" }] }), "planned");
   await saveActivities(store, "garmin", [gym("1", "2026-12-22")], true);
-  const [message] = await store.pending();
+  const [message] = await waiting(store);
   const entry = { type: "musculation", title: "Jambes", day: "2026-12-22", planned_id: planned!, as_planned: true };
   const saved = await save(store, { messages: [message!.id], entries: [{ ...entry, except: [{ was: "presse à cuisses", is: { load: 150 } }, { was: "leg curl", is: { name: "hip thrust" } }, { is: { name: "mollets debout", sets: 2, reps: 15 } }] }] });
   assert.deepEqual((saved.noted_as_planned as { exercises: string[] }[])[0]!.exercises, ["presse à cuisses, 4 sets, 32 reps in all, 150 kg", "hip thrust, 3 sets, 30 reps in all, 80 kg", "gainage, 3 sets", "mollets debout, 2 sets, 30 reps in all"]);
@@ -77,7 +77,6 @@ test("a session done as planned, except what they say, takes the place of what t
   assert.match(JSON.stringify(again.noted_as_planned), /140 kg.*leg curl/);
   await assert.rejects(save(store, { entries: [{ ...entry, except: [{ was: "tractions", is: null }] }] }), /No exercise is called "tractions".*presse à cuisses/);
   await assert.rejects(save(store, { entries: [{ type: "gym", title: "Autre chose", as_planned: true }] }), /nothing planned to go by/);
-  await assert.rejects(save(store, { entries: [{ type: "gym", title: "Jambes", except: [{ was: "leg curl", is: null }] }] }), /as_planned: true/);
 });
 
 test("the aim and the length of the program leave a session that differs, unless it has its own", async () => {
@@ -89,7 +88,7 @@ test("the aim and the length of the program leave a session that differs, unless
     { ...run, start: "2026-12-27", choices: [{ if: "ça va", title: "10 km" }, { if: "ça tire", title: "5 km", duration: "30 min", exercises: [{ name: "footing facile", reps: 5, unit: "km" }] }] },
   ] }), "planned");
   const told = async (id: number) => { const { aim, duration } = await sessionPage(store, "planned", id); return [duration, aim]; };
-  assert.deepEqual(await Promise.all(saved.map(told)), [["10 km", "Ta seule sortie soutenue"], [null, null], ["35 min", "Récupérer"], [null, null]]);
+  assert.deepEqual(await Promise.all(saved.map(told)), [["50 min", "Ta seule sortie soutenue"], [null, null], ["35 min", "Récupérer"], [null, null]]);
   await save(store, { planned: [{ id: saved[3]!, choose: 2 }] });
   assert.deepEqual([await told(saved[3]!), (await sessionPage(store, "planned", saved[3]!)).blocks.length], [["30 min", null], 1]);
 

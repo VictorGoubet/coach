@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HOOK_LIMIT, essential, more, turn } from "../src/server/coach/context.ts";
-import { save } from "../src/server/memory/save.ts";
+import { save } from "./before.ts";
 import { addDays } from "../src/server/time.ts";
 import { fakeStore } from "./helpers.ts";
 

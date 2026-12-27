@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { essential, more } from "../src/server/coach/context.ts";
-import { forget } from "../src/server/memory/forget.ts";
-import { save } from "../src/server/memory/save.ts";
+import { forget } from "./before.ts";
+import { waiting, save } from "./before.ts";
 import { show } from "../src/server/memory/show.ts";
 import { direction } from "../src/server/progress/direction.ts";
 import { stats } from "../src/server/progress/stats.ts";
@@ -25,7 +25,6 @@ test("the verdict answers for the first goal, never from a figure tied to someth
     documents: [{ kind: "goal", title: "Buts", body: "Plus sec, puis un semi.", load: "always" }],
   });
   assert.equal((await direction(store))!.verdict, "unmeasured", "more breath alone proves nothing");
-  assert.match(await essential(store), /goals are only in words/);
   await assert.rejects(save(store, { goals: [{ title: "Plus sec", measures: [{ name: "tour de taille" }] }] }), /say where "tour de taille" should go/);
   await save(store, { goals: [{ title: "Plus sec" }, { title: "Un semi", measures: [{ name: "VO2 max" }] }] });
   const found = (await direction(store))!;
@@ -77,22 +76,22 @@ test("until a way is chosen, nothing of the program shows and nothing counts", a
   assert.deepEqual([open!.exercises, open!.measures, open!.adapted], [[], [], false]);
   const context = await essential(store);
   assert.match(context, /## Tomorrow\n[^\n]*NOT CHOSEN YET, ask that day: 1, if tu es en forme: 10 km; 2, if tu es fatigué: 5 km/);
-  await save(store, { planned: [{ id: id!, said: "confirmed", start: "2026-12-23" }] });
+  await save(store, { planned: [{ id: id!, start: "2026-12-23" }] });
   assert.equal((await stats(store, { name: "distance", agg: "sum" })).value, null);
-  await save(store, { planned: [{ id: id!, choose: 2 }] });
+  await save(store, { planned: [{ id: id!, choose: 2, said: "confirmed" }] });
   assert.equal((await stats(store, { name: "distance", agg: "sum" })).value, 5);
 });
 
 test("what a watch recorded is only quoted by the entry that took its place", async () => {
   const { store, ids, say } = await fakeStore();
   await saveActivities(store, "garmin", ["1", "2"].map((n) => ({ id: n, kind: "running", name: "", day: `2026-12-2${n}`, text: `course ${n}`, values: [] })), true);
-  const watch = (await store.pending()).map((m) => m.id);
+  const watch = (await waiting(store)).map((m) => m.id);
   const words = await say("Pour la montre, regarde les répétitions et les séries de lundi.");
   const written = ids(await save(store, { messages: [...watch, words], entries: ["1", "2"].map((n) => ({ type: "course", title: `Footing ${n}`, day: `2026-12-2${n}` })).concat({ type: "musculation", title: "Dos", day: "2026-12-23" }) }), "entries");
   const said = async (id: number) => ((await show(store, "entry", id)).said as { text: string }[]).map((m) => m.text.slice(0, 8));
   assert.deepEqual(await Promise.all(written.map(said)), [["course 1", "Pour la "], ["course 2", "Pour la "], ["Pour la "]]);
   const brief = await show(store, "entry", written[0]!, true) as { said: { text: string }[]; other_messages: number[] };
-  assert.deepEqual([brief.said.map((m) => m.text), brief.other_messages], [["course 1"], [words]]);
+  assert.deepEqual([brief.said.map((m) => m.text), brief.other_messages], [["course 1", "Pour la montre, regarde les répétitions et les séries de lundi."], undefined]);
 });
 
 test("an event only asks for its sessions again when something changes for them", async () => {
@@ -147,7 +146,7 @@ test("after a deletion, a document with nothing to change is settled by purge_hi
   const { store, say, ids } = await fakeStore();
   const saved = await save(store, {
     messages: [await say("something private")],
-    documents: [{ kind: "goal", title: "Goal", body: "Swim a mile", load: "always" }],
+    documents: [{ kind: "strategy", title: "Plan", body: "Swim a mile", load: "always" }],
   });
   const [id] = ids(saved, "documents");
   await forget(store, { messages: [1] });

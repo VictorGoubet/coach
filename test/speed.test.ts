@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { save } from "../src/server/memory/save.ts";
+import { save } from "./before.ts";
 import { evolution } from "../src/server/progress/evolution.ts";
 import { stats } from "../src/server/progress/stats.ts";
 import { ask, changed, forgetAnswers, openOn, recall } from "../src/web/lib/answers.ts";

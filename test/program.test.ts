@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { essential, more, turn } from "../src/server/coach/context.ts";
 import { exportArchive, restoreArchive } from "../src/server/data/archive.ts";
-import { save } from "../src/server/memory/save.ts";
+import { forget, save } from "./before.ts";
 import { goalsOf, profile } from "../src/server/progress/profile.ts";
 import { program } from "../src/server/training/program.ts";
 import { fakeStore } from "./helpers.ts";
@@ -17,7 +17,7 @@ test("a program can be nearly nothing, or something nobody thought of", async ()
   assert.equal((await program(store))!.sessions, undefined);
   const blocks = [{ type: "table", title: "Moon days", columns: ["Moon", "Do"], rows: [["full", "handstands"]] }, { type: "list", title: "Rules", items: ["Barefoot"] }] as const;
   await save(store, { program: { why: "You follow the moon.", blocks: blocks.map((b) => ({ ...b })) as never } });
-  assert.match(await more(store), /Program agreed\nWhatever comes[\s\S]*Moon \| Do; full \| handstands[\s\S]*You follow the moon/);
+  assert.match(await more(store), /Program agreed\nWhatever comes[\s\S]*Moon \| Do[\s\S]*full \| handstands/);
 });
 
 test("only the given parts change, with a reason, and sending again changes nothing", async () => {
@@ -36,9 +36,10 @@ test("only the given parts change, with a reason, and sending again changes noth
 });
 
 test("what was erased leaves the program and the traits for good, and copies carry both", async () => {
-  const { store, database, everything, migrate: _ } = await fakeStore();
+  const { store, database, everything } = await fakeStore();
   await save(store, { program: { title: "Secret plan" }, traits: [{ name: "Secret", value: "scar" }, { name: "Hand", value: "left", topic: "Body" }] });
-  await save(store, { program: { title: "Plan", why: "Renamed.", purge_history: true }, traits: [{ name: "secret", value: null }] });
+  await save(store, { program: { title: "Plan", why: "Renamed.", purge_history: true }, });
+  await forget(store, { documents: [(await store.traits()).find((x) => x.name === "Secret")!.id] });
   assert.doesNotMatch(await everything(), /Secret|scar/);
   const copy = Buffer.from(await new Response(exportArchive(database)).arrayBuffer());
   const empty = await fakeStore();
@@ -54,7 +55,7 @@ test("any fact has a place, one value per name, and the person's word wins", asy
   const [trait, ...others] = await store.traits();
   assert.deepEqual([trait!.value, trait!.topic, others.length], ["gauche", "corps", 0]);
   await save(store, { traits: [{ name: "Main forte", value: "les deux" }] }, "person");
-  for (const value of ["gauche", null]) await assert.rejects(() => save(store, { traits: [{ name: "Main forte", value }] }), /themselves.*"was": "les deux"/);
+  for (const value of ["gauche", null]) await assert.rejects(() => save(store, { traits: [{ name: "Main forte", value }] }), /themselves[\s\S]*les deux/);
   await save(store, { traits: [{ name: "Main forte", value: "gauche", was: "les deux" }] });
   assert.match(await more(store), /corps \/ Main forte: gauche/);
   await assert.rejects(() => save(store, { traits: [{ name: "Unknown", value: null }] }), /Nothing is known/);
@@ -78,7 +79,7 @@ test("what is agreed must reach the calendar", async () => {
   assert.equal((await spoken()).match(/create the planned items now/g)?.length, 2);
   await save(store, { planned: [{ title: "Run", type: "run", start: "2026-12-30", end: "2026-12-31", silence: "done" }] });
   assert.doesNotMatch(await spoken(), /create the planned items now/);
-  assert.equal((await goalsOf(store)).aim?.body, "Finish smiling");
+  assert.equal((await goalsOf(store)).words[0]?.text, "Finish smiling");
 });
 
 test("a rhythm to keep is not a line to cross", async () => {

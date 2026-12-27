@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { more } from "../src/server/coach/context.ts";
-import { save } from "../src/server/memory/save.ts";
+import { save } from "./before.ts";
 import { signals } from "../src/server/progress/signals.ts";
 import { saveActivities } from "../src/server/sources/watch.ts";
 import { FIGURES } from "../src/server/training/names.ts";

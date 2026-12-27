@@ -4,8 +4,8 @@ import { essential } from "../src/server/coach/context.ts";
 import { exportArchive, restoreArchive } from "../src/server/data/archive.ts";
 import type { SaveInput } from "../src/server/data/schemas.ts";
 import { Store } from "../src/server/data/store.ts";
-import { forget } from "../src/server/memory/forget.ts";
-import { save } from "../src/server/memory/save.ts";
+import { forget } from "./before.ts";
+import { save } from "./before.ts";
 import { show } from "../src/server/memory/show.ts";
 import type { Drawn } from "../src/server/page/layout.ts";
 import { saveActivities } from "../src/server/sources/watch.ts";
@@ -47,8 +47,8 @@ test("one layout serves every activity of its type, past and future", async () =
 test("the coach is asked once per type, with the measures to choose from", async () => {
   const { store } = await fakeStore();
   const first = await save(store, { measures, entries: [run("2026-12-20"), run("2026-12-21"), lifting, { type: "note", title: "Tired" }] });
-  assert.deepEqual(first.types_without_layout, ["Running", "lifting"]);
-  assert.match(await essential(store), /- Running \(2\): distance \(km\), duration \(min\)\n- lifting \(1\): duration \(min\), load \(kg\), repetitions/);
+  assert.deepEqual(first.types_without_layout, ["running", "lifting"]);
+  assert.match(await essential(store), /- running \(2\): distance \(km\), duration \(min\)\n- lifting \(1\): charge max par exercice \(kg\), duration \(min\), repetitions/);
   await save(store, { layouts: [{ type: "running", spec: null }, { type: "Lifting", spec: { blocks: [{ type: "text" }] } }] });
   assert.doesNotMatch(await essential(store), /learn to show/);
 });
@@ -60,7 +60,7 @@ test("without a layout, anything stays readable: who each figure is about, set b
   assert.deepEqual(list, { type: "list", figures: [{ name: "duration", value: 60, unit: "min", low: null, high: null }] });
   assert.ok(table?.type === "table");
   assert.deepEqual(table.rows.map((r) => [r.subject, r.group, ...r.cells.map((c) => c?.value ?? null)]), [["squat", 1, 80, 8], ["squat", 2, 90, 5], ["bench", null, 60, null]]);
-  assert.deepEqual((await cards(store))[0], [["duration", 60, "min"], ["load", 90, "kg"], ["repetitions", 13, ""]]);
+  assert.deepEqual((await cards(store))[0], [["duration", 60, "min"], ["charge max par exercice", 90, "kg"], ["repetitions", 13, ""]]);
 });
 
 test("a layout naming an unknown measure is refused, and follows a measure merged into another", async () => {
@@ -109,6 +109,6 @@ test("erasing a measure or the last activity of a type erases it from the layout
   assert.deepEqual([...(await store.layouts())], [["note", null], ["running", { card: ["distance"], blocks: [{ type: "list", measures: ["distance"] }] }]]);
   await forget(store, { entries: [entries[0]!] });
   assert.ok((await store.layouts()).has("running"));
-  await forget(store, { entries: [entries[1]!] });
-  assert.deepEqual([...(await store.layouts()).keys()], ["note"]);
+  await forget(store, { entries: [entries[2]!] });
+  assert.ok(!(await store.layouts()).has("lifting"), "its name goes with the last of them");
 });
