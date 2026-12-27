@@ -358,6 +358,9 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
   return cut(join(["# Coach context, continued", theirs, docs, cutLists]), limit);
 }
 
+/** What a long conversation makes them forget first. */
+const HOLD = "A session in the way? Another day, then shorter, then something else, and out only last, with what it changes for their goal. Never a yes to please them (COACH.md, \"Your way of being\").";
+
 /** Repeated with every message: a conversation can stay open for days. */
 export async function turn(store: Store, message: { id: number; at: string }): Promise<string> {
   const today = await store.today();
@@ -365,12 +368,14 @@ export async function turn(store: Store, message: { id: number; at: string }): P
     oneLine((await onDay(store, day)).map((p) => `${p.title} [moment ${p.id}, ${STATE[p.state]}${openChoices(p) ? `, not chosen yet, ask: ${ways(p)}` : ""}]`).join("; ") || "nothing planned", 500);
   const activities = await store.unsorted();
   const now = (await store.events()).filter((e) => e.start <= today && (e.end === null || e.end >= today));
+  const sessions = await week(store);
   return [
     await clockLine(store),
     await silenceAlert(store, message.at),
     `Today: ${await titles(today)}. Tomorrow: ${await titles(addDays(today, 1))}.`,
     now.length && `In their life now: ${oneLine(now.map((e) => `${e.title} [moment ${e.id}, ${EFFECT[e.effect]}${e.end ? `, until ${short(e.end)}` : ""}]`).join("; "), 400)}.`,
-    await morningAlert(store, await week(store)),
+    await morningAlert(store, sessions),
+    sessions.program && HOLD,
     await byHand(store),
     `Message ${message.id} recorded, pending. Before you finish, handle it with the save tool: "messages": [${message.id}] with what must be kept, or "nothing": [${message.id}] if there is nothing to keep.`,
     activities.length && `The watch recorded this, to look at in the same save. ${HANDLE_RECORDED}\n${activities.slice(0, 3).map((m) => recorded(m, 1500)).join("\n")}${activities.length > 3 ? "\n- The rest: list pending" : ""}`,

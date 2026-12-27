@@ -133,7 +133,7 @@ test("a change counts only when it stands out from the scatter", () => {
 });
 
 test("the verdict weighs what was done and what it gave", () => {
-  const work = (done: number): Work => ({ basis: "plan", done, expected: 12, assumed: 0 });
+  const work = (done: number): Work => ({ basis: "plan", done, expected: 12, assumed: 0, dropped: 0 });
   const result = (way: 1 | 0 | -1): Result => ({ kind: "strength", way, guessed: false, up: [], flat: [], down: [] });
   const said = (w: Work | null, ...ways: (1 | 0 | -1)[]) => judge(w, ways.map(result))?.verdict;
   assert.equal(said(null), undefined);
@@ -147,6 +147,7 @@ test("the verdict weighs what was done and what it gave", () => {
   assert.equal(said(work(0), 0), "little");
   assert.equal(said(work(11), -1), "away");
   assert.equal(said(null, 1), "forward");
+  assert.equal(said({ ...work(4), expected: 4, dropped: 12 }), "little", "a plan emptied by arrangement is not a plan kept");
 });
 
 test("weight going down is good or bad depending on the goal, and a pause is not judged", async () => {

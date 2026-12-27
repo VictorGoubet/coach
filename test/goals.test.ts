@@ -201,3 +201,37 @@ test("after a deletion, a document with nothing to change is settled by purge_hi
   await save(store, { notes: [{ id: id!, purge_history: true }] });
   assert.equal((await store.documents()).find((d) => d.id === id)?.to_rewrite, false);
 });
+
+test("a session taken out counts against the goal, unless something took its place", async () => {
+  const { store } = await fakeStore();
+  const run = { activity: "course à pied", title: "Footing", status: "planned" as const };
+  await save(store, { routines: [{ title: "Footing", activity: "course à pied", days: [1, 3] }] });
+  const days = ["2026-11-30", "2026-12-02", "2026-12-07", "2026-12-09", "2026-12-14", "2026-12-16"];
+  await save(store, { moments: days.map((day, i) => ({ ...run, day, ...(i > 2 ? { status: "cancelled" as const } : {}) })) });
+  const work = async () => { const { done, expected, dropped } = (await direction(store))!.work!; return [done, expected, dropped]; };
+  assert.deepEqual(await work(), [3, 3, 3]);
+  assert.equal((await direction(store))!.verdict, "holding");
+  assert.match(await essential(store), /3 of 3 planned sessions, 3 only assumed\. 3 more were taken out and replaced by nothing: that makes 3 of 6\./);
+  await save(store, { moments: [{ ...run, day: "2026-12-04" }, { activity: "natation", title: "Piscine", day: "2026-12-15", figures: { durée: 40 } }] });
+  assert.deepEqual(await work(), [4, 4, 1], "one went to another week, one became something else");
+  await save(store, { moments: [{ title: "Grippe", event: "other", start: "2026-12-14", end: "2026-12-20", effect: "pause" }] });
+  assert.deepEqual(await work(), [4, 4, 0], "what an illness took is nobody's debt");
+});
+
+test("a figure wanted by a day says when it comes at this speed", async () => {
+  const { store } = await fakeStore();
+  await save(store, { labels: [{ kind: "measure", name: "tour de taille", unit: "cm", daily: "mean" }], moments: rising("tour de taille", [90, 89.1, 88.2, 87.3, 86.4]) });
+  const said = async (value: number, by: string | null) => {
+    await save(store, { targets: [{ measure: "tour de taille", value, by }] });
+    return (await essential(store)).match(/tour de taille going[^)]*\)/)?.[0];
+  };
+  assert.match((await said(80, null))!, /; 80 wanted, at this speed around \w+, \d+ February 2027\)/);
+  assert.match((await said(80, "2027-01-10"))!, /wanted by Sunday, 10 January 2027, at this speed around .*, 7 weeks too late\)/);
+  assert.match(await essential(store), /SLOW\. They get closer, but after the day they want/);
+  assert.match((await said(80, "2027-06-01"))!, /in time\)/);
+  assert.match((await said(95, "2027-06-01"))!, /going the wrong way .*at this speed never\)/);
+  await save(store, { goals: [{ title: "Plus sec", told_by: [{ measure: "tour de taille", value: 80, by: "2027-01-10" }] }] });
+  assert.match(await essential(store), /SLOW for their first goal, "Plus sec"/);
+  await save(store, { goals: [{ title: "Plus sec", told_by: [{ measure: "tour de taille", value: 80, by: "2027-06-01" }] }] });
+  assert.match(await essential(store), /FORWARD for their first goal, "Plus sec"\. Keep the plan/);
+});
