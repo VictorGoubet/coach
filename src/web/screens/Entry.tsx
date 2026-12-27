@@ -48,7 +48,7 @@ export function Entry({ id, from, onClose }: { id: number; from: string; onClose
           )}
           <Confirm
             label={t.delete} question={t.delete_entry}
-            onConfirm={() => api("forget", { method: "POST", body: { entries: [id] } }).then(onClose)}
+            onConfirm={() => api("forget", { method: "POST", body: { moments: [id] } }).then(onClose)}
           />
         </>
       )}

@@ -64,7 +64,8 @@ const optional = z.object(momentFields).partial().shape;
 const oneKind = (m: object) => MOMENT_KINDS.filter((k) => k in m).length <= 1;
 const ONE_KIND = "only one of `activity`, `meal`, `event`, `log`";
 const choices = z.array(z.strictObject({ if: label, ...optional }).refine(oneKind, ONE_KIND)).min(2).max(6);
-const oneDay = (m: { day?: unknown; start?: unknown; event?: unknown }) => m.event !== undefined || m.day === undefined || m.start === undefined;
+/** A session free within the week has both once it is done: when it could be, and when it was. */
+const oneDay = (m: { day?: unknown; start?: unknown; event?: unknown; status?: unknown }) => m.event !== undefined || m.status === "done" || m.day === undefined || m.start === undefined;
 const ONE_DAY = "give `day`, or `start` and `end`";
 const made = z.strictObject({ ...optional, choices: choices.optional(), repeat_weeks: z.number().int().min(1).max(26).optional() })
   .refine(oneKind, ONE_KIND)

@@ -45,39 +45,44 @@ function Document({ doc, onChange }: { doc: Doc; onChange: () => void }) {
     <details>
       <summary><span><b>{doc.title}</b><span className="note">{kindName(doc.kind)}</span></span><Icon name="next" /></summary>
       <Correctable doc={doc} onChange={onChange}>
-        <Confirm label={t.delete} question={t.delete_document(doc.title)} onConfirm={() => api("forget", { method: "POST", body: { documents: [doc.id] } }).then(onChange)} />
+        <Confirm label={t.delete} question={t.delete_document(doc.title)} onConfirm={() => api("forget", { method: "POST", body: { notes: [doc.id] } }).then(onChange)} />
       </Correctable>
     </details>
   );
 }
 
-/** A text of the coach, which the person can correct where they read it. */
-export function Correctable({ doc, onChange, children, brief }: { doc: Doc; onChange: () => void; children?: ReactNode; /** Shows its first paragraph, the rest on demand. */ brief?: true | "undated" }) {
+/** A text of the coach, with who wrote it and when. */
+export function Correctable({ doc, ...rest }: { doc: Doc; onChange: () => void; children?: ReactNode; brief?: true }) {
+  const about = [t.updated(shortDay(doc.updated_at.slice(0, 10)), doc.author === "person"), doc.review_on && t.review_on(shortDay(doc.review_on))].filter(Boolean).join(". ");
+  return <Editable name={doc.title} text={doc.body} about={about} change={(text) => ({ notes: [{ id: doc.id, text }] })} {...rest} />;
+}
+
+/** A text the person can correct where they read it. `change`: what to save for its new words. */
+export function Editable({ name, text, about, change, onChange, children, brief }: { name: string; text: string; about?: string; change: (text: string) => object; onChange: () => void; children?: ReactNode; /** Shows its first paragraph, the rest on demand. */ brief?: true }) {
   const [whole, setWhole] = useState(!brief);
-  const first = doc.body.trim().split(/\n\s*\n/)[0]!;
-  const dated = whole || brief !== "undated";
+  const first = text.trim().split(/\n\s*\n/)[0]!;
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState("");
   const save = () =>
-    api("save", { method: "POST", body: { documents: [{ id: doc.id, body: draft }] } }).then(
+    api("save", { method: "POST", body: change(draft!) }).then(
       () => (setDraft(null), setError(""), onChange()),
       (e: Error) => setError(e.message),
     );
   if (draft === null)
     return (
       <>
-        <Text>{whole ? doc.body : first}</Text>
+        <Text>{whole ? text : first}</Text>
         <p className="note below">
-          {!whole && first.length < doc.body.trim().length && <><button className="inline" onClick={() => setWhole(true)}>{t.read_on}</button>{" · "}</>}
-          {dated && [t.updated(shortDay(doc.updated_at.slice(0, 10)), doc.author === "person"), doc.review_on && t.review_on(shortDay(doc.review_on))].filter(Boolean).join(". ")}
-          {!children && <>{dated && " · "}<button className="inline" onClick={() => setDraft(doc.body)}>{t.correct}</button></>}
+          {!whole && first.length < text.trim().length && <><button className="inline" onClick={() => setWhole(true)}>{t.read_on}</button>{" · "}</>}
+          {about}
+          {!children && <>{about && " · "}<button className="inline" onClick={() => setDraft(text)}>{t.correct}</button></>}
         </p>
-        {children && <div className="actions"><button onClick={() => setDraft(doc.body)}>{t.correct}</button>{children}</div>}
+        {children && <div className="actions"><button onClick={() => setDraft(text)}>{t.correct}</button>{children}</div>}
       </>
     );
   return (
     <>
-      <textarea aria-label={doc.title} value={draft} rows={Math.min(24, draft.split("\n").length + 4)} onChange={(e) => setDraft(e.target.value)} />
+      <textarea aria-label={name} value={draft} rows={Math.min(24, draft.split("\n").length + 4)} onChange={(e) => setDraft(e.target.value)} />
       <Alert>{error}</Alert>
       <div className="actions">
         <button className="primary" onClick={save}>{t.save}</button>

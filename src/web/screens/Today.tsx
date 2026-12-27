@@ -153,9 +153,9 @@ function FirstMeeting({ topics, count }: Meeting) {
 }
 
 /** What the coach decided this morning. They can take back what it changed, and nothing else. */
-function Decided({ morning: { text, idea, can_undo }, reload }: { morning: Morning; reload: () => void }) {
+function Decided({ morning: { text, idea, save, can_undo }, reload }: { morning: Morning; reload: () => void }) {
   const [error, setError] = useState("");
-  const undo = () => api("save", { method: "POST", body: { morning: { undo: true } } }).then(reload, (e: Error) => setError(e.message));
+  const undo = () => api("save", { method: "POST", body: { undo: save } }).then(reload, (e: Error) => setError(e.message));
   return (
     <section>
       <h3>{t.morning.title}</h3>

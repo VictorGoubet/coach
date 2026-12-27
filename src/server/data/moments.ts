@@ -99,8 +99,8 @@ export const APART = ["height", "told", "pain", "portions"];
 export const doneOn = ({ start_day, end_day }: { start_day: string; end_day: string | null }, day: string): string | null => (start_day === end_day && day === end_day ? null : day);
 
 /** Something was said or measured of it, more than that it was done. */
-export const TOLD = "(NOT m.planned OR m.text <> '' OR m.done_on IS NOT NULL OR EXISTS (SELECT 1 FROM value t WHERE t.moment = m.id AND t.trust <> 'planned') OR EXISTS (SELECT 1 FROM seen t WHERE t.moment = m.id))";
-const told = (m: MomentRow) => !m.planned || m.text !== "" || m.done_on !== null || m.seen.length > 0 || m.figures.some((v) => v.trust !== "planned");
+export const TOLD = "(NOT m.planned OR m.text <> '' OR EXISTS (SELECT 1 FROM value t WHERE t.moment = m.id AND t.trust <> 'planned') OR EXISTS (SELECT 1 FROM seen t WHERE t.moment = m.id))";
+const told = (m: MomentRow) => !m.planned || m.text !== "" || m.seen.length > 0 || m.figures.some((v) => v.trust !== "planned");
 const happened = (m: MomentRow) => (m.state === "done" || m.state === "unsorted") && told(m);
 
 const STATES: Record<Exclude<MomentRow["state"], "open" | "option" | "unsorted">, PlannedState> = { planned: "planned", done: "confirmed", assumed: "supposed", missed: "not_done", cancelled: "cancelled", paused: "paused", unknown: "unknown" };
@@ -197,7 +197,7 @@ export class Reader {
     const state = m.state === "open" ? (end >= today ? "planned" : "unknown") : STATES[m.state as keyof typeof STATES] ?? "unknown";
     return {
       id: m.id, title: m.name, type: this.typeName(m.type), kind, start: m.start_day, end, time: m.time, content: open ? (m.how ?? "") : (m.how ?? agreed?.how ?? ""), exercises: open || m.steps.length ? this.exercises(m.steps) : this.exercises(agreed?.steps ?? []),
-      silence: kind === "meal" ? "unknown" : m.optional ? "optional" : "done", state, entry_id: happened(m) ? m.id : null, told_on: happened(m) ? m.on_day : null,
+      silence: kind === "meal" ? "unknown" : m.optional ? "optional" : "done", state, entry_id: happened(m) ? m.id : null, told_on: happened(m) ? m.on_day : m.done_on,
       aim: m.aim ?? (open || differs ? null : (agreed?.aim || null)), duration: own ?? (open || differs ? null : usual), why: m.why || (state === "paused" ? (pause?.title ?? "") : state === "not_done" ? m.text : ""),
       adapted: agreed !== undefined && !open && ((differs && Boolean(agreed.how || agreed.steps.length)) || (own !== null && own !== usual)),
       measures: open ? [] : this.named(m.figures.filter((v) => v.trust === "planned"), m.type),

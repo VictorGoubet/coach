@@ -114,7 +114,7 @@ async function rowFor(w: Write, input: MomentInput, old: Row | undefined): Promi
   const status = input.status ?? (old ? (old.status === "unsorted" || (old.status === "planned" && !event && figures) ? "done" : old.status) : event || days.start_day > w.today ? "planned" : "done");
   const row = {
     type, routine: agreed.routine, title: agreed.title, ...days, done_on: days.done_on, time: input.time === undefined ? (old?.time ?? null) : input.time, status,
-    planned: old?.planned ?? (status !== "done" && !event), optional: input.optional ?? old?.optional ?? agreed.optional ?? false,
+    planned: old?.planned ?? ((status !== "done" || agreed.routine !== null) && !event), optional: input.optional ?? old?.optional ?? agreed.optional ?? false,
     aim: input.aim === undefined ? (old?.aim ?? null) : input.aim, how: input.how === undefined ? (old?.how ?? null) : input.how, text: input.text ?? old?.text ?? "",
     why: input.why === undefined ? (old?.why ?? "") : (input.why ?? ""), effect: input.effect === undefined ? (old?.effect ?? null) : input.effect,
     back_on: input.back_on === undefined ? (old?.back_on ?? null) : input.back_on, ask: input.ask ?? old?.ask ?? "",
@@ -127,7 +127,8 @@ async function rowFor(w: Write, input: MomentInput, old: Row | undefined): Promi
 function daysOf(w: Write, input: MomentInput, old: Row | undefined, event: boolean): Pick<Row, "start_day" | "end_day" | "done_on"> {
   if (!old) {
     const start_day = input.start ?? input.day ?? w.today;
-    return { start_day, end_day: input.end === undefined ? start_day : input.end, done_on: null };
+    const days = { start_day, end_day: input.end === undefined ? start_day : input.end };
+    return { ...days, done_on: !event && input.start !== undefined && input.day !== undefined ? doneOn(days, input.day) : null };
   }
   const { start_day, end_day, done_on } = old;
   // The day of a figure told of something that lasts.
@@ -137,7 +138,7 @@ function daysOf(w: Write, input: MomentInput, old: Row | undefined, event: boole
   const start = input.start ?? start_day;
   // Moving the start alone moves what takes one day as a whole.
   const end = input.end !== undefined ? input.end : input.start === undefined || end_day === null ? end_day : end_day === start_day || end_day < start ? start : end_day;
-  return { start_day: start, end_day: end, done_on: input.start === undefined ? done_on : null };
+  return { start_day: start, end_day: end, done_on: input.start === undefined && (input.status ?? "done") === "done" ? done_on : null };
 }
 
 /** The session of the program it is, or takes the place of, and the title it has of its own. */

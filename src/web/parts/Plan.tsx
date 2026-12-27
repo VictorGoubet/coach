@@ -39,7 +39,7 @@ export const did = (d: Did) => dose({ sets: d.sets ?? undefined, reps: d.reps ??
 export function PlannedAndDone({ compared, entry, onChange }: { compared: Compared[]; entry: number; onChange: () => void }) {
   const [error, setError] = useState("");
   const confirm = (was: string, is: string) =>
-    api("save", { method: "POST", body: { exercises: [{ entry_id: entry, was, is }] } }).then(() => (setError(""), onChange()), () => setError(t.session.ask_coach));
+    api("save", { method: "POST", body: { moments: [{ id: entry, of: { [is]: { instead_of: was } } }] } }).then(() => (setError(""), onChange()), () => setError(t.session.ask_coach));
   return (
     <section>
       <h3>{t.program.planned_and_done}</h3>

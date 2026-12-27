@@ -43,7 +43,7 @@ function Made({ parts = [], unknown, onChange }: Partial<Axis> & Pick<Axis, "unk
 /** One tap says whether what the journal holds was their best. If not, the next one takes its place. */
 function AllOut({ effort: { entry, km, minutes, day }, onChange }: { effort: Part["ask"][number]; onChange: () => void }) {
   const [error, setError] = useState("");
-  const say = (full: boolean) => api("save", { method: "POST", body: { efforts: [{ entry_id: entry, full }] } }).then(onChange, (e: Error) => setError(e.message));
+  const say = (full: boolean) => api("save", { method: "POST", body: { moments: [{ id: entry, tags: { effort: [full ? "full" : "easy"] } }] } }).then(onChange, (e: Error) => setError(e.message));
   return (
     <div className="ask">
       <p>{t.me.all_out(spoken({ value: km, unit: "km" }), spoken({ value: minutes, unit: "min" }), shortDay(day))}</p>

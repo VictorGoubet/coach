@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { Planned } from "../../server/data/model.ts";
 import type { Block, Step, Time } from "../../server/training/cards.ts";
 import type { SessionPage, WeekItem } from "../../server/training/session.ts";
@@ -13,6 +13,7 @@ import { Text } from "../ui/Text.tsx";
 
 type Item = Planned | WeekItem;
 type Said = "confirmed" | "not_done" | null;
+const STATUS = { confirmed: "done", not_done: "missed" } as const;
 export type Say = ReturnType<typeof useSaid>["say"];
 
 /** For what could have taken place, and that no entry already tells. */
@@ -20,20 +21,15 @@ const sayable = (p: Item, today: string) => p.start <= today && p.entry_id === n
 
 /** Says how a session went, and takes it back. */
 export function useSaid(reload: () => void) {
-  const moved = useRef(new Map<number, { start: string; end: string }>());
   const [error, setError] = useState("");
   const say = async (p: Item, today: string, said: Said) => {
-    // Free within the week: ticked, it takes the day it was done.
-    const free = p.start !== p.end && said === "confirmed";
-    const { start, end } = p;
     const last = lastDay(p);
-    const done = last < today ? last : today;
-    const days = free ? { start: done, end: done } : said === null && p.id !== null ? moved.current.get(p.id) : undefined;
+    // Free within the week: ticked, it keeps the day it was done.
+    const day = p.start !== p.end && said === "confirmed" ? { day: last < today ? last : today } : {};
     // Straight from the program: it takes its place in the calendar now.
-    const item = p.id === null ? { title: p.title, type: p.type || p.title, silence: p.silence, start, end, said, ...days } : { id: p.id, said, ...days };
+    const which = p.id === null ? { routine: p.title, start: p.start, end: p.end } : { id: p.id };
     try {
-      const saved = await api<{ planned: number[] }>("save", { method: "POST", body: { planned: [item] } });
-      if (free) moved.current.set(saved.planned[0]!, { start, end });
+      await api("save", { method: "POST", body: { moments: [{ ...which, ...day, status: said === null ? "planned" : STATUS[said] }] } });
       setError("");
       reload();
     } catch (e) {

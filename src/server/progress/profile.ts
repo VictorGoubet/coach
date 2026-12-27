@@ -296,7 +296,7 @@ export function discretion({ born, body }: Pick<Person, "born" | "body">, today:
 /** Where the person wants to go: in words, and as figures. A rhythm to keep is only a means. */
 export async function goalsOf(store: Store): Promise<{ words: { title: string; text: string }[]; goals: Goal[] }> {
   const { quiet } = discretion(await store.person(), await store.today());
-  const words = (await store.person()).goals.filter((g) => g.text).map(({ title, text }) => ({ title, text }));
+  const words = (await store.person()).goals.map(({ title, text }) => ({ title, text }));
   return { words, goals: (await goals(store, (x) => x.per === null)).filter((g) => !quiet || !OF_THE_BODY.includes(g.key)) };
 }
 
