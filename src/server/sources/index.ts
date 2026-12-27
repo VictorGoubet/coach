@@ -5,9 +5,8 @@ import { Store } from "../data/store.ts";
 import { staminaOf } from "../progress/stamina.ts";
 import { addDays } from "../time.ts";
 import { garmin } from "./garmin.ts";
-import { matchActivities } from "./match.ts";
 import { type Connector, type Reader, RefusedKey, SourceError, collect } from "./source.ts";
-import { addDetails, saveActivities, saveDays, watchMeasure } from "./watch.ts";
+import { saveActivities, saveDays, saveFelt } from "./watch.ts";
 
 const CONNECTORS: Connector[] = [garmin];
 
@@ -153,7 +152,7 @@ class Source {
     await this.use((db) =>
       db.transaction(async () => {
         await db.all("DELETE FROM source WHERE name = ?", name);
-        await db.all("DELETE FROM source_seen WHERE uid LIKE ?", "measure-%");
+        await db.all("DELETE FROM seen WHERE uid LIKE ?", "measure-%");
         await db.all("INSERT INTO source (name, key) VALUES (?, ?)", name, this.lock(key));
       }),
     );
@@ -230,7 +229,6 @@ class Source {
     await this.use(async (db, store) => {
       await saveDays(store, name, days);
       await saveActivities(store, name, activities.toReversed(), true);
-      await matchActivities(store);
       // After a long silence, the hole is filled again with the history.
       const hole = start > from;
       await db.all(
@@ -256,7 +254,7 @@ class Source {
     const { name } = this.connector;
     for (let i = 0; i < RANGES_PER_SYNC && Date.now() < until; i++) {
       const row = await this.use((db) =>
-        db.get<Row & { oldest: string | null }>("SELECT s.*, (SELECT min(day) FROM entry WHERE uid LIKE ?) AS oldest FROM source s WHERE name = ?", `${name}-day-%`, name),
+        db.get<Row & { oldest: string | null }>("SELECT s.*, (SELECT min(day) FROM value WHERE source LIKE ?) AS oldest FROM source s WHERE name = ?", `${name}-day-%`, name),
       );
       if (!row?.history_from || row.history_done) return;
       const done = row.history_from;
@@ -279,16 +277,16 @@ class Source {
     for (let i = 0; i < EFFORTS_PER_SYNC; i++) {
       const next = await this.use(async (db, store) => {
         for (const { entry, full, felt, day, origin } of (await staminaOf(store))?.efforts ?? [])
-          if (full === null && felt === null && origin?.source === name && !(await db.get("SELECT 1 FROM source_seen WHERE uid = ?", `${name}-effort-${origin.id}`))) return { entry, day, id: origin.id };
+          if (full === null && felt === null && origin?.source === name && !(await db.get("SELECT 1 FROM seen WHERE uid = ?", `${name}-effort-${origin.id}`))) return { entry, day, id: origin.id };
         return undefined;
       });
       if (!next) return;
       const value = await reader.effort(next.id);
       await this.use(async (db, store) => {
-        if (value !== null) await addDetails(store, next.entry, [{ measure_id: await watchMeasure(store, { key: "felt_effort", unit: "/10", daily: "mean", value }), value, guessed: null }]);
+        if (value !== null) await saveFelt(store, name, next.id, next.entry, value);
         // They may still rate it in the days that follow.
         else if (next.day >= addDays(today, -RECENT_DAYS)) return;
-        await db.all("INSERT INTO source_seen VALUES (?) ON CONFLICT DO NOTHING", `${name}-effort-${next.id}`);
+        await db.all("INSERT INTO seen (uid, sorted) VALUES (?, true) ON CONFLICT DO NOTHING", `${name}-effort-${next.id}`);
       });
       if (value === null && next.day >= addDays(today, -RECENT_DAYS)) return;
     }

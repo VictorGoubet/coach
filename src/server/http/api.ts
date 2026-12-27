@@ -220,7 +220,7 @@ export function createApp(database: Database, credentials: Credentials, options:
   app.get("/api/pending", async (c) => {
     const session = c.req.query("session");
     const store = c.get("store");
-    return c.json(session === undefined ? [...(await store.leftover()), ...(await store.unsorted())] : await store.pending(session));
+    return c.json([...(await (session === undefined ? store.leftover() : store.pending(session))), ...(await store.unsorted())]);
   });
   app.get("/api/measures", async (c) => c.json(c.req.query("by") === "name" ? byName(await c.get("store").followed()) : await c.get("store").followed()));
 

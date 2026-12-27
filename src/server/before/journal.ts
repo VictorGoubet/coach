@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import type { WatchKey } from "../../languages/index.ts";
 import type { Row } from "../data/load.ts";
+import { doneOn } from "../data/moments.ts";
 import { DETAILS, isMeal, normal, undecided } from "../data/vocabulary.ts";
 import { same } from "../training/names.ts";
 import { weekStart } from "../time.ts";
@@ -111,7 +112,7 @@ export function journal(c: Fresh, names: Names): Journal {
     const text = e ? [!e.auto && normal(e.title) !== normal(p.title) && e.title, e.text].filter(Boolean).join("\n") : "";
     const moment = c.add("moment", {
       type: type.id, routine: routine?.id ?? null, slot: slots.get(p.id) ?? null, planned: true, title: asIs ? null : p.title, start_day: p.start_day, end_day: p.end_day,
-      done_on: e && e.day !== p.end_day ? e.day : null, time: e?.time ?? p.time, status, optional: p.silence === "optional",
+      done_on: e ? doneOn(p, e.day) : null, time: e?.time ?? p.time, status, optional: p.silence === "optional",
       aim: p.aim ?? (follows ? (agreed.aim ?? null) : null), how: how || null, text, why: p.why,
     });
     if (exercises.length && !(asIs && isDeepStrictEqual(exercises, agreed.exercises))) for (const step of stepsOf(names, exercises)) c.add("step", { routine: null, moment, ...step });

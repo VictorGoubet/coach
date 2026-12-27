@@ -100,7 +100,9 @@ export async function put(w: Write, table: "step" | "value" | "tag" | "label_in"
 const find = (db: Db, touched: Write["touched"]) => reword(db, ...(["moment", "note"] as const).map((kind) => touched.filter((x) => x.kind === kind).map((x) => x.id)) as [number[], number[]]);
 
 /** Ends a write: the search finds what it changed, and what it answered makes it possible to undo. */
-export async function close({ db, id, touched }: Write, result: object | null): Promise<void> {
+export async function close({ db, id, author, touched }: Write, result: object | null): Promise<void> {
+  // A watch is read all day long, most often for nothing new.
+  if (author === "source" && !touched.length) return void (await db.all("DELETE FROM save WHERE id = ?", id));
   await find(db, touched);
   await db.all("UPDATE save SET result = ? WHERE id = ?", result && JSON.stringify(result), id);
 }

@@ -11,13 +11,13 @@ export async function show(store: Store, kind: string, id: number, brief = false
   if (kind === "entry") {
     const [entry] = await store.entriesById([id]);
     if (!entry) throw new UserError(`Entry ${id} does not exist.`, 404);
-    const said = await store.linkedMessages("moment", id);
+    const [seen, said] = [await store.seenIn(id), await store.linkedMessages("moment", id)];
     return {
       ...entry,
       ...(brief ? {} : { name: entry.title }),
       ...draw(entry, (await store.layouts()).get(normal(entry.type))),
       ...(entry.planned_id === null ? {} : { compared: await comparedWith(store, entry.planned_id, entry.measures) }),
-      ...(brief ? extracts(said, `${entry.type} ${entry.title}`, [entry.text, ...entry.measures.map((m) => `${m.name} ${m.subject ?? ""}`)].join("\n")) : { said }),
+      ...(brief ? withSeen(seen, extracts(said, `${entry.type} ${entry.title}`, [entry.text, ...entry.measures.map((m) => `${m.name} ${m.subject ?? ""}`)].join("\n"))) : { said: [...seen, ...said] }),
       photos: await store.db.all(`${PHOTO_QUERY} WHERE moment = ? ORDER BY id`, id),
     };
   }
@@ -41,6 +41,8 @@ export async function show(store: Store, kind: string, id: number, brief = false
   }
   throw new UserError("Unknown kind. Use entry, planned, document, message or event.");
 }
+
+const withSeen = <S, T extends { said: object[] }>(seen: S[], rest: T) => ({ ...rest, said: [...seen, ...rest.said] });
 
 /** Each text it had, from the latest. */
 async function versions(store: Store, note: number): Promise<{ at: string; author: string; body: string }[]> {

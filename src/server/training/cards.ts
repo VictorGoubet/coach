@@ -146,9 +146,18 @@ async function isExercise(store: Store, sheets: Card[], planned: Option[]) {
   };
 }
 
+/** What only a watch believes they did, once they said not to trust it. */
+async function onlyGuessed(store: Store): Promise<Set<string>> {
+  if ((await store.person()).watch_exercises) return new Set();
+  const of = "SELECT 1 FROM value v WHERE v.of = l.id AND v.trust";
+  const rows = await store.db.all<{ name: string }>(`SELECT l.name FROM label l WHERE l.kind = 'exercise' AND EXISTS (${of} = 'guessed') AND NOT EXISTS (${of} <> 'guessed') AND NOT EXISTS (SELECT 1 FROM step WHERE thing = l.id)`);
+  return new Set(rows.map((r) => r.name));
+}
+
 /** The card of every exercise planned, done or described, for the coach. */
 export async function allCards(store: Store, planned: Exercise[]): Promise<object[]> {
-  const [sheets, done, options] = [await cards(store), await times(store), planned.flatMap(optionsOf)];
+  const doubted = await onlyGuessed(store);
+  const [sheets, done, options] = [(await cards(store)).filter((c) => !doubted.has(c.name)), await times(store), planned.flatMap(optionsOf)];
   const step = stepsFrom(sheets, done, (await store.person()).language);
   const real = await isExercise(store, sheets, options);
   const names: string[] = [];

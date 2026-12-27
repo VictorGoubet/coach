@@ -32,6 +32,7 @@ export interface MomentRow {
   as_is: boolean;
   start_day: string;
   end_day: string | null;
+  done_on: string | null;
   on_day: string;
   time: string | null;
   status: "planned" | "done" | "missed" | "cancelled" | "unsorted";
@@ -84,7 +85,7 @@ const stepsOf = (owner: "moment" | "routine", row: string) => `
 
 /** The first argument is the day it is. */
 export const MOMENT_QUERY = `
-  SELECT m.id, m.type, m.routine, s.name, m.title IS NULL AS as_is, m.start_day, m.end_day, s.on_day, m.time, m.status, s.state, m.planned, m.optional, m.aim, m.how, m.text, m.why, m.one_of, m.condition, m.effect, m.back_on, m.ask,
+  SELECT m.id, m.type, m.routine, s.name, m.title IS NULL AS as_is, m.start_day, m.end_day, m.done_on, s.on_day, m.time, m.status, s.state, m.planned, m.optional, m.aim, m.how, m.text, m.why, m.one_of, m.condition, m.effect, m.back_on, m.ask,
          ${figuresOf("moment", "m")}, ${stepsOf("moment", "m")},
          ARRAY(SELECT label FROM tag WHERE moment = m.id ORDER BY label) AS tags,
          (SELECT coalesce(json_agg(json_build_object('uid', w.uid, 'sorted', w.sorted) ORDER BY w.uid), '[]'::json) FROM seen w WHERE w.moment = m.id) AS seen
@@ -94,9 +95,12 @@ export const ROUTINE_QUERY = `SELECT r.*, ${figuresOf("routine", "r")}, ${stepsO
 /** What the application counts for itself, never shown among the figures. */
 export const APART = ["height", "told", "pain", "portions"];
 
+/** The day it took place, kept when the plan left the choice or said another one. */
+export const doneOn = ({ start_day, end_day }: { start_day: string; end_day: string | null }, day: string): string | null => (start_day === end_day && day === end_day ? null : day);
+
 /** Something was said or measured of it, more than that it was done. */
-export const TOLD = "(NOT m.planned OR m.text <> '' OR EXISTS (SELECT 1 FROM value t WHERE t.moment = m.id AND t.trust <> 'planned') OR EXISTS (SELECT 1 FROM seen t WHERE t.moment = m.id))";
-const told = (m: MomentRow) => !m.planned || m.text !== "" || m.seen.length > 0 || m.figures.some((v) => v.trust !== "planned");
+export const TOLD = "(NOT m.planned OR m.text <> '' OR m.done_on IS NOT NULL OR EXISTS (SELECT 1 FROM value t WHERE t.moment = m.id AND t.trust <> 'planned') OR EXISTS (SELECT 1 FROM seen t WHERE t.moment = m.id))";
+const told = (m: MomentRow) => !m.planned || m.text !== "" || m.done_on !== null || m.seen.length > 0 || m.figures.some((v) => v.trust !== "planned");
 const happened = (m: MomentRow) => (m.state === "done" || m.state === "unsorted") && told(m);
 
 const STATES: Record<Exclude<MomentRow["state"], "open" | "option" | "unsorted">, PlannedState> = { planned: "planned", done: "confirmed", assumed: "supposed", missed: "not_done", cancelled: "cancelled", paused: "paused", unknown: "unknown" };

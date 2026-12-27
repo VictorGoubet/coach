@@ -52,7 +52,7 @@ export async function saveNote(w: Write, input: NoteInput): Promise<number> {
   const row = {
     ...(topic ? { topic: topic.id } : {}), title, key: normal(title), text: text ?? old!.text, recall: input.recall ?? old?.recall ?? KEEPS[topic?.code ?? ""] ?? "session",
     from_day: input.from === undefined ? (old?.from_day ?? null) : input.from, to_day: input.to === undefined ? (old?.to_day ?? null) : input.to, back_on: input.back_on === undefined ? (old?.back_on ?? null) : input.back_on,
-    ended: input.ended === undefined ? (old?.ended ?? null) : input.ended ? (old?.ended ?? w.today) : null, to_check: Boolean(old?.to_check && !says),
+    ended: input.ended === undefined ? (old?.ended ?? null) : input.ended ? (old?.ended ?? w.today) : null, to_check: Boolean(old?.to_check && !says && !input.purge_history),
   };
   if (row.from_day && row.to_day && row.to_day < row.from_day) throw new UserError(`"${title}" ends before it starts.`);
   const twin = row.ended ? undefined : (await w.store.notes()).find((n) => !n.ended && n.id !== old?.id && normal(n.title) === row.key && normal(n.topic) === normal(topic?.name ?? old!.topic));

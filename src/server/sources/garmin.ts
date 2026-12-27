@@ -171,8 +171,6 @@ function exerciseValues(a: Json): WatchValue[] {
         figure("load", subject, positive(Math.max(...sets.map((s) => positive(s.maxWeight) ?? 0)), 1000), more),
       ];
     }),
-    ...[...Map.groupBy(known.filter(muscle), (s) => `muscle_${muscle(s)}`)].map(([subject, sets]) =>
-      figure("muscle", subject, total(sets, "sets"), { description: "Each exercise counts for the muscle it works most" })),
   ];
 }
 const kind = (a: Json) => String(a.activityType?.typeKey ?? "other").replace(/_v\d+$/, "");

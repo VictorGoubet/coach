@@ -1,4 +1,4 @@
-import type { MomentRow } from "../data/moments.ts";
+import { type MomentRow, doneOn } from "../data/moments.ts";
 import { type Exercise, UserError } from "../data/schemas.ts";
 import { normal, undecided } from "../data/vocabulary.ts";
 import { addDays, weekStart } from "../time.ts";
@@ -13,7 +13,7 @@ import { type Write, add, erase, log, put, set } from "./history.ts";
 import { exercise, known, named, putTags, tell } from "./names.ts";
 import { agreedRoutine, sessionOn } from "./routines.ts";
 
-type Row = Omit<MomentRow, "name" | "as_is" | "on_day" | "state" | "figures" | "steps" | "tags" | "seen"> & { title: string | null; done_on: string | null };
+type Row = Omit<MomentRow, "name" | "as_is" | "on_day" | "state" | "figures" | "steps" | "tags" | "seen"> & { title: string | null };
 export interface Saved {
   id: number;
   title: string;
@@ -97,7 +97,7 @@ async function freePlace(w: Write, input: MomentInput): Promise<number | undefin
   const monday = weekStart(day);
   const found = await w.db.get<{ id: number }>(
     `SELECT m.id FROM moment m WHERE m.routine = ? AND m.title IS NULL AND m.status = 'planned' AND m.one_of IS NULL AND m.start_day >= ? AND m.end_day <= ?
-     ORDER BY (m.start_day <= ? AND m.end_day >= ?) DESC, m.end_day - 0 = m.start_day DESC, m.start_day, m.id LIMIT 1`.replace("m.end_day - 0 = m.start_day", "(m.end_day = m.start_day)"), id, monday, addDays(monday, 6), day, day,
+     ORDER BY (m.start_day <= ? AND m.end_day >= ?) DESC, (m.end_day = m.start_day) DESC, m.start_day, m.id LIMIT 1`, id, monday, addDays(monday, 6), day, day,
   );
   return found?.id;
 }
@@ -114,7 +114,7 @@ async function rowFor(w: Write, input: MomentInput, old: Row | undefined): Promi
   const status = input.status ?? (old ? (old.status === "unsorted" || (old.status === "planned" && !event && figures) ? "done" : old.status) : event || days.start_day > w.today ? "planned" : "done");
   const row = {
     type, routine: agreed.routine, title: agreed.title, ...days, done_on: days.done_on, time: input.time === undefined ? (old?.time ?? null) : input.time, status,
-    planned: old?.planned ?? (status === "planned" && !event), optional: input.optional ?? old?.optional ?? agreed.optional ?? false,
+    planned: old?.planned ?? (status !== "done" && !event), optional: input.optional ?? old?.optional ?? agreed.optional ?? false,
     aim: input.aim === undefined ? (old?.aim ?? null) : input.aim, how: input.how === undefined ? (old?.how ?? null) : input.how, text: input.text ?? old?.text ?? "",
     why: input.why === undefined ? (old?.why ?? "") : (input.why ?? ""), effect: input.effect === undefined ? (old?.effect ?? null) : input.effect,
     back_on: input.back_on === undefined ? (old?.back_on ?? null) : input.back_on, ask: input.ask ?? old?.ask ?? "",
@@ -133,7 +133,7 @@ function daysOf(w: Write, input: MomentInput, old: Row | undefined, event: boole
   // The day of a figure told of something that lasts.
   const point = event && input.day !== undefined && (input.of ?? input.figures) !== undefined;
   const tookPlace = old.planned && (input.status === "done" || (input.status === undefined && (old.status === "done" || input.figures || input.of || input.as_planned)));
-  if (input.day !== undefined && !point) return tookPlace ? { start_day, end_day, done_on: input.day === end_day ? null : input.day } : { start_day: input.day, end_day: input.day, done_on: null };
+  if (input.day !== undefined && !point) return tookPlace ? { start_day, end_day, done_on: doneOn(old, input.day) } : { start_day: input.day, end_day: input.day, done_on: null };
   const start = input.start ?? start_day;
   // Moving the start alone moves what takes one day as a whole.
   const end = input.end !== undefined ? input.end : input.start === undefined || end_day === null ? end_day : end_day === start_day || end_day < start ? start : end_day;
@@ -162,7 +162,9 @@ async function putContent(w: Write, id: number, input: MomentInput, { row, old, 
   if (input.steps !== undefined) await putSteps(w, id, input.steps, input);
   if (input.planned === null) await w.db.all("DELETE FROM value WHERE moment = ? AND trust = 'planned'", id);
   else if (input.planned) await putFigures(w, { moment: id }, input.planned, "planned");
+  if (input.figures && ahead) await putFigures(w, { moment: id }, input.figures, "planned");
   const day = kind === "event" ? (input.day ?? (row.end_day !== null && row.end_day < w.today ? row.end_day : row.start_day > w.today ? row.start_day : w.today)) : null;
+  if (input.figures && !ahead && kind !== "meal") await putFigures(w, { moment: id, day }, input.figures, "told");
   if (input.as_planned) await asPlanned(w, id, input.of ?? {}, row);
   else if (kind === "meal" && !ahead) {
     const before = await dishesOf(w, id);
@@ -172,13 +174,14 @@ async function putContent(w: Write, id: number, input: MomentInput, { row, old, 
   } else {
     const usual = kind === "activity" ? "exercise" : kind === "meal" ? "dish" : "place";
     if (input.of && ahead) throw new UserError(`"${await nameOf(w, row)}" is not done yet: what is expected of an exercise goes in \`steps\`, and the figures of the whole in \`planned\`.`);
+    const said = new Map<number, string>();
     for (const [name, detail] of Object.entries(input.of ?? {})) {
       const of = await putDetail(w, { moment: id, day }, name, detail, usual);
+      if (said.has(of.id)) throw new UserError(`"${said.get(of.id)}" and "${name}" are two names of the same thing: give its figures once.`);
+      said.set(of.id, name);
       if (of.kind === "exercise") await checked(w, id);
     }
   }
-  if (input.figures && kind !== "meal") await putFigures(w, { moment: id, day }, input.figures, ahead ? "planned" : "told");
-  if (input.figures && kind === "meal" && ahead) await putFigures(w, { moment: id }, input.figures, "planned");
   if (input.checked) {
     await w.db.all("UPDATE value SET trust = 'told' WHERE moment = ? AND trust = 'guessed'", id);
     await checked(w, id);
@@ -302,7 +305,7 @@ async function absorb(w: Write, into: number, from: number): Promise<void> {
   const day = other.done_on ?? other.start_day;
   await set(w, "moment", into, {
     status: "done", text: [kept.text, other.text].filter(Boolean).join("\n"), time: kept.time ?? other.time,
-    ...(kept.planned && kept.status !== "done" ? { done_on: day === kept.end_day ? null : day } : {}),
+    ...(kept.planned && kept.status !== "done" ? { done_on: doneOn(kept, day) } : {}),
   });
   await erase(w, "moment", from);
 }

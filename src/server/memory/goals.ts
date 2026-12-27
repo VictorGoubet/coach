@@ -5,7 +5,7 @@ import { normal } from "../data/vocabulary.ts";
 import { FIGURES } from "../training/names.ts";
 import type { GoalInput, TargetInput } from "./grammar.ts";
 import { type Write, add, erase, set } from "./history.ts";
-import { measure, tell, thing } from "./names.ts";
+import { known, measure, tell, thing } from "./names.ts";
 
 interface TargetRow {
   id: number;
@@ -22,16 +22,25 @@ interface TargetRow {
 type Aimed = NonNullable<GoalInput["told_by"]>[number];
 
 const targets = (w: Write) => w.db.all<TargetRow>("SELECT id, goal, measure, of, low, high, better, per, by_day, start_day FROM target ORDER BY id");
-const subject = async (w: Write, of: string | undefined): Promise<Label | null> => (of === undefined ? null : thing(w, of, "exercise"));
 
 function bounds(name: string, value: number | null, max: number | null | undefined): { low: number | null; high: number | null } {
   if (typeof max === "number" && value !== null && max <= value) throw new UserError(`The target of "${name}" needs a max above its value.`);
   return { low: value, high: max ?? null };
 }
 
+/** What a target is about. A distance is always one of a sport: when they do several, which one has to be said. */
+async function aimed(w: Write, name: string, of: string | undefined): Promise<[Label, Label | null]> {
+  const m = await measure(w, name);
+  if (of !== undefined || !m.card.apart) return [m, of === undefined ? null : await thing(w, of, "exercise")];
+  const labels = await known(w);
+  const sports = (await w.db.all<{ type: number }>("SELECT DISTINCT coalesce(m.type, r.type) AS type FROM value v LEFT JOIN moment m ON m.id = v.moment LEFT JOIN routine r ON r.id = v.routine WHERE v.measure = ? AND v.of IS NULL AND num_nonnulls(m.type, r.type) > 0", m.id)).map((x) => labels.get(x.type));
+  if (sports.length !== 1) throw new UserError(`"${name}" is not the same thing from one sport to another: say which one in \`of\`${sports.length ? `. There are: ${sports.map((l) => l.name).join(", ")}` : ""}.`);
+  return [m, sports[0]!];
+}
+
 /** Where a figure should get. Without a rhythm, it is the one of the goal it tells, when there is one. */
 export async function saveTarget(w: Write, { measure: name, of, value, max, per = null, by }: TargetInput): Promise<void> {
-  const [m, about] = [await measure(w, name), await subject(w, of)];
+  const [m, about] = await aimed(w, name, of);
   const old = (await targets(w)).filter((t) => t.measure === m.id && t.of === (about?.id ?? null));
   if (value === null) {
     for (const t of old) await (t.goal !== null && t.better ? set(w, "target", t.id, { low: null, high: null, by_day: null }) : erase(w, "target", t.id));
@@ -72,7 +81,7 @@ async function release(w: Write, t: TargetRow): Promise<void> {
 async function told(w: Write, goal: { id: number; title: string }, given: Aimed[]): Promise<void> {
   const kept = new Set<number>();
   for (const { measure: name, of, value, max, by, better } of given) {
-    const [m, about] = [await measure(w, name), await subject(w, of)];
+    const [m, about] = await aimed(w, name, of);
     const all = (await targets(w)).filter((t) => t.per === null && measureId(t.measure, t.of) === measureId(m.id, about?.id ?? null));
     const one = all.find((t) => t.goal === goal.id) ?? all.find((t) => t.goal === null);
     const line = value === undefined ? { low: one?.low ?? null, high: one?.high ?? null, by_day: by === undefined ? (one?.by_day ?? null) : by } : { ...bounds(name, value, max), by_day: by ?? null };

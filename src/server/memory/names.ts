@@ -101,7 +101,8 @@ export async function exercise(w: Write, name: string, gear?: string): Promise<L
   w.known = undefined;
   return (await known(w)).get(made.id);
 }
-const ownMuscle = async (w: Write, code: string) => (await known(w)).coded("muscle", code) ?? create(w, "muscle", subjectName(code, (await w.store.person()).language), { code });
+/** The muscle of that code, in the words of the person. */
+export const ownMuscle = async (w: Write, code: string) => (await known(w)).coded("muscle", code) ?? create(w, "muscle", subjectName(code, (await w.store.person()).language), { code });
 
 /** A part of the body, on its side when they say which. */
 async function place(w: Write, name: string): Promise<Label> {

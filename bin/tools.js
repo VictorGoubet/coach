@@ -114,8 +114,8 @@ export const toolsOf = ({ request, get, post, session, readFile }) => ({
     run: async ({ what, ...rest }) => {
       if (what !== "sync") return text(await (await request("GET", `sources/garmin/${encodeURIComponent(what)}?${new URLSearchParams(rest)}`, undefined, SLOW_MS)).text());
       const [status] = await (await request("POST", "sources/sync", undefined, SLOW_MS)).json();
-      const waiting = JSON.parse(await get("pending")).filter((m) => m.source === "watch");
-      return text(JSON.stringify({ ...status, activities_to_file: waiting.map(({ id, text }) => ({ message: id, text })) }));
+      const waiting = JSON.parse(await get("pending")).filter((m) => m.moment);
+      return text(JSON.stringify({ ...status, activities_to_file: waiting }));
     },
   },
   add_photo: {

@@ -25,7 +25,7 @@ export async function start(store: Store): Promise<Start> {
     !program && "the program they agree on (`program`)",
   ].filter((x) => x !== false);
   const topics = TOPICS.map((key) => ({ key, state: person.meeting?.[key] ?? null }));
-  const over = person.meeting ? topics.every((x) => x.state) && kinds.has("portrait") && program : documents.some((d) => d.load === "always");
+  const over = person.meeting ? topics.every((x) => x.state) && kinds.has("portrait") && program : documents.some((d) => d.load === "always") || person.goals.some((g) => g.text);
   return {
     fresh: !person.name && !person.meeting && !person.goals.length && !kinds.size && !program && !(await store.traits()).length && !(await store.db.get("SELECT 1 FROM moment WHERE planned LIMIT 1")),
     meeting: over ? null : { topics, count: topics.filter((x) => x.state).length },

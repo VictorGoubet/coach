@@ -17,7 +17,7 @@ async function untouched(store: Store, save: number): Promise<boolean> {
 export async function morningOf(store: Store): Promise<Morning | null> {
   const today = await store.today();
   const [text, idea] = [(await store.notesOn("morning")).find((n) => n.title === today), (await store.notesOn("idea")).find((n) => n.title === today)];
-  return text ? { text: text.text, idea: idea?.text ?? "", save: text.save, undone: text.undone, can_undo: text.save !== null && !text.undone && (await untouched(store, text.save)) } : null;
+  return text?.text ? { text: text.text, idea: idea?.text ?? "", save: text.save, undone: text.undone, can_undo: text.save !== null && !text.undone && (await untouched(store, text.save)) } : null;
 }
 
 /** What the last reviews would change in the program, from the latest. */

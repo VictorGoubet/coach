@@ -27,7 +27,7 @@ export async function program(store: Store): Promise<Program | null> {
   if (!note && !sessions.length) return null;
   const phases = await store.db.all<{ title: string; from: string; to: string | null; text: string }>("SELECT m.title, m.start_day AS \"from\", m.end_day AS \"to\", m.text FROM moment m JOIN label l ON l.id = m.type WHERE l.kind = 'event' AND l.code = 'phase' ORDER BY m.start_day, m.id");
   const versions = await store.db.all<{ at: string; why: string }>(
-    `SELECT w.at, r.why FROM routine r JOIN LATERAL (SELECT c.save FROM change c WHERE c.kind = 'routine' AND c.ref = r.id AND c.was->'row'->>'why' IS DISTINCT FROM r.why ORDER BY c.id DESC LIMIT 1) c ON true JOIN save w ON w.id = c.save ORDER BY w.at DESC, r.id`,
+    `SELECT w.at, r.why FROM routine r JOIN LATERAL (SELECT c.save FROM change c WHERE c.kind = 'routine' AND c.ref = r.id AND c.was->'row'->>'why' IS DISTINCT FROM r.why AND c.save > (SELECT min(save) FROM change WHERE kind = 'routine') ORDER BY c.id DESC LIMIT 1) c ON true JOIN save w ON w.id = c.save ORDER BY w.at DESC, r.id`,
   );
   const { summary, blocks } = chapters(note?.text ?? "");
   return {

@@ -23,6 +23,7 @@ export async function forget(store: Store, input: ForgetInput): Promise<Forgotte
   return store.write(async () => {
     const [messages, flagged, days, related] = [new Set(f.messages), new Set<number>(), [] as string[], [] as Forgotten["from_the_same_words"]];
     const hadPhotos = (await store.photos()).length > 0;
+    const names = await namesUsed(store, f);
     for (const id of f.moments) {
       await store.mustExist("moment", id, "Moment");
       for (const m of await store.linkedMessages("moment", id)) messages.add(m.id);
@@ -55,6 +56,7 @@ export async function forget(store: Store, input: ForgetInput): Promise<Forgotte
     await forgetHistory(store, "note", f.notes);
     await forgetHistory(store, "photo", f.photos);
     for (const l of f.labels) await forgetLabel(store, l);
+    await forgetNames(store, names);
     await forgetReviews(store);
     await forgetInLayouts(store);
     // The build was read in the photos.
@@ -97,6 +99,21 @@ async function forgetReviews({ db }: Store): Promise<void> {
   await db.all(`DELETE FROM change WHERE kind = 'moment' AND save IN (SELECT c.save FROM change c JOIN note n ON n.id = c.ref WHERE c.kind = 'note' AND n.${about("morning")})`);
   await db.all(`UPDATE note SET text = '', words = NULL WHERE ${about("morning")}`);
   await db.all(`DELETE FROM note WHERE ${about("idea")}`);
+}
+
+/** The words that said what it was, where, or how it felt. An exercise or a dish is known by itself. */
+async function namesUsed({ db }: Store, { moments, notes }: Pick<ForgetInput, "moments" | "notes">): Promise<number[]> {
+  const [m, n] = [moments, notes].map((ids) => `(${[0, ...(ids ?? [])].join(", ")})`);
+  const rows = await db.all<{ id: number }>(
+    `SELECT l.id FROM label l WHERE l.code IS NULL AND l.kind NOT IN ('measure', 'exercise', 'muscle', 'dish', 'food')
+     AND l.id IN (SELECT type FROM moment WHERE id IN ${m} UNION SELECT topic FROM note WHERE id IN ${n} UNION SELECT label FROM tag WHERE moment IN ${m} OR note IN ${n} UNION SELECT of FROM value WHERE moment IN ${m})`,
+  );
+  return rows.map((r) => r.id);
+}
+async function forgetNames(store: Store, ids: number[]): Promise<void> {
+  if (!ids.length) return;
+  const gone = await store.db.all<{ id: number }>(`DELETE FROM label WHERE id IN (${ids.join(", ")}) AND NOT ${USED} RETURNING id`);
+  await forgetHistory(store, "label", gone.map((l) => l.id));
 }
 
 /** Every figure of a measure, its targets, and what a watch would still bring. Another name only goes once nothing else uses it. */

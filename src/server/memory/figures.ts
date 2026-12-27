@@ -62,6 +62,12 @@ export async function putDetail(w: Write, { moment, day = null }: { moment: numb
   const base = await thing(w, name, lifted ? "exercise" : usual);
   const of = gear && base.kind === "exercise" ? await exercise(w, base.name, gear) : base;
   if (of !== base) await move(w, moment, base, of);
+  const nothing = async (name: string, kind: string): Promise<never> => {
+    const there = await w.db.all<{ name: string }>("SELECT DISTINCT l.name FROM value v JOIN label l ON l.id = v.of WHERE v.moment = ? AND v.trust <> 'planned' AND l.kind = ?", moment, kind);
+    throw new UserError(`Nothing is noted under "${name}" there. There are: ${there.map((x) => x.name).join(", ") || "none"}.`);
+  };
+  // Confirmed as it is, or taken away: it has to be there.
+  if (all.every((d) => !Object.keys(d).length) && !(await valuesOf(w, moment, of.id)).length) await nothing(name, of.kind);
   if (detail === null) {
     await w.db.all("DELETE FROM value WHERE moment = ? AND of = ? AND trust <> 'planned'", moment, of.id);
     return of;
@@ -69,10 +75,7 @@ export async function putDetail(w: Write, { moment, day = null }: { moment: numb
   const from = all.find((d) => d.instead_of)?.instead_of;
   if (from) {
     const was = await thing(w, from, usual);
-    if (!(await valuesOf(w, moment, was.id)).length) {
-      const there = await w.db.all<{ name: string }>("SELECT DISTINCT l.name FROM value v JOIN label l ON l.id = v.of WHERE v.moment = ? AND v.trust <> 'planned' AND l.kind = ?", moment, was.kind);
-      throw new UserError(`Nothing is noted under "${from}" there. There are: ${there.map((x) => x.name).join(", ") || "none"}.`);
-    }
+    if (!(await valuesOf(w, moment, was.id)).length) await nothing(from, was.kind);
     await move(w, moment, was, of);
   }
   if (Array.isArray(detail)) await w.db.all("DELETE FROM value WHERE moment = ? AND of = ? AND trust <> 'planned' AND day IS NOT DISTINCT FROM ?", moment, of.id, day);

@@ -8,7 +8,7 @@ import type { AgreedSession, Author, Carded, Doc, Entry, Journal, LifeEvent, Mea
 import { APART, type FigureRow, MOMENT_QUERY, type MomentRow, Reader, ROUTINE_QUERY, type RoutineRow, TOLD, type Trust, whereOf } from "./moments.ts";
 import { WORN, believed } from "./schema.ts";
 import { type Exercise, type LayoutSpec, type MessageInput, type SearchInput, UserError, messageSchema, parse, searchSchema } from "./schemas.ts";
-import { indexable, label, NIGHT, normal, watchKey, WRITTEN } from "./vocabulary.ts";
+import { codeOf, indexable, label, NIGHT, normal, watchKey, WRITTEN } from "./vocabulary.ts";
 
 /** One figure that counts, on its day. */
 export interface Told {
@@ -78,15 +78,20 @@ interface Read {
   rows: Map<number, CountedRow[]>;
 }
 
+/** A longer note is a text to read, no longer a fact in a few words. */
+const A_FACT = 200;
+
 const DONE = `s.state IN ('done', 'unsorted') AND s.kind <> 'event' AND m.one_of IS NULL AND ${TOLD}`;
 const DID = `s.kind = 'activity' AND s.code IS DISTINCT FROM 'rest' AND m.one_of IS NULL`;
 const MOMENTS = "moments(?) s JOIN moment m ON m.id = s.id JOIN label l ON l.id = s.type";
 /** Without a type, nothing is said of it. */
 const TYPE = "CASE WHEN l.code = 'other' THEN '' ELSE l.name END";
-const LAST_SAVE = (kind: string, row: string) => `LEFT JOIN LATERAL (SELECT w.id AS save, w.undone, w.author, w.at, c.id AS version FROM change c JOIN save w ON w.id = c.save WHERE c.kind = '${kind}' AND c.ref = ${row}.id ORDER BY c.id DESC LIMIT 1) w ON true`;
+/** Its author is the last one who changed its text, not its date or its place. */
 const NOTE_QUERY = `
   SELECT n.id, t.code, t.name AS topic, n.title, n.text, n.recall, n.from_day, n.to_day, n.back_on, n.ended, n.to_check, ARRAY(SELECT label FROM tag WHERE note = n.id ORDER BY label) AS tags, w.save, coalesce(w.undone, false) AS undone, w.author, w.at, w.version
-  FROM note n JOIN label t ON t.id = n.topic ${LAST_SAVE("note", "n")} ORDER BY n.id`;
+  FROM note n JOIN label t ON t.id = n.topic LEFT JOIN LATERAL (
+    SELECT w.id AS save, w.undone, w.author, w.at, c.id AS version FROM change c JOIN save w ON w.id = c.save
+    WHERE c.kind = 'note' AND c.ref = n.id AND c.was->'row'->>'text' IS DISTINCT FROM n.text ORDER BY c.id DESC LIMIT 1) w ON true ORDER BY n.id`;
 export const PHOTO_QUERY = "SELECT id, mime, day, caption, moment AS entry_id FROM photo";
 
 export class Store {
@@ -242,8 +247,10 @@ export class Store {
     const exact = rows.find((m) => normal(m.name) === n && normal(m.subject ?? "") === s);
     if (exact) return exact;
     const labels = await this.labels();
-    const measure = labels.ofKind("measure").find((l) => [l.name, ...l.aliases].some((a) => normal(a) === n));
-    return rows.find((m) => (normal(m.name) === n || refOf(m.id).measure === measure?.id) && (m.subject === null ? !s : [m.subject, ...m.aliases].some((a) => normal(a) === s)));
+    const measure = labels.ofKind("measure").find((l) => [l.name, ...l.aliases].some((a) => normal(a) === n)) ?? labels.coded("measure", codeOf("measure", name) ?? "");
+    const named = rows.filter((m) => normal(m.name) === n || refOf(m.id).measure === measure?.id);
+    // A distance is always one of a sport: when they do only one, it goes without saying.
+    return named.find((m) => (m.subject === null ? !s : [m.subject, ...m.aliases].some((a) => normal(a) === s))) ?? (!s && named.length === 1 && measure?.card.apart ? named[0] : undefined);
   }
 
   /** Those with something to show: a name only a watch gave says nothing to who does not trust it. */
@@ -486,9 +493,9 @@ export class Store {
     return (await this.notes()).filter((n) => n.code === code);
   }
 
-  /** The texts written on a subject the application knows. */
+  /** The texts: those of a subject the application knows, and the long ones or those always in view on any other. */
   async documents(filter: { activeOnly?: boolean } = {}): Promise<Doc[]> {
-    return (await this.notes()).filter((n) => WRITTEN.includes(n.code ?? "") && !(filter.activeOnly && n.ended)).map(asDocument).sort((a, b) => a.kind.localeCompare(b.kind) || a.id - b.id);
+    return (await this.notes()).filter((n) => isText(n) && !(filter.activeOnly && n.ended)).map(asDocument).sort((a, b) => a.kind.localeCompare(b.kind) || a.id - b.id);
   }
   async document(id: number): Promise<Doc> {
     const found = (await this.documents()).find((d) => d.id === id);
@@ -500,7 +507,7 @@ export class Store {
   async traits(): Promise<Trait[]> {
     const labels = await this.labels();
     return (await this.notes())
-      .filter((n) => !n.ended && (n.code === null || n.code === "other" || !(WRITTEN.includes(n.code) || n.code in LANGUAGES.en.labels)))
+      .filter((n) => !n.ended && !isText(n) && !ofTheApplication(n))
       .map((n) => ({ id: n.id, topic: n.code === "other" ? "" : n.topic, name: n.title, value: n.text, about: whereOf(n.tags.map((id) => labels.get(id).area)), author: n.author ?? "coach", at: n.at ?? "" }));
   }
 
@@ -547,6 +554,10 @@ export class Store {
   // --- the words behind it --------------------------------------------------
 
   /** What the person said when it was written. */
+  /** What a watch wrote of a moment, read like the words about it. */
+  async seenIn(moment: number): Promise<{ id: string; at: string; source: string; text: string }[]> {
+    return this.db.all("SELECT uid AS id, '' AS at, 'watch' AS source, text FROM seen WHERE moment = ? AND text <> '' ORDER BY uid", moment);
+  }
   async linkedMessages(kind: "moment" | "note", id: number): Promise<Pick<Message, "id" | "at" | "source" | "text">[]> {
     return this.db.all("SELECT DISTINCT m.id, m.at, m.source, m.text FROM change c JOIN message m ON c.save = ANY(m.saves) WHERE c.kind = ? AND c.ref = ? ORDER BY m.at, m.id", kind, id);
   }
@@ -569,7 +580,7 @@ export class Store {
            SELECT CASE WHEN s.kind = 'event' THEN 'event' WHEN ${DONE} THEN 'entry' ELSE 'planned' END, m.id, CASE WHEN s.kind = 'event' THEN m.start_day ELSE s.on_day END, ${TYPE}, concat_ws(E'\\n', s.name, nullif(m.why, ''), m.aim, m.how, nullif(m.text, '')), m.words
            FROM ${MOMENTS} WHERE m.one_of IS NULL AND s.code IS DISTINCT FROM 'phase'
            UNION ALL
-           SELECT 'document', n.id, left(coalesce(w.at, ''), 10), t.code, concat_ws(E'\\n', n.title, n.text), n.words FROM note n JOIN label t ON t.id = n.topic AND t.code IN (${WRITTEN.map((k) => `'${k}'`).join(", ")}) ${LAST_SAVE("note", "n")}
+           SELECT 'document', n.id, left(coalesce(w.at, ''), 10), t.code, concat_ws(E'\\n', n.title, n.text), n.words FROM note n JOIN label t ON t.id = n.topic AND t.code IN (${WRITTEN.map((k) => `'${k}'`).join(", ")}) LEFT JOIN LATERAL (SELECT max(w.at) AS at FROM change c JOIN save w ON w.id = c.save WHERE c.kind = 'note' AND c.ref = n.id) w ON true
          ) AS found ${all.length ? `WHERE ${all.join(" AND ")}` : ""} ORDER BY day DESC, id DESC LIMIT ?`,
         timezone, today, ...args, ...(match ? [match] : []), q.limit,
       );
@@ -620,8 +631,12 @@ export class Store {
   }
 }
 
+/** What the application writes for itself, shown in a place of its own. */
+const ofTheApplication = ({ code }: NoteRow): boolean => code !== null && code !== "other" && code in LANGUAGES.en.labels;
+const isText = (n: NoteRow): boolean => WRITTEN.includes(n.code ?? "") || (!ofTheApplication(n) && (n.recall === "always" || n.text.length > A_FACT));
+
 const asDocument = (n: NoteRow): Doc => ({
-  id: n.id, kind: n.code!, title: n.title, load: n.recall, active: n.ended === null, from: n.from_day, to: n.to_day, review_on: n.back_on, to_rewrite: n.to_check, body: n.text,
+  id: n.id, kind: n.code ?? n.topic, title: n.title, load: n.recall, active: n.ended === null, from: n.from_day, to: n.to_day, review_on: n.back_on, to_rewrite: n.to_check, body: n.text,
   author: n.author ?? "coach", version: n.version ?? 0, updated_at: n.at ?? "",
 });
 
