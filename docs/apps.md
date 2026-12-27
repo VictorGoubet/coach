@@ -31,6 +31,13 @@ On https://claude.ai/code, create a "Coach" environment:
 
 Open a session on this repository alone, in this environment. If the coach says that its memory is not loaded, one of these two is wrong.
 
+**It asks to allow the `coach` tools in each new session.** The repository allows them, but Claude [leaves those rules out in the cloud](https://code.claude.com/docs/en/claude-code-on-the-web.md), so that no repository gives itself rights. "Always allow" lasts for the session, one tool at a time. To be asked less:
+- keep the same session for several days, a new one is only needed after an update;
+- try the "Auto" permission mode, from the "+" of the session: not tried yet with these tools;
+- or use the connector above, where Claude can remember the answer.
+
+Keep `forget` on "ask": it really erases.
+
 ## Every morning
 Once a day, the coach looks at your day again: what was planned, what you did, how you slept, what you told it. It keeps the session or changes it for today, with the reason and a way back on your page. It never changes your
 program without you. Where your tool has scheduled tasks, ask it:
