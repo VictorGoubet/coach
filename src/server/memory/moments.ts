@@ -224,6 +224,8 @@ async function putSteps(w: Write, id: number, steps: Exercise[] | Record<string,
   const routine = (await w.db.get<{ routine: number | null }>("SELECT routine FROM moment WHERE id = ? AND title IS NULL", id))?.routine;
   const agreed = routine ? (await w.store.routines()).find((r) => r.id === routine) : undefined;
   const list = Array.isArray(steps) ? steps : adjusted(item!.exercises, steps);
+  // Those of the program are not its own.
+  if (agreed && isDeepStrictEqual(list, (await w.store.sessionOf(agreed)).exercises ?? [])) return void (await w.db.all("DELETE FROM step WHERE moment = ?", id));
   // None at all is not the same as those of the program.
   if (!list.length && agreed?.steps.length) await set(w, "moment", id, { title: agreed.title, how: item!.content || null, aim: item!.aim });
   else if (agreed && !Array.isArray(steps)) {

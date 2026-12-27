@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { forget } from "../src/server/memory/forget.ts";
+import { list } from "../src/server/memory/list.ts";
+import { show } from "../src/server/memory/show.ts";
 import type { SaveInput } from "../src/server/memory/grammar.ts";
 import { save } from "../src/server/memory/save.ts";
 import { fakeStore } from "./helpers.ts";
@@ -227,4 +229,36 @@ test("The same write sent again counts once, and the old way of writing is refus
   const { moments: [id] } = await write({ moments: [{ routine: "Footing", day: "2027-01-06", status: "planned" }] });
   for (const status of ["done", "planned", "done"] as const) await write({ moments: [{ id: id!, status }] });
   assert.equal((await store.db.get<{ status: string }>("SELECT status FROM moment WHERE id = ?", id!))!.status, "done");
+});
+
+test("What the tools show can be sent back: nothing changes", async () => {
+  const { write, store } = await started();
+  const { moments } = await write({
+    labels: [{ kind: "dish", name: "curry", figures: { calories: [500, 700] } }],
+    goals: [{ title: "Sec", told_by: [{ measure: "tour de taille", value: 82 }, { measure: "masse grasse", better: "down" }] }, { title: "Fort", told_by: [{ measure: "charge max par exercice" }] }],
+    notes: [{ topic: "corps", title: "main", text: "gaucher" }, { topic: "constraints", title: "Règles", text: "Pas le dimanche.", back_on: "2027-02-01" }],
+    moments: [
+      { routine: "Haut du corps", as_planned: true, text: "Bien." },
+      { activity: "escalade", title: "Bloc", of: { "traction lestée": [{ load: 10, reps: 5 }, { load: 15, reps: 3 }], gainage: { sets: 3, reps: 10 } }, tags: { effort: ["easy"], chaussures: ["bleues"] } },
+      { meal: "dîner", time: "20:15", of: { curry: { portions: 1.5 }, yaourt: { calories: [80, 120] } } },
+      { event: "blessure", title: "Épaule", end: null, effect: "adapt", back_on: "2027-01-11", ask: "Ça va ?", of: { "épaule droite": { douleur: 6 } } },
+      { log: "mensurations", figures: { "tour de taille": 84 } },
+    ],
+  });
+  const ahead = (await store.planned("2027-01-07", "2027-01-17")).map((p) => p.id);
+  assert.ok(ahead.length);
+  const tables = ["moment", "value", "step", "tag", "note", "goal", "target", "label", "label_in", "routine"];
+  const all = async () => Object.fromEntries(await Promise.all(tables.map(async (t) => [t, (await store.db.all<{ row: string }>(`SELECT (to_jsonb(t) - 'id')::text AS row FROM ${t} t`)).map((x) => x.row).toSorted()])));
+  const before = await all();
+  for (const id of [...moments, ...ahead]) {
+    const { said: _said, over_time: _levels, state: _state, estimated: _estimated, compared: _compared, ...shown } = await show(store, "moment", id);
+    await write({ moments: [shown as { id: number }] });
+  }
+  const { routines } = (await list(store, "routines")) as { routines: object[] };
+  await write({ notes: await list(store, "notes"), routines, ...(await list(store, "goals") as object) } as SaveInput);
+  for (const { id } of (await store.labels()).all) {
+    const { id: _id, ...label } = await show(store, "label", id);
+    await write({ labels: [label] } as unknown as SaveInput);
+  }
+  assert.deepEqual(await all(), before);
 });

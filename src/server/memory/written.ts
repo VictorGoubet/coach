@@ -30,17 +30,19 @@ export class Written {
   moment(m: MomentRow, options: MomentRow[], planned: Planned | undefined): Record<string, unknown> {
     const { kind, code, name } = this.labels.get(m.type);
     const [event, expected, told] = [kind === "event", m.figures.filter((v) => v.trust === "planned"), m.figures.filter((v) => v.trust !== "planned")];
+    const [routine, status] = [m.routine === null ? undefined : this.routines.get(m.routine)?.title, event || m.status === "unsorted" ? null : m.status];
     const levels = told.filter((v) => v.day !== null).toSorted((a, b) => a.day!.localeCompare(b.day!) || a.id - b.id);
     return {
       id: m.id, [kind]: code === "other" ? "" : name,
       ...filled({
-        title: m.name, routine: m.routine === null ? null : this.routines.get(m.routine)?.title, ...this.days(m, event), time: m.time, status: event ? null : m.state, optional: m.optional,
+        title: m.name === name || m.name === routine ? null : m.name, routine, ...this.days(m, event), time: m.time, status, state: event || m.state === status ? null : m.state, optional: m.optional,
         aim: planned?.aim ?? m.aim, how: planned?.content ?? m.how, steps: planned?.exercises ?? this.reader.exercises(m.steps), planned: this.figures(expected.filter((v) => v.of === null)),
         figures: this.figures(told.filter((v) => v.of === null)), of: this.of(told.filter((v) => v.of !== null && !levels.includes(v))), ...(levels.length ? { of: this.of(levels), over_time: levels.map((v) => ({ day: v.day, value: v.value })) } : {}),
         estimated: told.some((v) => v.trust === "estimated"), to_confirm: [...new Set(told.filter((v) => v.trust === "guessed" && v.of !== null).map((v) => this.labels.get(v.of!).name))],
         text: m.text, why: m.why, effect: m.effect, back_on: m.back_on, ask: m.ask, tags: this.tags(m.tags),
-        choices: options.map((o) => ({ ...this.moment(o, [], undefined), if: o.condition, day: undefined, status: undefined, ...(o.status === "done" ? { chosen: true } : {}) })),
+        choices: options.map((o) => ({ ...this.moment(o, [], undefined), if: o.condition, day: undefined, status: undefined, state: undefined, ...(o.status === "done" ? { chosen: true } : {}) })),
       }),
+      ...(event && m.end_day === null ? { end: null } : {}),
     };
   }
 
@@ -57,13 +59,14 @@ export class Written {
 
   /** `worth`: what one of it gives, such as a portion of a dish. */
   label(l: Label, worth: Figure[] = []): Record<string, unknown> {
+    const { on: _on, side: _side, ...shown } = l.card;
     const parents = Map.groupBy(l.parents.map((p) => this.labels.get(p.id)), (p) => p.kind);
-    return { id: l.id, kind: l.kind, name: l.name, ...filled({ also: l.aliases, area: l.area, unit: l.unit, daily: l.daily, in: Object.fromEntries([...parents].map(([kind, all]) => [kind, all.map((p) => p.name)])), card: l.card, figures: this.figures(worth) }) };
+    return { id: l.id, kind: l.kind, name: l.name, ...filled({ also: l.aliases, area: l.area, unit: l.unit, daily: l.daily, in: Object.fromEntries([...parents].map(([kind, all]) => [kind, all.map((p) => p.name)])), card: shown, figures: this.figures(worth) }) };
   }
 
   /** A session free within the week has both once it is done: when it could be, and when it was. */
   private days({ start_day, end_day, on_day, done_on }: MomentRow, event: boolean): object {
-    if (event) return { start: start_day, ...(end_day === start_day ? {} : { end: end_day ?? "nobody knows" }) };
+    if (event) return { start: start_day, ...(end_day === start_day ? {} : { end: end_day }) };
     return start_day === end_day ? { day: on_day } : { ...(done_on ? { day: done_on } : {}), start: start_day, end: end_day };
   }
 

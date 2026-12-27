@@ -10,7 +10,10 @@ const RESET = "DROP SCHEMA IF EXISTS old CASCADE; DROP SCHEMA public CASCADE; CR
 
 let shared: Promise<PGlite> | undefined;
 let client: Promise<pg.Client> | undefined;
-after(async () => (await client)?.end());
+after(async () => {
+  await (await client)?.end();
+  await (await shared)?.close();
+});
 
 async function emptyDatabase() {
   if (SERVER) {
