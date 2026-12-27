@@ -2,9 +2,9 @@ import { isDeepStrictEqual } from "node:util";
 import type { Row } from "../data/load.ts";
 import type { Exercise } from "../data/schemas.ts";
 import { normal } from "../data/vocabulary.ts";
-import { addDays, weekStart } from "../time.ts";
+import { addDays, dayNumber, weekStart } from "../time.ts";
 import type { Fresh } from "./fresh.ts";
-import { type Names, factor } from "./names.ts";
+import { type Names, ownMeasure } from "./names.ts";
 import type { OldProgram, OldSession } from "./read.ts";
 
 /** A session of the program, from the day it was decided to the last day it held. */
@@ -50,8 +50,7 @@ export function durationOf(c: Fresh, names: Names, words: string | null | undefi
   const [span, far] = [minutesOf(words), kilometresOf(words)];
   const [code, unit, read] = span ? (["duration", "min", span] as const) : (["distance", "km", far] as const);
   if (!read) return { figure: null, words };
-  const measure = c.coded("measure", code) ?? c.label("measure", c.words.watch.measures[code], { code, unit, daily: "sum", card: span ? {} : { apart: true } });
-  const times = factor(unit, measure.unit!) ?? 1;
+  const { measure, times } = ownMeasure(c, code, c.words.watch.measures[code], { unit, daily: "sum", card: span ? {} : { apart: true } });
   const [low, high] = read.map((x) => x * times) as [number, number];
   return { figure: { measure: measure.id, of: null, value: (low + high) / 2, low: low < high ? low : null, high: low < high ? high : null, trust: "planned" }, words: null };
 }
@@ -83,12 +82,16 @@ export function program(c: Fresh, names: Names): { inForce: (title: string, day:
   const open = new Map<string, Routine>();
   let note: { id: number; row: Row } | undefined;
   for (const [i, { spec, why, at }] of c.old.program.entries()) {
-    const decided = at.slice(0, 10);
+    const decided = c.dayOf(at);
     const day = i === 0 && spec.from && spec.from < decided ? spec.from : decided;
     const save = c.save(at, "coach");
     const now = new Set<string>();
+    const met = new Map<string, number>();
     for (const [rank, session] of (spec.sessions ?? []).entries()) {
-      const key = normal(session.title);
+      // Two sessions of one title are two: from now on, a title names only one.
+      const nth = met.get(normal(session.title)) ?? 0;
+      met.set(normal(session.title), nth + 1);
+      const key = `${normal(session.title)}/${nth}`;
       const before = open.get(key);
       now.add(key);
       if (before && isDeepStrictEqual(before.session, session)) {
@@ -98,7 +101,7 @@ export function program(c: Fresh, names: Names): { inForce: (title: string, day:
       const { figure, words } = durationOf(c, names, session.duration);
       const type = names.type(session.type ?? "");
       const row: Row = {
-        was: before?.id ?? null, type: type.id, title: session.title, aim: session.aim ?? "", how: howOf(session.content, words), days: session.days ?? [], other_days: session.or_days ?? [],
+        was: before?.id ?? null, type: type.id, title: nth ? `${session.title} (${nth + 1})` : session.title, aim: session.aim ?? "", how: howOf(session.content, words), days: session.days ?? [], other_days: session.or_days ?? [],
         times: session.times ?? null, every: session.group ? null : 1, turn: 0, rhythm: session.when ?? "", part: session.group ?? "", optional: session.optional ?? false, rank, why, from_day: day, to_day: null,
       };
       const own = (id: number) => {
@@ -146,9 +149,13 @@ export function program(c: Fresh, names: Names): { inForce: (title: string, day:
 
   const last = c.old.program.at(-1)?.spec;
   const phases = (last?.phases ?? []).filter((p) => p.from || p.to).map((p) => {
-    const start = p.from ?? last!.from ?? c.old.program[0]!.at.slice(0, 10);
+    const start = p.from ?? last!.from ?? c.dayOf(c.old.program[0]!.at);
     return { type: c.own("event", "phase", { area: "sport" }).id, title: p.title, start_day: p.to && p.to < start ? p.to : start, end_day: p.to ?? null, status: "planned", text: p.text ?? "" };
   });
+
+  const dated = new Set(c.old.program.slice(0, -1).flatMap((p) => (p.spec.phases ?? []).filter((x) => x.from || x.to).map((x) => JSON.stringify([x.title, x.from, x.to]))));
+  for (const p of last?.phases ?? []) dated.delete(JSON.stringify([p.title, p.from, p.to]));
+  c.leave("a phase of an earlier version of the program", dated.size);
 
   function close(routine: Routine, day: string, save: number) {
     const row = c.rows.routine[routine.id - 1]!;
@@ -159,7 +166,8 @@ export function program(c: Fresh, names: Names): { inForce: (title: string, day:
     phases,
     inForce: (title, day) => {
       const all = routines.filter((r) => normal(r.session.title) === normal(title));
-      return all.findLast((r) => r.from <= day) ?? all[0];
+      const live = all.filter((r) => r.from <= day && (r.to === null || r.to >= day));
+      return live.find((r) => r.session.days?.includes(dayNumber(day))) ?? live[0] ?? all.findLast((r) => r.from <= day) ?? all[0];
     },
   };
 }

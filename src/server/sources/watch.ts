@@ -4,7 +4,7 @@ import type { Label } from "../data/labels.ts";
 import type { Activity, WatchDay, WatchValue } from "../data/model.ts";
 import { doneOn } from "../data/moments.ts";
 import type { Store } from "../data/store.ts";
-import { DETAILS, subjectName, unwanted, watchName } from "../data/vocabulary.ts";
+import { DETAILS, factor, subjectName, unwanted, watchName } from "../data/vocabulary.ts";
 import { type Write, add, begin, close, put, set } from "../memory/history.ts";
 import { find, known, named, ownMuscle } from "../memory/names.ts";
 import { answerOf } from "./match.ts";
@@ -80,12 +80,13 @@ async function putValues(w: Write, { kind }: Activity, moment: number, uid: stri
   const told = new Set((await w.db.all<{ measure: number; of: number | null }>("SELECT measure, of FROM value WHERE moment = ? AND trust <> 'planned'", moment)).map((v) => key(v.measure, v.of)));
   const rows = new Map<string, { measure: number; of: number | null; value: number; trust: string }>();
   for (const v of values) {
-    const [measure, of] = [await measureOf(w, v), await aboutOf(w, v, kind)];
+    const [{ measure, times }, of] = [await measureOf(w, v), await aboutOf(w, v, kind)];
+    const value = v.value! * times;
     const [at, more] = [key(measure.id, of?.id ?? null), rows.get(key(measure.id, of?.id ?? null))];
     if (told.has(at)) continue;
     // A source may write one exercise in two ways.
-    if (more) more.value = measure.daily === "sum" ? more.value + v.value! : Math.max(more.value, v.value!);
-    else rows.set(at, { measure: measure.id, of: of?.id ?? null, value: v.value!, trust: DETAILS.includes(v.key) ? "guessed" : "measured" });
+    if (more) more.value = measure.daily === "sum" ? more.value + value : Math.max(more.value, value);
+    else rows.set(at, { measure: measure.id, of: of?.id ?? null, value, trust: DETAILS.includes(v.key) ? "guessed" : "measured" });
   }
   for (const row of rows.values()) await put(w, "value", { ...row, moment, source: uid });
 }
@@ -129,10 +130,10 @@ export async function saveDays(store: Store, source: string, days: WatchDay[]): 
         "INSERT INTO seen (uid, sorted, text, data) VALUES (?, true, ?, ?::jsonb) ON CONFLICT (uid) DO UPDATE SET text = excluded.text, data = excluded.data", uid, Object.values(texts).filter(Boolean).join(" "), JSON.stringify({ hashes, texts }),
       );
       for (const v of changed) {
-        const [measure, of] = [(await measureOf(w, v)).id, (await aboutOf(w, v))?.id ?? null];
+        const [{ measure: { id: measure }, times }, of] = [await measureOf(w, v), (await aboutOf(w, v))?.id ?? null];
         if (taken.has(`${day} ${measure} ${of}`)) continue;
         if (old) await db.all("DELETE FROM value WHERE source = ? AND measure = ? AND of IS NOT DISTINCT FROM ?", uid, measure, of);
-        await put(w, "value", { measure, of, day, value: v.value!, trust: "measured", source: uid });
+        await put(w, "value", { measure, of, day, value: v.value! * times, trust: "measured", source: uid });
       }
     }
     await close(w, {});
@@ -148,16 +149,17 @@ export async function saveFelt(store: Store, source: string, id: string, moment:
   });
 }
 
-/** The measure the person already follows under this name, in any language, or a new one named in theirs. In another unit, it stands next to it. */
-async function measureOf(w: Write, v: WatchValue): Promise<Label> {
+/** The measure the person already follows under this name, in any language, or a new one named in theirs, and by how much the figure changes of unit. When nothing leads to theirs, it stands next to it. */
+async function measureOf(w: Write, v: WatchValue): Promise<{ measure: Label; times: number }> {
   const { language } = await w.store.person();
   const labels = await known(w);
   const names = (suffixed: boolean) => [language, ...LANGUAGE_CODES].map((l) => watchName({ key: v.key }, l, suffixed).name);
   const there = (suffixed: boolean) => names(suffixed).map((n) => labels.find("measure", n)).find((l) => l !== undefined);
   const found = labels.coded("measure", v.key) ?? there(false);
-  if (found?.unit === v.unit) return found;
+  const times = found ? factor(v.unit, found.unit!) : null;
+  if (found && times !== null) return { measure: found, times };
   const given = { unit: v.unit, daily: v.daily, card: v.description ? { description: v.description } : {} };
-  return found ? (there(true) ?? named(w, "measure", names(true)[0]!, { ...given, code: null })) : named(w, "measure", names(false)[0]!, given);
+  return { measure: await (found ? (there(true) ?? named(w, "measure", names(true)[0]!, { ...given, code: null })) : named(w, "measure", names(false)[0]!, given)), times: 1 };
 }
 
 /** What a figure is of, when it is not of the whole activity: another sport, or an exercise and the muscle it works. */

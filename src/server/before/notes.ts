@@ -3,7 +3,7 @@ import type { Author } from "../data/model.ts";
 import { normal } from "../data/vocabulary.ts";
 import type { Fresh, Label } from "./fresh.ts";
 import type { Journal } from "./journal.ts";
-import type { About, Names } from "./names.ts";
+import { type About, type Names, ownMeasure } from "./names.ts";
 
 /** What life brought: a moment that lasts, with its pain as figures and its feeling as a label. */
 export function events(c: Fresh): Map<number, number> {
@@ -20,7 +20,7 @@ export function events(c: Fresh): Map<number, number> {
       const whole = c.label("place", name, { area: "body" });
       const place = side ? c.label("place", `${name} ${c.words.pain.sides[side]}`, { area: "body", card: { side } }) : whole;
       c.inside(place, whole, true);
-      const pain = c.own("measure", "pain", { unit: "/10", daily: "max", area: "body" });
+      const { measure: pain } = ownMeasure(c, "pain", c.words.labels.pain, { unit: "/10", daily: "max", area: "body" });
       for (const l of levels) c.add("value", { measure: pain.id, of: place.id, moment, routine: null, day: l.day, part: null, value: l.level, low: null, high: null, trust: "told", source: null });
       if (!levels.length) tags.push(place);
     }
@@ -39,6 +39,9 @@ const tag = (c: Fresh, labels: Label[], owner: { moment?: number; note?: number 
 /** The kinds of document are subjects the application knows. */
 const topicOf = (c: Fresh, kind: string, more: Partial<Label> = {}): Label =>
   c.label("topic", (c.words.kinds as Record<string, string>)[kind] ?? kind, { ...(kind in c.words.kinds ? { code: kind } : {}), ...more });
+
+/** "My goals": a title that adds nothing to where it stands. */
+const SAYS_NOTHING = /^(?:(?:mes|tes|mon|ton|les?|my|your|the) )?(?:objectifs?|buts?|goals?)$/;
 
 /** What is true, what was written, and the reviews of the morning. */
 export function notes(c: Fresh): { document: Map<number, { kind: "note" | "goal"; ref: number }> } {
@@ -69,12 +72,16 @@ export function notes(c: Fresh): { document: Map<number, { kind: "note" | "goal"
   for (const d of old.document) {
     const all = versions.get(d.id) ?? [];
     const text = all.at(-1)?.body ?? "";
-    const last = all.at(-1)?.at.slice(0, 10) ?? c.today;
+    const last = all.length ? c.dayOf(all.at(-1)!.at) : c.today;
     const goal = wanted.includes(d);
     let ref = 1;
     if (goal) {
       const first = c.rows.goal[0]!;
-      first.text = [first.text, text].filter(Boolean).join("\n\n");
+      const named = normal(first.title as string) !== normal(d.title) && !SAYS_NOTHING.test(normal(d.title));
+      first.text = [first.text, named && `## ${d.title}`, text].filter(Boolean).join("\n\n");
+      c.leave("when to look at the goals in words again", d.review_on ? 1 : 0);
+      c.leave("the days the goals in words hold", d.from_day || d.to_day ? 1 : 0);
+      c.leave("goals in words marked as to write again", d.to_rewrite ? 1 : 0);
     } else ref = write(topicOf(c, d.kind), d.title, { text, recall: d.load, from_day: d.from_day, to_day: d.to_day, back_on: d.review_on, ended: d.active ? null : last, to_check: d.to_rewrite });
     const kind = goal ? "goal" : "note";
     document.set(d.id, { kind, ref });
@@ -85,9 +92,9 @@ export function notes(c: Fresh): { document: Map<number, { kind: "note" | "goal"
     const save = c.save(m.at, "coach");
     if (m.undone) c.rows.save[save - 1]!.undone = true;
     // An idea waits until the program changes.
-    const settled = old.program.find((p) => p.at > m.at)?.at.slice(0, 10) ?? null;
+    const settled = old.program.find((p) => p.at > m.at)?.at;
     if (m.text) c.log(save, "note", write(c.own("topic", "morning"), m.day, { text: m.text, recall: "search", from_day: m.day, to_day: m.day, ended: null }), null);
-    if (m.idea) c.log(save, "note", write(c.own("topic", "idea", { area: "sport" }), m.day, { text: m.idea, recall: "session", from_day: m.day, ended: settled }), null);
+    if (m.idea) c.log(save, "note", write(c.own("topic", "idea", { area: "sport" }), m.day, { text: m.idea, recall: "session", from_day: m.day, ended: settled ? c.dayOf(settled) : null }), null);
   }
   return { document };
 }
@@ -128,10 +135,13 @@ export function facts(c: Fresh, names: Names): void {
   const { old } = c;
   const value = (row: Row) => c.add("value", { of: null, moment: null, routine: null, day: null, part: null, low: null, high: null, trust: "told", source: null, ...row });
   const height = old.person[0]?.height;
-  if (height) value({ measure: c.own("measure", "height", { unit: "cm", daily: "last", area: "body" }).id, day: [c.today, ...old.message.map((m) => m.at.slice(0, 10)), ...old.entry.map((e) => e.day)].sort()[0]!, value: height });
+  if (height) {
+    const { measure, times } = ownMeasure(c, "height", c.words.labels.height, { unit: "cm", daily: "last", area: "body" });
+    value({ measure: measure.id, day: [c.today, ...old.message.map((m) => c.dayOf(m.at)), ...old.entry.map((e) => e.day)].sort()[0]!, value: height * times });
+  }
   for (const d of old.day_coverage) {
     if (normal(d.domain) !== "nutrition") c.leave("how complete a day was, outside of food");
-    else value({ measure: c.own("measure", "told", { unit: "%", daily: "last", area: "food" }).id, day: d.day, value: d.state === "complete" ? 100 : 50 });
+    else value({ measure: ownMeasure(c, "told", c.words.labels.told, { unit: "%", daily: "last", area: "food" }).measure.id, day: d.day, value: d.state === "complete" ? 100 : 50 });
   }
   for (const { name, data } of old.dish)
     for (const m of data.measures ?? []) {

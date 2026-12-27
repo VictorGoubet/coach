@@ -145,6 +145,7 @@ CREATE INDEX IF NOT EXISTS moment_days ON moment(start_day);
 CREATE INDEX IF NOT EXISTS moment_type ON moment(type);
 CREATE INDEX IF NOT EXISTS moment_routine ON moment(routine);
 CREATE INDEX IF NOT EXISTS moment_options ON moment(one_of) WHERE one_of IS NOT NULL;
+CREATE INDEX IF NOT EXISTS moment_pause ON moment(start_day) WHERE effect = 'pause';
 CREATE INDEX IF NOT EXISTS moment_words ON moment USING GIN (words);
 
 -- One thing to do. \`choice\` is 0 for the first, then those that do as well.
@@ -303,10 +304,8 @@ CREATE TABLE IF NOT EXISTS backup_run (
   at ${DAY} NOT NULL
 );
 
-DROP FUNCTION IF EXISTS figures(TEXT);
-DROP FUNCTION IF EXISTS moments(TEXT);
 -- What each moment is as of a day: nobody writes that a planned session was done, the days say it.
-CREATE FUNCTION moments(today TEXT) RETURNS TABLE (
+CREATE OR REPLACE FUNCTION moments(today TEXT) RETURNS TABLE (
   id INTEGER, type INTEGER, routine INTEGER, title TEXT, start_day TEXT, end_day TEXT, done_on TEXT, "time" TEXT, status TEXT, optional BOOLEAN, slot TEXT, one_of INTEGER,
   kind TEXT, area TEXT, code TEXT, name TEXT, on_day TEXT, state TEXT
 ) LANGUAGE sql STABLE AS $moments$
@@ -325,7 +324,7 @@ CREATE FUNCTION moments(today TEXT) RETURNS TABLE (
   FROM moment m JOIN label l ON l.id = m.type LEFT JOIN routine r ON r.id = m.routine
 $moments$;
 -- Every figure that counts, once, on its day. A true one wins over the planned one of the same moment, and that one over the program.
-CREATE FUNCTION figures(today TEXT) RETURNS TABLE (
+CREATE OR REPLACE FUNCTION figures(today TEXT) RETURNS TABLE (
   id INTEGER, measure INTEGER, of INTEGER, part INTEGER, value DOUBLE PRECISION, low DOUBLE PRECISION, high DOUBLE PRECISION, trust TEXT, source TEXT, day TEXT, moment INTEGER, type INTEGER, state TEXT
 ) LANGUAGE sql STABLE AS $figures$
   SELECT ${FIGURE}, coalesce(v.day, m.on_day), m.id, m.type, m.state FROM value v JOIN moments($1) m ON m.id = v.moment

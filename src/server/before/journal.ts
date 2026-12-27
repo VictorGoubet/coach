@@ -6,7 +6,7 @@ import { DETAILS, normal, undecided } from "../data/vocabulary.ts";
 import { same } from "../training/names.ts";
 import { weekStart } from "../time.ts";
 import type { Fresh, Was } from "./fresh.ts";
-import { type About, type Names, isMeal } from "./names.ts";
+import { type About, type Names, isMeal, ownMeasure } from "./names.ts";
 import { type Routine, durationOf, howOf, placesOf, program, stepsOf } from "./program.ts";
 import type { OldEntry, OldPlanned, OldValue } from "./read.ts";
 
@@ -87,7 +87,7 @@ export function journal(c: Fresh, names: Names): Journal {
   };
   const dishes = (moment: number, e: OldEntry) => {
     for (const d of e.data.dishes ?? [])
-      c.add("value", { moment, routine: null, day: null, measure: c.own("measure", "portions", { unit: "", daily: "sum", area: "food" }).id, of: names.dish(d.name).id, part: null, value: d.portions, low: null, high: null, trust: "told", source: null });
+      c.add("value", { moment, routine: null, day: null, measure: ownMeasure(c, "portions", c.words.labels.portions, { unit: "", daily: "sum", area: "food" }).measure.id, of: names.dish(d.name).id, part: null, value: d.portions, low: null, high: null, trust: "told", source: null });
   };
 
   const slots = placing(c, inForce, old.planned, told);
@@ -107,19 +107,23 @@ export function journal(c: Fresh, names: Names): Journal {
     const exercises = own ? p.exercises : follows ? (agreed.exercises ?? []) : [];
     const ahead = status === "planned" && p.end_day >= today;
     const { figure, words } = durationOf(c, names, p.duration);
-    const how = howOf(asIs && content === (agreed.content ?? "") ? "" : content, figure && !ahead ? p.duration : words);
+    const lasts = figure && !ahead ? p.duration : words;
+    const how = howOf(!asIs || (own && content !== (agreed.content ?? "")) ? content : lasts ? agreed.content : "", lasts);
     // What answers a session goes by its name: another title said something more.
     const text = e ? [!e.auto && normal(e.title) !== normal(p.title) && e.title, e.text].filter(Boolean).join("\n") : "";
+    // It may have lasted longer than planned.
+    const end_day = e?.end_day && e.end_day > p.end_day ? e.end_day : p.end_day;
+    if (e?.end_day && e.end_day > e.day) c.leave("until when it lasted, on the page, for what was planned first");
     const moment = c.add("moment", {
-      type: type.id, routine: routine?.id ?? null, slot: slots.get(p.id)?.slot ?? null, planned: true, title: asIs ? null : p.title, start_day: p.start_day, end_day: p.end_day,
-      done_on: e ? doneOn(p, e.day) : null, time: e?.time ?? p.time, status, optional: p.silence === "optional",
-      aim: p.aim ?? (follows ? (agreed.aim ?? null) : null), how: how || null, text, why: p.why,
+      type: type.id, routine: routine?.id ?? null, slot: slots.get(p.id)?.slot ?? null, planned: true, title: asIs ? null : p.title, start_day: p.start_day, end_day,
+      done_on: e ? doneOn({ start_day: p.start_day, end_day }, e.day) : null, time: e?.time ?? p.time, status, optional: p.silence === "optional",
+      aim: p.aim ?? (follows || (asIs && !own && how) ? (agreed.aim ?? null) : null), how: how || null, text, why: p.why,
     });
     if (exercises.length && !(asIs && isDeepStrictEqual(exercises, agreed.exercises))) for (const step of stepsOf(names, exercises)) c.add("step", { routine: null, moment, ...step });
     // What another answer already gives is not expected again.
     const others = new Set((answers.get(p.id) ?? []).filter((x) => x !== e).flatMap((x) => (given.get(x.id) ?? []).map((v) => v.measure_id)));
     const mine = new Set((e ? (given.get(e.id) ?? []) : []).map((v) => v.measure_id));
-    const wanted = (undecided(p) && !e ? [] : (expected.get(p.id) ?? [])).filter((v) => mine.has(v.measure_id) || !others.has(v.measure_id));
+    const wanted = (undecided(p) ? [] : (expected.get(p.id) ?? [])).filter((v) => mine.has(v.measure_id) || !others.has(v.measure_id));
     put({ moment }, figures(wanted, { type: type.id, trust: () => "planned" }));
     if (figure && ahead && !wanted.some((v) => refs(v).measure.id === figure.measure)) c.add("value", { ...figure, moment, routine: null, day: null, part: null, source: null });
     if (e) {

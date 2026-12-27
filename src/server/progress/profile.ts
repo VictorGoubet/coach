@@ -1,7 +1,7 @@
 import type { WatchKey } from "../../languages/index.ts";
 import type { Doc, MeasureRow, Person, Target } from "../data/model.ts";
 import type { Store } from "../data/store.ts";
-import { GIRTHS, ALL_DAY, watchKey } from "../data/vocabulary.ts";
+import { ALL_DAY, GIRTHS, MEASURES, factor, watchKey } from "../data/vocabulary.ts";
 import { addDays, bucketStart } from "../time.ts";
 import {
   ANKLES_ENOUGH, HEALTHY_WAIST, LEAN_INDEX, type LiftPart, REACH_ENOUGH, SAID_IN, STAMINA_BEST, type Standing, anklesStanding, chairStanding, fatFromBmi, fatFromTape, fatStanding, gripStanding, healthyFat, heartStanding, jumpStanding, leanStanding, longJumpStanding, reachStanding, sprintStanding, staminaStanding,
@@ -155,9 +155,12 @@ async function goals(store: Store, wanted: (target: Target) => boolean = () => t
 
 /** What the coach or a source says of the fat, otherwise what a tape or the weight lets guess. */
 async function bodyOf(store: Store, { sex, height }: Person, age: number, measures: Map<WatchKey, MeasureRow>): Promise<Body | null> {
+  /** In the unit everything here is worked out in. */
   const now = async (key: WatchKey) => {
     const m = measures.get(key);
-    return m ? ((await currentValue(store, m, null)) ?? undefined) : undefined;
+    const times = m ? factor(m.unit, MEASURES[key]!.unit) : null;
+    const value = m && times !== null ? await currentValue(store, m, null) : null;
+    return value === null ? undefined : value * times!;
   };
   const weight = await now("weight");
   if (!sex || !height || weight === undefined) return null;
@@ -166,7 +169,7 @@ async function bodyOf(store: Store, { sex, height }: Person, age: number, measur
   const row = told?.unit === "%" ? await store.latestValue(told.id) : undefined;
   const girths: Body["girths"] = {};
   for (const key of GIRTHS) {
-    const value = measures.get(key)?.unit === "cm" ? await now(key) : undefined;
+    const value = await now(key);
     if (value !== undefined) girths[key] = value;
   }
   const tape = fatFromTape(girths, height, sex);
@@ -176,11 +179,11 @@ async function bodyOf(store: Store, { sex, height }: Person, age: number, measur
   const scale: Body["scale"] = [];
   for (const key of SCALE) {
     const value = await now(key);
-    if (value !== undefined) scale.push({ key, value: round(value), unit: measures.get(key)!.unit });
+    if (value !== undefined) scale.push({ key, value: round(value), unit: MEASURES[key]!.unit });
   }
   const kept = Math.min(60, Math.max(3, fat));
   return {
-    weight, fat: round(kept), low: round(row?.low ?? Math.max(3, kept - MARGIN)), high: round(row?.high ?? kept + MARGIN), from, healthy: healthyFat(age, sex),
+    weight: hundredth(weight), fat: round(kept), low: round(row?.low ?? Math.max(3, kept - MARGIN)), high: round(row?.high ?? kept + MARGIN), from, healthy: healthyFat(age, sex),
     lean_index: round(bmi * (1 - kept / 100)), lean_median: LEAN_INDEX[sex], girths, scale,
   };
 }

@@ -5,6 +5,8 @@ import { BEFORE } from "../src/server/before/tables.ts";
 import { upgrade } from "../src/server/before/upgrade.ts";
 import { Db } from "../src/server/data/db.ts";
 import { SCHEMA } from "../src/server/data/schema.ts";
+import { Store } from "../src/server/data/store.ts";
+import { forget } from "../src/server/memory/forget.ts";
 
 const lite = await PGlite.create();
 const db = new Db(lite);
@@ -81,4 +83,22 @@ test("a database of a very old version is brought up to date on the way", async 
 test("a new database has nothing to bring", async () => {
   await run("DROP SCHEMA IF EXISTS old CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
   assert.equal(await start(), null);
+});
+
+test("what answers a question keeps answering while another version starts", async () => {
+  await run(`DROP SCHEMA IF EXISTS old CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public; ${SCHEMA}`);
+  const functions = () => db.all("SELECT oid::int AS id, proname AS name FROM pg_proc WHERE proname IN ('moments', 'figures') ORDER BY 2");
+  const before = await functions();
+  await run(SCHEMA);
+  assert.deepEqual([before.length, await functions()], [2, before]);
+});
+
+test("forgetting says that the tables kept aside still hold the words", async () => {
+  await older();
+  await start();
+  const store = new Store(db, () => NOW);
+  const { reminder } = (await forget(store, { moments: [1] })) as { reminder: string };
+  assert.match(reminder, /kept aside/);
+  await run("DROP SCHEMA old CASCADE");
+  assert.doesNotMatch(((await forget(store, { labels: [{ kind: "measure", name: "distance" }] })) as { reminder: string }).reminder, /kept aside/);
 });

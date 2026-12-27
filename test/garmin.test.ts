@@ -6,6 +6,7 @@ import { Store } from "../src/server/data/store.ts";
 import { createApp } from "../src/server/http/api.ts";
 import { save as write } from "../src/server/memory/save.ts";
 import { save } from "../src/server/memory/save.ts";
+import { profile } from "../src/server/progress/profile.ts";
 import { stats } from "../src/server/progress/stats.ts";
 import { trends } from "../src/server/progress/trends.ts";
 import { PASSWORD, TOKEN, fakeStore } from "./helpers.ts";
@@ -219,6 +220,16 @@ test("nights and days become figures, updated in place and kept out of the journ
   await settled();
   assert.equal(await value("sommeil"), 7.25);
   assert.equal((await t.store.watchDays("2026-12-24", "2026-12-24")).length, 1);
+});
+
+test("figures of the watch take the unit the person uses", async () => {
+  g.weight = [{ calendarDate: "2026-12-24", weight: 70000, timestampGMT: 1 }];
+  g.sleep = [{ calendarDate: "2026-12-24", sleepTimeSeconds: 27000 }];
+  await save(t.store, { person: { sex: "female", height: 172, born: "1990-05-01" }, labels: [{ kind: "measure", name: "poids", unit: "lb", daily: "mean" }, { kind: "measure", name: "sommeil", unit: "min", daily: "sum" }] });
+  await connect();
+  const last = async (measure: string) => (await stats(t.store, { measure, agg: "last" })).value;
+  assert.deepEqual([Math.round((await last("poids"))!), await last("sommeil")], [154, 450]);
+  assert.equal((await profile(t.store))!.body!.weight, 70, "worked out in kilos all the same");
 });
 
 test("a resting heart rate without a night is shown as unreliable and stays out of the usual", async () => {

@@ -1,7 +1,7 @@
 import type { WatchKey } from "../../languages/index.ts";
 import type { MeasureRow } from "../data/model.ts";
 import type { Store } from "../data/store.ts";
-import { watchKey } from "../data/vocabulary.ts";
+import { factor, watchKey } from "../data/vocabulary.ts";
 import { addDays } from "../time.ts";
 import { DAILY_LIFE, restingEnergy } from "./norms.ts";
 import { ageOn, discretion } from "./profile.ts";
@@ -24,9 +24,10 @@ export async function energyOf(store: Store, measures: MeasureRow[]): Promise<En
   const { born, sex, height } = person;
   const of = (key: WatchKey) => measures.find((m) => watchKey(m) === key);
   const [scale, sport] = [of("weight"), of("activity_energy")];
-  const weight = scale?.unit === "kg" ? await currentValue(store, scale, null) : null;
+  const times = scale ? factor(scale.unit, "kg") : null;
+  const weight = scale && times !== null ? await currentValue(store, scale, null) : null;
   if (!born || !sex || !height || weight === null || discretion(person, today).quiet) return null;
-  const rest = restingEnergy(weight, height, ageOn(born, today), sex);
+  const rest = restingEnergy(weight * times!, height, ageOn(born, today), sex);
   const day = ([low, high]: readonly [number, number]): [number, number] => [tens(rest * low), tens(rest * high)];
   const burned = sport && (await figure(store, sport, { agg: "sum", from: addDays(today, 1 - 7 * WEEKS) })).value;
   return { rest: tens(rest), days: { seated: day(DAILY_LIFE.seated), standing: day(DAILY_LIFE.standing) }, sport: burned ? tens(burned / (7 * WEEKS)) : null };

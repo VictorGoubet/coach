@@ -1,6 +1,6 @@
 import type { Row, Rows } from "../data/load.ts";
-import { normal, watchCode } from "../data/vocabulary.ts";
-import { factor } from "./names.ts";
+import { factor, normal, watchCode } from "../data/vocabulary.ts";
+import { aside } from "./names.ts";
 import type { Old, OldMeasure } from "./read.ts";
 
 const count = <T>(rows: T[], keep: (row: T) => boolean) => rows.filter(keep).length;
@@ -28,6 +28,8 @@ export function check(old: Old, rows: Rows): string[] {
   equal("events", old.event.length, count(rows.moment, (m) => kindOf(m) === "event" && kinds.get(m.type as number)?.code !== "phase"));
   equal("choices", old.planned.reduce((n, p) => n + p.choices.length, 0), count(rows.moment, (m) => Boolean(m.one_of)));
 
+  equal("sessions of the program", old.program.at(-1)?.spec.sessions?.length ?? 0, count(rows.routine, (r) => r.to_day === null));
+
   for (const state of ["pending", "handled", "nothing"]) equal(`messages ${state}`, count(old.message, (m) => m.source !== "watch" && m.state === state), count(rows.message, (m) => m.state === state));
   equal("photos", old.photo.length, rows.photo.length);
   equal("facts, documents and reviews",
@@ -35,9 +37,10 @@ export function check(old: Old, rows: Rows): string[] {
 
   // Every figure told, by the name of what it measures.
   const given = new Set(live.map((e) => e.id));
-  const names = new Map<string, Row>();
-  for (const l of rows.label) if (l.kind === "measure") for (const n of [l.name as string, ...(l.aliases as string[])]) names.set(normal(n), names.get(normal(n)) ?? l);
-  const placeOf = (m: OldMeasure) => (m.subject !== null && names.get(normal(`${m.name} (${m.subject})`))) || names.get(normal(m.name));
+  const all = rows.label.filter((l) => l.kind === "measure");
+  // Its own name before the other names of something else.
+  const called = new Map([...all.flatMap((l) => (l.aliases as string[]).map((n) => [normal(n), l] as const)), ...all.map((l) => [l.key as string, l] as const)]);
+  const placeOf = (m: OldMeasure) => [aside(m), ...(m.subject === null ? [] : [`${m.name} (${m.subject})`]), m.name].map((n) => called.get(normal(n))).find((l) => l !== undefined);
   const measures = new Map(old.measure.map((m) => [m.id, m]));
   const before = new Map<number, { n: number; sum: number; name: string }>();
   for (const v of old.measure_value) {
@@ -50,11 +53,21 @@ export function check(old: Old, rows: Rows): string[] {
       wrong.push(`${m.name}: nowhere to be found`);
       continue;
     }
-    const all = before.get(label.id as number) ?? { n: 0, sum: 0, name: label.name as string };
-    before.set(label.id as number, { ...all, n: all.n + 1, sum: all.sum + v.value * (factor(m.unit, label.unit as string) ?? 1) });
+    const times = factor(m.unit, label.unit as string);
+    if (times === null) {
+      wrong.push(`${m.name}: a figure in "${m.unit}" is now in "${label.unit}"`);
+      continue;
+    }
+    const sum = before.get(label.id as number) ?? { n: 0, sum: 0, name: label.name as string };
+    before.set(label.id as number, { ...sum, n: sum.n + 1, sum: sum.sum + v.value * times });
   }
-  const mine = new Set(["height", "told", "pain", "portions"]);
-  const after = Map.groupBy(rows.value.filter((v) => v.trust !== "planned" && (v.moment !== null || v.day !== null) && !mine.has(kinds.get(v.measure as number)!.code as string) && kinds.get(v.of as number)?.kind !== "muscle"), (v) => v.measure as number);
+  const moments = new Map(rows.moment.map((m) => [m.id, m]));
+  /** Said elsewhere before: the level of a pain, the portions of a dish, a height, how much of a day was told. */
+  const elsewhere = (v: Row) => {
+    const [code, m] = [kinds.get(v.measure as number)!.code, moments.get(v.moment)];
+    return code === "pain" ? m !== undefined && kindOf(m) === "event" : code === "portions" ? kinds.get(v.of as number)?.kind === "dish" : (code === "height" || code === "told") && v.moment === null;
+  };
+  const after = Map.groupBy(rows.value.filter((v) => v.trust !== "planned" && (v.moment !== null || v.day !== null) && !elsewhere(v) && kinds.get(v.of as number)?.kind !== "muscle"), (v) => v.measure as number);
   for (const id of new Set([...before.keys(), ...after.keys()])) {
     const name = before.get(id)?.name ?? (kinds.get(id)!.name as string);
     equal(`${name}, figures`, before.get(id)?.n ?? 0, after.get(id)?.length ?? 0);

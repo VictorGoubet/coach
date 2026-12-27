@@ -1,6 +1,7 @@
 import { LANGUAGES, type WatchKey } from "../../languages/index.ts";
+import type { Row } from "../data/load.ts";
 import type { Exercise } from "../data/schemas.ts";
-import { HEALTH, isMeal as namedMeal, isNote, isRecalled, normal, nutrientCode, watchCode } from "../data/vocabulary.ts";
+import { HEALTH, factor, isMeal as namedMeal, isNote, isRecalled, normal, nutrientCode, watchCode } from "../data/vocabulary.ts";
 import { FIGURES, kindOf, optionsOf, same } from "../training/names.ts";
 import type { Fresh, Label } from "./fresh.ts";
 import type { OldMeasure } from "./read.ts";
@@ -8,13 +9,13 @@ import type { OldMeasure } from "./read.ts";
 /** Nothing was ever assumed of a meal, whatever its name. */
 export const isMeal = ({ type, silence }: { type: string; silence?: string | undefined }) => silence === "unknown" || namedMeal({ type });
 
-/** Units of one thing, by how much each is worth. */
-const DIMENSIONS: Record<string, number>[] = [{ km: 1000, m: 1, cm: 0.01, mm: 0.001 }, { h: 60, min: 1, s: 1 / 60 }, { kg: 1, g: 0.001 }];
-export function factor(from: string, to: string): number | null {
-  if (from === to) return 1;
-  const all = DIMENSIONS.find((d) => from in d && to in d);
-  return all ? all[from]! / all[to]! : null;
+/** A measure the application knows: theirs when it goes by the same name and its unit can follow, otherwise one of its own. */
+export function ownMeasure(c: Fresh, code: string, name: string, { unit, ...more }: { unit: string; daily: string; area?: Label["area"]; card?: Row }): { measure: Label; times: number } {
+  const theirs = c.coded("measure", code) ?? c.ofKind("measure").find((l) => l.key === normal(name));
+  const times = theirs ? factor(unit, theirs.unit!) : 1;
+  return { measure: c.label("measure", times === null ? `${name} (${unit})` : (theirs?.name ?? name), { code, unit, ...more }), times: times ?? 1 };
 }
+
 /** A figure in one of these is what makes a session of an activity. */
 const LASTING = ["min", "h", "km", "m"];
 
@@ -42,6 +43,9 @@ export interface Names {
   dish: (name: string) => Label;
   sets: () => Label;
 }
+
+/** Its name when all the others are taken by something else. */
+export const aside = (m: OldMeasure) => `${m.name}${m.subject === null ? "" : ` (${m.subject})`} (${[m.unit, m.daily].filter(Boolean).join(", ")})`;
 
 export function names(c: Fresh): Names {
   const { old } = c;
@@ -129,22 +133,30 @@ export function names(c: Fresh): Names {
         about.set(m.id, { measure: sets(), of: m.subject === null ? null : c.also(muscle(m.subject), m.aliases), factor: 1, muscle: m.subject !== null, part: null });
         continue;
       }
-      const times = m.daily === first.daily ? factor(m.unit, first.unit) : null;
+      const { name, code, times } = homeOf(m, first, key);
       const of = m.subject === null ? null : subject(m, key);
-      const card = { ...(m.description ? { description: m.description } : {}), ...(of?.kind === "activity" ? { apart: true } : {}) };
-      const name = times === null ? `${m.name} (${m.subject})` : first.name;
-      const measure = c.label("measure", name, {
-        unit: times === null ? m.unit : first.unit, daily: m.daily, area: areaOf(m, key), card,
-        ...(key && times !== null ? { code: key } : {}), aliases: m.subject === null ? m.aliases : [],
-      });
-      if (times !== null && times !== 1 && !c.report.converted_units.includes(name)) c.report.converted_units.push(name);
+      const measure = c.label("measure", name, { unit: m.unit, daily: m.daily, area: areaOf(m, key), card: of?.kind === "activity" ? { apart: true } : {}, ...(code ? { code } : {}), aliases: m.subject === null ? m.aliases : [] });
+      const said = m.description && (m.subject === null || group.length === 1 ? m.description : `${m.subject} : ${m.description}`);
+      if (said) measure.card.description = [...new Set([measure.card.description, said].filter(Boolean))].join("\n");
+      if (times !== 1 && !c.report.converted_units.includes(name)) c.report.converted_units.push(name);
       if (of?.kind === "exercise") {
         c.also(of, m.aliases);
         if (part && c.mainOf(of.id, "muscle") === undefined) c.inside(of, part, true);
       } else if (of) c.also(of, m.aliases);
       if ([...about.values()].some((a) => a.measure === measure && a.of === of && of !== null)) c.report.merged.push(`${name} / ${m.subject}`);
-      about.set(m.id, { measure, of, factor: times ?? 1, muscle: false, part });
+      about.set(m.id, { measure, of, factor: times, muscle: false, part });
     }
+  }
+
+  /** The measure it goes with, and by how much its figures change of unit. On its own when nothing leads from one to the other. */
+  function homeOf(m: OldMeasure, first: OldMeasure, key: string | null): { name: string; code: string | null; times: number } {
+    const own = m.subject === null ? m.name : `${m.name} (${m.subject})`;
+    for (const [name, code] of [[first.name, key], [own, null]] as const) {
+      const home = (code && c.coded("measure", code)) || c.ofKind("measure").find((l) => l.key === normal(name));
+      const times = !home ? 1 : home.daily === m.daily ? factor(m.unit, home.unit!) : null;
+      if (times !== null) return { name, code, times };
+    }
+    return { name: aside(m), code: null, times: 1 };
   }
 
   /** What a measure was about: a sport, an exercise, something to eat, a part of the body. */

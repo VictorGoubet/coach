@@ -1,6 +1,7 @@
 import { type Language, LANGUAGES } from "../../languages/index.ts";
 import { type Row, type Rows, TABLES, type Table } from "../data/load.ts";
 import { normal } from "../data/vocabulary.ts";
+import { localDay } from "../time.ts";
 import type { Old } from "./read.ts";
 
 export interface Label {
@@ -49,6 +50,10 @@ export class Fresh {
   }
   get words() {
     return LANGUAGES[this.language];
+  }
+  /** The day it was where they live. */
+  dayOf(at: string): string {
+    return localDay(new Date(at), this.old.person[0]?.timezone ?? "Europe/Paris");
   }
 
   /** Adds a row, and gives it the next number of its table. */

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LANGUAGES } from "../src/languages/index.ts";
+import { check } from "../src/server/before/check.ts";
 import { minutesOf } from "../src/server/before/program.ts";
+import { read } from "../src/server/before/read.ts";
 import { TODAY, converted, copyOf } from "./before.ts";
 
 const ALL_OUT = LANGUAGES.fr.watch.measures.all_out;
@@ -377,4 +379,96 @@ test("a very old copy, without what came since, is read all the same", () => {
   assert.deepEqual([c.one("person").language, c.one("person").watch, c.one("person").body], ["fr", "always", true]);
   assert.deepEqual(c.all("seen").map((s) => s.uid), ["garmin-day-2025-01-01", "measure-poids"]);
   assert.equal(c.rows.moment.length, 0);
+});
+
+test("figures in another unit follow, and those nothing leads to stay on their own", () => {
+  const weights = (unit: string) => converted(copyOf({
+    measure: [{ name: "poids", unit, daily: "mean" }, { name: "poids (montre)", unit: "kg", daily: "mean" }],
+    entry: [{ type: "mensurations", title: "Pesée", day: "2027-01-02" }, { type: "mensurations", title: "Balance", day: "2027-01-03" }],
+    measure_value: [{ measure_id: 1, entry_id: 1, value: 154 }, { measure_id: 2, entry_id: 2, value: 70 }],
+  }));
+  const pounds = weights("lb");
+  assert.deepEqual([pounds.all("label", { kind: "measure" }).map((l) => [l.name, l.unit, l.code]), pounds.wrong], [[["poids", "lb", "weight"]], []]);
+  assert.deepEqual(pounds.all("value").map((v) => Math.round(v.value as number)), [154, 154]);
+  const stones = weights("pierres");
+  assert.deepEqual([stones.all("label", { kind: "measure" }).map((l) => [l.name, l.unit, l.code]), stones.figures(), stones.wrong], [[["poids", "pierres", "weight"], ["poids (montre)", "kg", null]], ["poids = 154", "poids (montre) = 70"], []]);
+});
+
+test("a figure changed of unit without a reason is seen", () => {
+  const c = copyOf({ measure: [{ name: "poids", unit: "kg", daily: "mean" }], entry: [{ type: "mensurations", title: "Pesée", day: "2027-01-02" }], measure_value: [{ measure_id: 1, entry_id: 1, value: 62 }] });
+  const { rows } = converted(c);
+  rows.label.find((l) => l.name === "poids")!.unit = "%";
+  assert.deepEqual(check(read(c), rows).filter((w) => w.includes("now in")), ['poids: a figure in "kg" is now in "%"']);
+});
+
+test("two sessions of one title are two, each with what it holds", () => {
+  const sessions = [
+    { title: "Haut du corps", group: "Semaine A", days: [1], duration: "1 h", exercises: [{ name: "tractions", sets: 4 }] },
+    { title: "Haut du corps", group: "Semaine B", days: [3], duration: "45 min", exercises: [{ name: "dips", sets: 3 }] },
+  ];
+  const c = converted(copyOf({
+    program: [{ spec: { title: "P", summary: "Un", sessions }, at: "2027-01-01T08:00:00.000Z" }, { spec: { title: "P", summary: "Deux", sessions }, at: "2027-01-03T08:00:00.000Z" }],
+    planned: [{ title: "Haut du corps", start_day: "2027-01-06", end_day: "2027-01-06" }],
+  }));
+  assert.deepEqual(c.all("routine").map((r) => [r.title, r.part, r.to_day]), [["Haut du corps", "Semaine A", null], ["Haut du corps (2)", "Semaine B", null]]);
+  assert.deepEqual(c.all("step").map((s) => [s.routine, c.rows.label.find((l) => l.id === s.thing)!.name]), [[1, "tractions"], [2, "dips"]]);
+  assert.equal(c.one("moment").routine, 2, "the one of that day of the week");
+  assert.deepEqual(c.wrong, []);
+});
+
+test("what is decided late in the evening is of that day, where they live", () => {
+  const c = converted(copyOf({ program: [{ spec: { title: "P", sessions: [{ title: "Footing", days: [1] }] }, at: "2027-01-01T23:30:00.000Z" }] }));
+  assert.equal(c.one("routine").from_day, "2027-01-02");
+});
+
+test("a session that only lasted something else keeps what the program puts in it", () => {
+  const c = converted(copyOf({
+    program: [{ spec: { title: "P", from: "2026-12-01", sessions: [{ title: "Footing", type: "course à pied", days: [3], duration: "1 h", aim: "Respirer", content: "Tu peux parler tout du long." }] }, at: "2026-12-01T08:00:00.000Z" }],
+    planned: [{ title: "Footing", type: "course à pied", start_day: "2026-12-30", end_day: "2026-12-30", duration: "50 min" }, { title: "Footing", type: "course à pied", start_day: "2027-01-07", end_day: "2027-01-07", duration: "45 min" }],
+  }));
+  assert.deepEqual(c.all("moment").map((m) => [m.how, m.aim]), [["50 min\n\nTu peux parler tout du long.", "Respirer"], [null, null]]);
+});
+
+test("a trek longer than planned ends when it ended", () => {
+  const c = converted(copyOf({ planned: [{ title: "Trek", type: "randonnée", start_day: "2027-01-01", end_day: "2027-01-01" }], entry: [{ type: "randonnée", title: "Trek", day: "2027-01-01", end_day: "2027-01-04", planned_id: 1 }] }));
+  const m = c.one("moment");
+  assert.deepEqual([m.start_day, m.end_day, m.done_on, c.wrong], ["2027-01-01", "2027-01-04", "2027-01-01", []]);
+});
+
+test("measures of their own that go by the name of one of the application add up", () => {
+  const c = converted(copyOf({
+    measure: [{ name: "douleur", unit: "/10", daily: "max" }, { name: "portions", unit: "", daily: "sum" }, { name: "taille debout", unit: "coudées", daily: "last" }, { name: "temps", unit: "min", aliases: ["effort"] }, { name: "effort", unit: "/10", daily: "mean" }],
+    person: { height: 172 },
+    entry: [{ type: "ressenti", title: "Genou", day: "2027-01-02" }, { type: "repas", title: "Curry", day: "2027-01-02", data: { dishes: [{ name: "curry", portions: 2 }] } }],
+    dish: [{ name: "curry", data: {} }],
+    event: [{ title: "Épaule", start_day: "2027-01-03", pain: { place: "épaule", side: "right", levels: [{ day: "2027-01-03", level: 6 }] } }],
+    measure_value: [{ measure_id: 1, entry_id: 1, value: 4 }, { measure_id: 2, entry_id: 2, value: 3 }, { measure_id: 4, entry_id: 1, value: 40 }, { measure_id: 5, entry_id: 1, value: 7 }],
+  }));
+  assert.deepEqual(c.wrong, []);
+  assert.deepEqual(c.figures().toSorted(), ["douleur / épaule à droite = 6", "douleur = 4", "effort = 7", "portions / curry = 2", "portions = 3", "taille debout (cm) = 172", "temps = 40"].toSorted());
+});
+
+test("choices nobody settled count nothing, whatever was said of that day", () => {
+  const c = converted(copyOf({
+    measure: [RUN],
+    planned: [{ title: "Course", type: "course à pied", start_day: "2027-01-02", end_day: "2027-01-02", choices: [{ if: "le genou va bien", title: "10 km" }, { if: "il fait mal", title: "Repos", rest: true }] }],
+    entry: [{ type: "note", title: "Repos", day: "2027-01-02", planned_id: 1 }],
+    measure_value: [{ measure_id: 1, planned_id: 1, value: 10 }],
+  }));
+  assert.deepEqual(c.figures(), []);
+});
+
+test("words on a goal keep their title when it says something, and what is left out is counted", () => {
+  const c = converted(copyOf({
+    person: { goals: [{ title: "Tenir un semi", measures: [], strength: false }] },
+    document: [{ kind: "goal", title: "Mes objectifs" }, { kind: "goal", title: "Après l'été", review_on: "2027-03-01", to_day: "2027-09-01" }],
+    document_version: [{ document_id: 1, body: "Me sentir légère." }, { document_id: 2, body: "Reprendre l'escalade." }],
+  }));
+  assert.equal(c.one("goal").text, "Me sentir légère.\n\n## Après l'été\n\nReprendre l'escalade.");
+  assert.deepEqual(c.report.left_out, { "when to look at the goals in words again": 1, "the days the goals in words hold": 1 });
+});
+
+test("each thing a measure is about keeps how it was described", () => {
+  const c = converted(copyOf({ measure: [{ name: "charge", subject: "squat", unit: "kg", daily: "max", description: "Barre comprise." }, { name: "charge", subject: "presse", unit: "kg", daily: "max", description: "Chariot compris." }] }));
+  assert.equal((c.label("measure", "charge").card as { description: string }).description, "squat : Barre comprise.\npresse : Chariot compris.");
 });

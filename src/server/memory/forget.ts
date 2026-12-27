@@ -68,10 +68,11 @@ export async function forget(store: Store, input: ForgetInput): Promise<Forgotte
     const notes = (await store.notes()).filter((n) => flagged.has(n.id) || (n.from_day !== null && days.some((day) => day >= n.from_day! && day <= (n.to_day ?? day))));
     for (const n of notes) await db.all("UPDATE note SET to_check = true WHERE id = ?", n.id);
     await reword(db, f.moments, notes.map((n) => n.id));
+    const { before } = (await db.get<{ before: boolean }>("SELECT to_regclass('old.entry') IS NOT NULL AS before"))!;
     return {
       from_the_same_words: related,
       notes_to_rewrite: notes.map(({ id, code, topic, title }) => ({ id, topic: code ?? topic, title })),
-      reminder: "Look for the erased words with search too: another text may repeat them. A note or a session of the program that does: write it again with `purge_history: true`, which erases its older versions.",
+      reminder: "Look for the erased words with search too: another text may repeat them. A note or a session of the program that does: write it again with `purge_history: true`, which erases its older versions." + (before ? " The tables of before 2.0, kept aside until the change of version is checked, still hold these words: they go with them." : ""),
     };
   });
 }

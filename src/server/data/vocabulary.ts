@@ -90,6 +90,18 @@ export const nutrientOf = ({ code }: Pick<MeasureRow, "code">): Nutrient | null 
 /** The subjects that hold a text to read, rather than a fact in a few words. */
 export const WRITTEN = Object.keys(LANGUAGES.en.kinds);
 
+/** Units of one thing, by how much each is worth. */
+const DIMENSIONS: Record<string, number>[] = [
+  { km: 1000, m: 1, cm: 0.01, mm: 0.001, mi: 1609.344, miles: 1609.344 },
+  { h: 60, heure: 60, heures: 60, hour: 60, hours: 60, min: 1, mn: 1, minute: 1, minutes: 1, s: 1 / 60, sec: 1 / 60, seconde: 1 / 60, secondes: 1 / 60, second: 1 / 60, seconds: 1 / 60 },
+  { kg: 1, g: 0.001, lb: 0.45359237, lbs: 0.45359237 },
+];
+/** From one unit to another. Null when nothing leads there. */
+export function factor(from: string, to: string): number | null {
+  if (from === to) return 1;
+  const all = DIMENSIONS.find((d) => from in d && to in d);
+  return all ? all[from]! / all[to]! : null;
+}
 /** What the application reads by itself: its unit, how to sum up a day, what it is about, and whether each sport has its own. */
 export const MEASURES: Record<string, { unit: string; daily: "sum" | "mean" | "min" | "max" | "last"; area?: "food" | "body"; apart?: boolean }> = {
   duration: { unit: "min", daily: "sum" }, distance: { unit: "km", daily: "sum", apart: true }, climb: { unit: "m", daily: "sum", apart: true }, activity_heart_rate: { unit: "bpm", daily: "mean", apart: true },
