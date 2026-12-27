@@ -26,7 +26,7 @@ export interface LookBack {
 export async function lookBacks(store: Store): Promise<LookBack[]> {
   const today = await store.today();
   const written = (await store.documents({ activeOnly: true })).filter((d) => d.kind.toLowerCase() === "look_back");
-  const { first } = (await store.db.get<{ first: string | null }>("SELECT min(day) AS first FROM entry WHERE person_id = ? AND replaced_by IS NULL", store.personId))!;
+  const { first } = (await store.db.get<{ first: string | null }>("SELECT least((SELECT min(on_day) FROM moments(?) WHERE state = 'done' AND kind <> 'event'), (SELECT min(day) FROM value WHERE moment IS NULL AND source IS NOT NULL)) AS first", today))!;
   const history = first === null ? 0 : diffDays(first, today);
   return PERIODS.map((days) => {
     const doc = written.findLast((d) => covers(d) === days) ?? null;

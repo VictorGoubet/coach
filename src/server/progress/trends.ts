@@ -1,8 +1,9 @@
 import { type WatchKey } from "../../languages/index.ts";
+import { refOf } from "../data/labels.ts";
 import type { MeasureRow } from "../data/model.ts";
 import { type Bucket, type Reduction, UserError } from "../data/schemas.ts";
 import type { Store } from "../data/store.ts";
-import { DETAILS, HEALTH, type Nutrient, normal, nutrientOf, ofTheTape, watchKey } from "../data/vocabulary.ts";
+import { DETAILS, HEALTH, type Nutrient, nutrientOf, ofTheTape, watchKey } from "../data/vocabulary.ts";
 import { addDays, bucketStart, diffDays } from "../time.ts";
 import { named, stats, type StatsResult } from "./stats.ts";
 
@@ -11,7 +12,7 @@ export const FIELDS = ["sport", "nutrition", "health"] as const;
 
 /** A measure over a period, summed up the way its own data allows. */
 export interface Trend {
-  id: number;
+  id: string;
   key: WatchKey | null;
   field: (typeof FIELDS)[number];
   nutrient: Nutrient | null;
@@ -54,7 +55,7 @@ function howToSum(m: MeasureRow, days: number, span: number): Reduction {
   return m.daily === "max" && days < span * 0.6 ? "max" : m.daily === "min" ? "min" : "mean";
 }
 
-export const isFood = (m: MeasureRow) => nutrientOf(m) !== null || normal(m.domain ?? "") === "nutrition";
+export const isFood = (m: MeasureRow) => m.area === "food";
 
 /** Only told next to something that is no activity (a mood, a weight): it says how they are. */
 async function fieldsOf(store: Store): Promise<(m: MeasureRow) => Trend["field"]> {
@@ -95,28 +96,24 @@ async function compute(store: Store, m: MeasureRow, field: Trend["field"], days:
 export async function trends(store: Store, input: string | undefined, { type, wanted = () => true }: { type?: string | undefined; wanted?: (m: MeasureRow) => boolean } = {}): Promise<Trend[]> {
   const days = period(input);
   const today = await store.today();
-  const filled = await store.db.all<{ measure_id: number }>(
-    `SELECT v.measure_id FROM measure_value v LEFT JOIN entry e ON e.id = v.entry_id LEFT JOIN planned p ON p.id = v.planned_id
-     WHERE e.replaced_by IS NULL AND ${await store.trusted()} AND coalesce(e.day, p.end_day) BETWEEN ? AND ? ${type === undefined ? "" : "AND coalesce(e.type, p.type) = ?"}
-     GROUP BY v.measure_id HAVING count(DISTINCT coalesce(e.day, p.end_day)) >= 2`,
-    addDays(today, 1 - days), today, ...(type === undefined ? [] : [type]),
-  );
-  const worth = new Set(filled.map((r) => r.measure_id));
   const kept = (await store.measures()).filter((m) => {
     const key = watchKey(m);
-    return worth.has(m.id) && wanted(m) && key !== "all_out" && (!DETAILS.includes(key) || LISTED.includes(key));
+    return wanted(m) && (!DETAILS.includes(key) || LISTED.includes(key));
   });
   await store.gather(kept.map((m) => m.id), startOf(today, days));
   const fieldOf = await fieldsOf(store);
   const found: Trend[] = [];
   for (const m of kept) {
+    const noted = (await store.figures(m.id, addDays(today, 1 - days))).filter((r) => r.day <= today && (type === undefined || r.type === type));
+    if (new Set(noted.map((r) => r.day)).size < 2) continue;
     const { stats: _, ...one } = await compute(store, m, fieldOf(m), days, type);
     if (one.value !== null) found.push(one);
   }
-  return found.sort((a, b) => b.days - a.days || a.id - b.id);
+  const made = (id: string) => { const { measure, of } = refOf(id); return measure * 1e6 + (of ?? 0); };
+  return found.sort((a, b) => b.days - a.days || made(a.id) - made(b.id));
 }
 
-export async function trend(store: Store, id: number, input?: string, type?: string): Promise<Trend & { stats: StatsResult }> {
+export async function trend(store: Store, id: string, input?: string, type?: string): Promise<Trend & { stats: StatsResult }> {
   const m = (await store.measures()).find((x) => x.id === id);
   if (!m) throw new UserError(`Measure ${id} does not exist.`, 404);
   return compute(store, m, (await fieldsOf(store))(m), period(input), type);

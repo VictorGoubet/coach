@@ -1,5 +1,4 @@
 import type { Store } from "../data/store.ts";
-import { isNote } from "../data/vocabulary.ts";
 import { addDays, bucketStart, weekStart } from "../time.ts";
 import { takesPlace } from "../training/days.ts";
 
@@ -32,7 +31,7 @@ const FEW = 4;
 /** What was taken out of the plan was expected by nobody. */
 async function counted(store: Store, from: string, to?: string): Promise<Counted[]> {
   const today = await store.today();
-  const planned = (await store.planned(from, to ?? today)).filter((p) => p.end >= from && !isNote(p) && (to || p.end < today || p.state === "confirmed") && takesPlace(p) && (p.silence === "done" || (p.silence === "optional" && p.state === "confirmed")));
+  const planned = (await store.planned(from, to ?? today)).filter((p) => p.end >= from && p.kind !== "log" && (to || p.end < today || p.state === "confirmed") && takesPlace(p) && (p.silence === "done" || (p.silence === "optional" && p.state === "confirmed")));
   return [
     ...planned.map((p) => ({ day: p.end, type: p.type.toLowerCase(), planned: 1, done: p.state === "supposed" || p.state === "confirmed" ? 1 : 0, supposed: p.state === "supposed" ? 1 : 0 })),
     ...(await store.unplanned(from)).map((e) => ({ day: e.day, type: e.type.toLowerCase(), planned: 0, done: 1, supposed: 0 })),

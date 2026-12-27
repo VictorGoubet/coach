@@ -37,14 +37,22 @@ export function minutesOf(words: string): [number, number] | null {
   return low > 0 && low <= high ? [low, high] : null;
 }
 
-/** A duration in words is a planned figure when it can be read, and otherwise stays in the instructions. */
+/** "10 km", "8 à 10 km": from and to, in kilometres. */
+function kilometresOf(words: string): [number, number] | null {
+  const found = /^(?:(\d+(?:[.,]\d+)?) ?(?:km)? ?(?:-|–|a|to) ?)?(\d+(?:[.,]\d+)?) ?km$/.exec(normal(words));
+  const [low, high] = [found?.[1] ?? found?.[2], found?.[2]].map((n) => Number(n?.replace(",", "."))) as [number, number];
+  return low > 0 && low <= high ? [low, high] : null;
+}
+
+/** How long in words is a planned figure when it can be read, in time or in distance, and otherwise stays in the instructions. */
 export function durationOf(c: Fresh, names: Names, words: string | null | undefined): { figure: Row | null; words: string | null } {
   if (!words) return { figure: null, words: null };
-  const span = minutesOf(words);
-  if (!span) return { figure: null, words };
-  const measure = c.coded("measure", "duration") ?? c.label("measure", c.words.watch.measures.duration, { code: "duration", unit: "min", daily: "sum" });
-  const times = factor("min", measure.unit!) ?? 1;
-  const [low, high] = span.map((x) => x * times) as [number, number];
+  const [span, far] = [minutesOf(words), kilometresOf(words)];
+  const [code, unit, read] = span ? (["duration", "min", span] as const) : (["distance", "km", far] as const);
+  if (!read) return { figure: null, words };
+  const measure = c.coded("measure", code) ?? c.label("measure", c.words.watch.measures[code], { code, unit, daily: "sum", card: span ? {} : { apart: true } });
+  const times = factor(unit, measure.unit!) ?? 1;
+  const [low, high] = read.map((x) => x * times) as [number, number];
   return { figure: { measure: measure.id, of: null, value: (low + high) / 2, low: low < high ? low : null, high: low < high ? high : null, trust: "planned" }, words: null };
 }
 
@@ -119,7 +127,7 @@ export function program(c: Fresh, names: Names): { inForce: (title: string, day:
       if (!now.has(key)) {
         close(routine, day, save);
         if (why) c.rows.routine[routine.id - 1]!.why = why;
-          open.delete(key);
+        open.delete(key);
       }
     const row: Row = {
       topic: c.own("topic", "program").id, title: spec.title, key: normal(spec.title), text: wordsOf(c, spec), recall: "session",

@@ -1,5 +1,6 @@
 # Personal data: never in git
 data/
+!src/server/data/
 .coach/
 *.tar.gz*
 .env*

@@ -1,7 +1,8 @@
 import { LANGUAGES } from "../../languages/index.ts";
 import type { MeasureRow, NamedValue } from "../data/model.ts";
 import { type Correction, type Exercise, UserError } from "../data/schemas.ts";
-import { type Store, BELIEVED } from "../data/store.ts";
+import type { Store } from "../data/store.ts";
+import { believed } from "../data/schema.ts";
 import { DETAILS, watchKey } from "../data/vocabulary.ts";
 import { watchMeasure } from "../sources/watch.ts";
 import { type Card, cards, cardOf, muscleKey } from "./cards.ts";
@@ -49,7 +50,7 @@ export async function correctExercises(store: Store, corrections: Correction[], 
 
 async function rowsOf(store: Store, entry: number): Promise<Row[]> {
   const measures = new Map((await store.measures()).map((m) => [m.id, m]));
-  const rows = await store.db.all<{ id: number; measure_id: number; value: number }>(`SELECT v.id, v.measure_id, v.value FROM measure_value v WHERE v.entry_id = ? AND ${BELIEVED} ORDER BY v.id`, entry);
+  const rows = await store.db.all<{ id: number; measure_id: number; value: number }>(`SELECT v.id, v.measure_id, v.value FROM measure_value v WHERE v.entry_id = ? AND ${believed("v")} ORDER BY v.id`, entry);
   return rows.map((r) => ({ id: r.id, value: r.value, measure: measures.get(r.measure_id)! }));
 }
 const about = (rows: Row[], figure: ExerciseFigure, subject?: string) =>

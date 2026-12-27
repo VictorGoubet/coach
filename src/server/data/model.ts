@@ -1,5 +1,6 @@
 import type { Language, WatchKey } from "../../languages/index.ts";
 import type { Figure } from "../page/layout.ts";
+import type { Area, Kind } from "./labels.ts";
 import type { BodyShape, Choice, Exercise, ProgramSpec, Reduction } from "./schemas.ts";
 
 export type Author = "coach" | "person";
@@ -22,7 +23,7 @@ export interface Person {
   /** Where each subject of the first meeting stands. Null when it never began. */
   meeting: Partial<Record<Topic, "done" | "skipped">> | null;
   /** What they want, the most important first, with what tells whether it comes. */
-  goals: { title: string; measures: { id: number; better: "up" | "down" | null }[]; /** The loads of the program tell it too. */ strength: boolean }[];
+  goals: { title: string; /** Why, in their words. */ text: string; measures: { id: string; better: "up" | "down" | null }[]; /** The loads of the program tell it too. */ strength: boolean }[];
 }
 /** The subjects of the first meeting, in the order they are talked about. */
 export const TOPICS = ["you", "sport", "goal", "health", "week", "food", "recovery", "together"] as const;
@@ -46,7 +47,6 @@ export interface Target {
   max: number | null;
   per: "day" | "week" | "month" | null;
   by: string | null;
-  start_value: number | null;
   start_day: string;
 }
 /** Where a note shows. */
@@ -84,18 +84,22 @@ export interface Pain {
   levels: { day: string; level: number }[];
 }
 export interface MeasureRow {
-  id: number;
+  /** Of the measure, then of what it is about. */
+  id: string;
+  /** The word the application knows it by. */
+  code: string | null;
   name: string;
   subject: string | null;
   unit: string;
   description: string;
   aliases: string[];
   daily: Reduction;
-  domain: string | null;
+  area: Area | null;
+  /** The muscle an exercise works most. */
   part: string | null;
 }
 export interface NamedValue {
-  measure_id: number;
+  measure_id: string;
   name: string;
   subject: string | null;
   unit: string;
@@ -111,6 +115,8 @@ export interface Planned {
   id: number;
   title: string;
   type: string;
+  /** What its type is: a session, a meal, or the rest of a day. */
+  kind: Kind;
   start: string;
   end: string;
   time: string | null;
@@ -140,17 +146,17 @@ export interface Planned {
 export interface Entry {
   id: number;
   type: string;
+  /** What its type is: a session, a meal, or the rest of a day. */
+  kind: Kind;
   title: string;
   day: string;
   end_day: string | null;
   time: string | null;
   text: string;
-  data: Record<string, unknown>;
   estimated: boolean;
   planned_id: number | null;
-  replaced_by: number | null;
-  /** Filled by a source, not told: the figures of a day, an activity, or an activity still to match with what was told or planned. */
-  auto: "day" | "activity" | "waiting" | null;
+  /** From a source, and the coach did not look at it yet: an activity, or one that could be several of those planned. */
+  auto: "activity" | "waiting" | null;
   measures: NamedValue[];
 }
 export interface Doc {
@@ -172,9 +178,21 @@ export interface Message {
   id: number;
   at: string;
   session: string;
-  source: "person" | "scheduled" | "watch";
+  source: "person" | "scheduled";
   text: string;
   state: "pending" | "handled" | "nothing";
+}
+/** What a source gave and the coach still has to look at, with everything it measured. */
+export interface Unsorted {
+  moment: number;
+  day: string;
+  text: string;
+}
+/** The figures of a day that belong to nothing they did. */
+export interface WatchedDay {
+  day: string;
+  text: string;
+  measures: NamedValue[];
 }
 export interface Photo {
   id: number;

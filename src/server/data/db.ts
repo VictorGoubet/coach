@@ -1,6 +1,7 @@
 import type { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
-import { BEFORE as SCHEMA } from "../before/tables.ts";
+import { type Run, upgrade } from "../before/upgrade.ts";
+import { SCHEMA } from "./schema.ts";
 
 export type Value = string | number | boolean | null | Uint8Array;
 
@@ -51,6 +52,15 @@ export class Db {
   }
 }
 
+/** Brings a database to the tables of today, one server at a time. */
+async function prepare(db: Db, run: Run): Promise<void> {
+  await db.transaction(async () => {
+    await db.all("SELECT pg_advisory_xact_lock(4213, 0)");
+    await upgrade(db, run);
+    await run(SCHEMA);
+  });
+}
+
 /** Lends a connection for the time of some work. */
 export interface Database {
   use<T>(work: (db: Db) => Promise<T>): Promise<T>;
@@ -62,10 +72,10 @@ export function postgres(url: string, onPool: (pool: pg.Pool) => void = () => {}
   pool.on("error", (error) => console.warn(JSON.stringify({ level: "warn", message: "idle connection lost", error: error.message })));
   onPool(pool);
   let ready: Promise<void> | undefined;
-  const prepare = async () => {
+  const start = async () => {
     const client = await pool.connect();
     try {
-      await client.query(`BEGIN; SELECT pg_advisory_xact_lock(4213, 0); ${SCHEMA} COMMIT;`);
+      await prepare(new Db(client), (script) => client.query(script));
       client.release();
     } catch (error) {
       client.release(true);
@@ -74,7 +84,7 @@ export function postgres(url: string, onPool: (pool: pg.Pool) => void = () => {}
   };
   return {
     async use(work) {
-      ready ??= prepare();
+      ready ??= start();
       await ready.catch((error: unknown) => {
         ready = undefined;
         throw error;
@@ -96,7 +106,7 @@ export function postgres(url: string, onPool: (pool: pg.Pool) => void = () => {}
 
 /** Postgres inside the process, for tests and local use. It has a single connection, so work takes turns. */
 export async function embedded(postgresLite: PGlite): Promise<Database> {
-  await postgresLite.exec(SCHEMA);
+  await prepare(new Db(postgresLite), (script) => postgresLite.exec(script));
   let last: Promise<unknown> = Promise.resolve();
   return {
     use(work) {

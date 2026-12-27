@@ -9,7 +9,7 @@ import {
 } from "./norms.ts";
 import { type GirthKey, type Tape, tapeOf } from "./girths.ts";
 import { type Effort, staminaOf } from "./stamina.ts";
-import { LOOKS_BACK, currentValue, named, stats } from "./stats.ts";
+import { LOOKS_BACK, currentValue, named, startOf, stats } from "./stats.ts";
 import { strengthOf } from "./strength.ts";
 import { type Trend, trends } from "./trends.ts";
 
@@ -140,8 +140,10 @@ async function goals(store: Store, wanted: (target: Target) => boolean = () => t
   const found: Goal[] = [];
   const today = await store.today();
   const targets = (await store.targets()).filter(wanted);
-  await store.gather(targets.map((x) => x.measure.id), addDays(today, -LOOKS_BACK));
-  for (const { measure: m, value, max, per, by, start_value: start } of targets) {
+  await store.gather(targets.map((x) => x.measure.id), addDays(targets[0]?.start_day ?? today, -LOOKS_BACK));
+  for (const target of targets) {
+    const { measure: m, value, max, per, by } = target;
+    const start = await startOf(store, target);
     const now = await currentValue(store, m, per);
     const since = bucketStart(today, per ?? "day");
     const so_far = m.daily === "sum" && per && per !== "day" ? ((await stats(store, { ...named(m), agg: "sum", from: since })).value ?? 0) : null;
@@ -292,10 +294,10 @@ export function discretion({ born, body }: Pick<Person, "born" | "body">, today:
 }
 
 /** Where the person wants to go: in words, and as figures. A rhythm to keep is only a means. */
-export async function goalsOf(store: Store): Promise<{ aim: Doc | null; goals: Goal[] }> {
+export async function goalsOf(store: Store): Promise<{ words: { title: string; text: string }[]; goals: Goal[] }> {
   const { quiet } = discretion(await store.person(), await store.today());
-  const aim = (await store.documents({ activeOnly: true })).filter((d) => d.kind.toLowerCase() === "goal").at(-1) ?? null;
-  return { aim, goals: (await goals(store, (x) => x.per === null)).filter((g) => !quiet || !OF_THE_BODY.includes(g.key)) };
+  const words = (await store.person()).goals.filter((g) => g.text).map(({ title, text }) => ({ title, text }));
+  return { words, goals: (await goals(store, (x) => x.per === null)).filter((g) => !quiet || !OF_THE_BODY.includes(g.key)) };
 }
 
 /** Where the person is: their body, their level for their age, and what the coach says of it. */

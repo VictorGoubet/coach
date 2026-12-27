@@ -6,7 +6,7 @@ import { addDays, diffDays } from "../time.ts";
 import { known } from "../training/cards.ts";
 import { optionsOf } from "../training/names.ts";
 import { OF_THE_BODY, discretion } from "./profile.ts";
-import { LOOKS_BACK, currentValue, lineThrough, named, stats } from "./stats.ts";
+import { LOOKS_BACK, currentValue, lineThrough, named, startOf, stats } from "./stats.ts";
 import { MOST_REPS, oneRep } from "./strength.ts";
 
 /** Whether the work was done, and whether it did anything: one does not go without the other. */
@@ -93,11 +93,13 @@ async function pointsOf(store: Store, m: MeasureRow): Promise<{ points: Point[];
 }
 
 /** A rhythm to keep is work. What gets closer to a figure is a result. */
-async function toward(store: Store, { measure: m, value, max, start_value: start }: Target): Promise<Result | null> {
+async function toward(store: Store, target: Target): Promise<Result | null> {
+  const { measure: m, value, max } = target;
   const { points, guessed } = await pointsOf(store, m);
   const moved = move(points, LEAST[watchKey(m)!]);
-  const now = await currentValue(store, m, null, true);
+  const now = await currentValue(store, m, null, { checked: true });
   if (now === null) return null;
+  const start = await startOf(store, target);
   const [low, high] = [Math.min(value, max ?? value), Math.max(value, max ?? value)];
   const reached = max !== null ? now >= low && now <= high : start !== null && start !== value ? (value > start ? now >= value : now <= value) : Math.abs(now - value) <= Math.abs(value) * 0.01;
   if (!moved && !reached) return null;
@@ -149,7 +151,7 @@ async function resultsOf(store: Store): Promise<Pick<Direction, "results" | "goa
   const { quiet } = discretion(person, await store.today());
   const measures = (await store.measures()).filter((m) => !(quiet && OF_THE_BODY.includes(watchKey(m))));
   const targets = (await store.targets()).filter((x) => x.per === null);
-  const seen = new Set<number>();
+  const seen = new Set<string>();
   const vo2 = measures.find((m) => watchKey(m) === "vo2_max");
   await store.gather([...new Set([...person.goals.flatMap((g) => g.measures.map((x) => x.id)), ...targets.map((x) => x.measure.id), ...(vo2 ? [vo2.id] : [])])], addDays(await store.today(), -LOOKS_BACK));
   const resultOf = async (m: MeasureRow, better: Person["goals"][number]["measures"][number]["better"]) => {

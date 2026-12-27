@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
+import type { WatchKey } from "../../languages/index.ts";
 import type { Row } from "../data/load.ts";
-import { isMeal, normal, undecided } from "../data/vocabulary.ts";
+import { DETAILS, isMeal, normal, undecided } from "../data/vocabulary.ts";
 import { same } from "../training/names.ts";
 import { weekStart } from "../time.ts";
 import type { Fresh, Was } from "./fresh.ts";
@@ -67,7 +68,7 @@ export function journal(c: Fresh, names: Names): Journal {
     }
     return { value: rows, tag };
   }
-  const trustOf = (e: OldEntry) => (v: OldValue) => (v.guessed ? "guessed" : e.estimated ? "estimated" : (e.auto || e.uid) && v.guessed === null ? "measured" : "told");
+  const trustOf = (e: OldEntry) => (v: OldValue) => (v.guessed ? "guessed" : e.auto && !DETAILS.includes(refs(v).measure.code as WatchKey) ? "measured" : e.estimated ? "estimated" : e.uid && v.guessed === null ? "measured" : "told");
   const put = (owner: Row, { value, tag }: { value: Row[]; tag: number[] }) => {
     for (const v of value) c.add("value", { moment: null, routine: null, day: null, ...v, ...owner });
     for (const label of new Set(tag)) c.rows.tag.push({ label, moment: owner.moment, note: null });
@@ -93,25 +94,25 @@ export function journal(c: Fresh, names: Names): Journal {
     const e = told(p);
     const routine = inForce(p.instead_of ?? p.title, p.start_day);
     const agreed = routine?.session;
-    const undone = p.said === "not_done" || p.said === "cancelled";
     const status = p.said === "not_done" ? "missed" : p.said === "cancelled" ? "cancelled" : e || p.said === "confirmed" ? "done" : "planned";
     const own = p.content !== "" || p.exercises.length > 0;
     const planned = names.type(p.type, { silence: p.silence });
     const done = e && names.type(e.type, e);
     const type = done?.kind === planned.kind ? done : planned;
-    const name = e && !e.auto && !undone ? e.title : p.title;
     // The session of the program as it is, unless it says something else or holds something else.
-    const asIs = agreed !== undefined && !p.instead_of && normal(name) === normal(agreed.title) && !(own && !p.exercises.length && agreed.exercises?.length);
+    const asIs = agreed !== undefined && !p.instead_of && normal(p.title) === normal(agreed.title) && !(own && !p.exercises.length && agreed.exercises?.length);
     const follows = !asIs && agreed !== undefined && !p.instead_of && !undecided(p);
     const content = own ? p.content : follows ? (agreed.content ?? "") : "";
     const exercises = own ? p.exercises : follows ? (agreed.exercises ?? []) : [];
     const ahead = status === "planned" && p.end_day >= today;
     const { figure, words } = durationOf(c, names, p.duration);
     const how = howOf(asIs && content === (agreed.content ?? "") ? "" : content, figure && !ahead ? p.duration : words);
+    // What answers a session goes by its name: another title said something more.
+    const text = e ? [!e.auto && normal(e.title) !== normal(p.title) && e.title, e.text].filter(Boolean).join("\n") : "";
     const moment = c.add("moment", {
-      type: type.id, routine: routine?.id ?? null, slot: slots.get(p.id) ?? null, title: asIs ? null : name, start_day: p.start_day, end_day: p.end_day,
+      type: type.id, routine: routine?.id ?? null, slot: slots.get(p.id) ?? null, planned: true, title: asIs ? null : p.title, start_day: p.start_day, end_day: p.end_day,
       done_on: e && e.day !== p.end_day ? e.day : null, time: e?.time ?? p.time, status, optional: p.silence === "optional",
-      aim: p.aim ?? (follows ? (agreed.aim ?? null) : null), how: how || null, text: e?.text ?? "", why: p.why,
+      aim: p.aim ?? (follows ? (agreed.aim ?? null) : null), how: how || null, text, why: p.why,
     });
     if (exercises.length && !(asIs && isDeepStrictEqual(exercises, agreed.exercises))) for (const step of stepsOf(names, exercises)) c.add("step", { routine: null, moment, ...step });
     // What another answer already gives is not expected again.
@@ -136,7 +137,7 @@ export function journal(c: Fresh, names: Names): Journal {
     for (const [i, o] of p.choices.entries()) {
       const { figure, words } = durationOf(c, names, o.duration);
       const moment = c.add("moment", {
-        type: o.rest ? c.own("activity", "rest", { area: "sport" }).id : type, routine: routine?.id ?? null, title: o.title, start_day: p.start_day, end_day: p.end_day, time: p.time,
+        planned: true, type: o.rest ? c.own("activity", "rest", { area: "sport" }).id : type, routine: routine?.id ?? null, title: o.title, start_day: p.start_day, end_day: p.end_day, time: p.time,
         status: p.chosen === null ? "planned" : p.chosen === i + 1 ? "done" : "cancelled", aim: o.aim ?? null, how: howOf(o.content, words) || null, one_of: head, condition: o.if,
       });
       for (const step of stepsOf(names, o.exercises ?? [])) c.add("step", { routine: null, moment, ...step });

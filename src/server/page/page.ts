@@ -6,7 +6,6 @@ import { type SourceStatus, sourceStatus } from "../sources/index.ts";
 import { addDays, weekStart } from "../time.ts";
 import { type Noted, noted } from "../training/done.ts";
 import { type WeekItem, week } from "../training/session.ts";
-import { type ShownView, views } from "./views.ts";
 
 export interface PageData {
   /** Nobody has talked to the coach yet. */
@@ -23,8 +22,6 @@ export interface PageData {
   /** Something was done today already. */
   active_today: boolean;
   sources: SourceStatus[];
-  /** What the coach adds to Today. Figures are in Stats. */
-  views: ShownView[];
   last_backup: string | null;
 }
 
@@ -52,7 +49,6 @@ export async function page(store: Store): Promise<PageData> {
     events: (await store.events()).filter((e) => (e.end ?? "9999") >= monday && e.start <= addDays(monday, 6)),
     active_today: (await store.activeDays(today, today)).length > 0,
     sources: await sourceStatus(store.db),
-    views: await views(store),
     last_backup: await store.lastBackup(),
   };
 }

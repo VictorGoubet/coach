@@ -1,4 +1,4 @@
-import { type Store, BELIEVED, COUNTS } from "../data/store.ts";
+import type { Store, Told } from "../data/store.ts";
 import { watchKey } from "../data/vocabulary.ts";
 import { addDays, diffDays } from "../time.ts";
 import { type Step, known } from "../training/cards.ts";
@@ -15,18 +15,15 @@ export async function signals(store: Store): Promise<string[]> {
   const measures = await store.measures();
   const found: string[] = [];
 
-  const muscles = new Map(measures.filter((m) => m.subject !== null && watchKey(m) === FIGURES.muscle.key).map((m) => [m.id, m.subject!]));
-  if (muscles.size) {
-    const rows = await store.db.all<{ measure_id: number; day: string; total: number; guessed: boolean }>(
-      `SELECT v.measure_id, min(e.day) AS day, sum(v.value) AS total, bool_or(coalesce(v.guessed, false)) AS guessed FROM measure_value v JOIN entry e ON e.id = v.entry_id
-       WHERE e.person_id = ? AND ${COUNTS} AND ${BELIEVED} AND e.day > ? AND v.measure_id IN (${[...muscles].map(() => "?").join(", ")}) GROUP BY v.measure_id`,
-      store.personId, addDays(today, -7 * WEEKS), ...muscles.keys(),
-    );
-    if (rows.length) {
-      const first = rows.map((r) => r.day).sort()[0]!;
-      const weeks = Math.min(WEEKS, Math.max(1, Math.ceil((diffDays(first, today) + 1) / 7)));
-      found.push(`Sets done per muscle and week, over ${weeks} week${weeks > 1 ? "s" : ""}, ${rows.some((r) => r.guessed) ? "partly from the watch" : "from what they told"}, only in the sessions whose exercises were noted, so too low when some were not: ${listed(new Map(rows.map((r) => [muscles.get(r.measure_id)!, Number(r.total) / weeks])))}.`);
-    }
+  const muscles = measures.filter((m) => m.subject !== null && watchKey(m) === FIGURES.muscle.key);
+  const sets: { muscle: string; done: Told[] }[] = [];
+  for (const m of muscles) sets.push({ muscle: m.subject!, done: (await store.figures(m.id, addDays(today, 1 - 7 * WEEKS))).filter((r) => !r.planned) });
+  const worked = sets.filter((x) => x.done.length);
+  if (worked.length) {
+    const all = worked.flatMap((x) => x.done);
+    const first = all.map((r) => r.day).sort()[0]!;
+    const weeks = Math.min(WEEKS, Math.max(1, Math.ceil((diffDays(first, today) + 1) / 7)));
+    found.push(`Sets done per muscle and week, over ${weeks} week${weeks > 1 ? "s" : ""}, ${all.some((r) => r.guessed) ? "partly from the watch" : "from what they told"}, only in the sessions whose exercises were noted, so too low when some were not: ${listed(new Map(worked.map((x) => [x.muscle, x.done.reduce((sum, r) => sum + r.value, 0) / weeks])))}.`);
   }
 
   const sessions = await store.agreedSessions();
@@ -55,15 +52,11 @@ export async function signals(store: Store): Promise<string[]> {
   if (above.size) found.push(`Lifted more than the program says, so suggest to update it: ${[...above.values()].map((o) => `${o.name} (${o.last!.load} kg on ${o.last!.day}, ${ends(o.load!).filter((x, i, all) => all.indexOf(x) === i).join(" to ")} in the program)`).join(", ")}.`);
   if (ready.size) found.push(`At the top of their repetitions last time, so ready for the smallest step up: ${[...ready.values()].map((o) => `${o.name} (${o.last!.reps} at ${o.last!.load} kg on ${o.last!.day})`).join(", ")}.`);
 
-  const distances = measures.filter((m) => watchKey(m) === "distance").map((m) => m.id);
-  if (distances.length) {
-    const rows = await store.db.all<{ type: string; day: string; value: number; unit: string }>(
-      `SELECT DISTINCT ON (e.type) e.type, e.day, v.value, m.unit FROM measure_value v JOIN entry e ON e.id = v.entry_id JOIN measure m ON m.id = v.measure_id
-       WHERE e.person_id = ? AND ${COUNTS} AND e.day > ? AND v.measure_id IN (${distances.map(() => "?").join(", ")}) ORDER BY e.type, v.value DESC`,
-      store.personId, addDays(today, -30), ...distances,
-    );
-    if (rows.length) found.push(`Longest in the last 30 days: ${rows.map((r) => `${r.type} ${round(r.value * 5) / 5} ${r.unit} (${r.day})`).join(", ")}.`);
-  }
+  const longest = new Map<string, { day: string; value: number; unit: string }>();
+  for (const m of measures.filter((x) => watchKey(x) === "distance"))
+    for (const { type, day, value, planned } of await store.figures(m.id, addDays(today, -29)))
+      if (type !== null && !planned && value > (longest.get(type)?.value ?? 0)) longest.set(type, { day, value, unit: m.unit });
+  if (longest.size) found.push(`Longest in the last 30 days: ${[...longest].sort(([x], [y]) => x.localeCompare(y)).map(([type, r]) => `${type} ${round(r.value * 5) / 5} ${r.unit} (${r.day})`).join(", ")}.`);
   const burned = await energyOf(store, measures);
   if (burned) found.push(describeEnergy(burned));
   return found;

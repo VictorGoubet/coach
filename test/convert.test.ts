@@ -16,7 +16,7 @@ test("a planned session and what was told of it are one moment", () => {
     measure_value: [{ measure_id: 2, planned_id: 1, value: 40 }, { measure_id: 1, entry_id: 1, value: 7 }],
   }));
   const m = c.one("moment");
-  assert.deepEqual([m.title, m.status, m.text, m.why, m.time, m.start_day, m.done_on], ["Footing au parc", "done", "Facile.", "Genou fragile", "18:00", "2027-01-04", null]);
+  assert.deepEqual([m.title, m.planned, m.status, m.text, m.why, m.time, m.start_day, m.done_on], ["Footing", true, "done", "Footing au parc\nFacile.", "Genou fragile", "18:00", "2027-01-04", null]);
   assert.deepEqual(c.figures({ trust: "planned" }), ["durée = 40"]);
   assert.deepEqual(c.figures({ trust: "told" }), ["distance = 7"]);
   assert.equal(c.label("activity", "course à pied").code, "running");
@@ -30,7 +30,7 @@ test("two answers to one planned session are two moments, and nothing counts twi
     entry: [{ type: "vélo", title: "Aller", day: "2027-01-02", planned_id: 1 }, { type: "vélo", title: "Retour", day: "2027-01-03", planned_id: 1 }],
     measure_value: [{ measure_id: 2, planned_id: 1, value: 90 }, { measure_id: 2, entry_id: 2, value: 50 }],
   }));
-  assert.deepEqual(c.all("moment").map((m) => [m.title, m.end_day, m.done_on, m.status]), [["Aller", "2027-01-03", "2027-01-02", "done"], ["Retour", "2027-01-03", null, "done"]]);
+  assert.deepEqual(c.all("moment").map((m) => [m.title, m.planned === true, m.end_day, m.done_on, m.status]), [["Vélo", true, "2027-01-03", "2027-01-02", "done"], ["Retour", false, "2027-01-03", null, "done"]]);
   assert.deepEqual(c.figures(), ["durée = 50"]);
   assert.deepEqual(c.wrong, []);
 });
@@ -38,7 +38,7 @@ test("two answers to one planned session are two moments, and nothing counts twi
 test("a session not done keeps what was said of it, unless figures say it took place after all", () => {
   const planned = [{ title: "Natation", type: "natation", start_day: "2027-01-04", end_day: "2027-01-04", said: "not_done" }];
   const missed = converted(copyOf({ measure: [TIME], planned, entry: [{ type: "note", title: "Trop fatigué", day: "2027-01-04", planned_id: 1, text: "Une autre fois." }] }));
-  assert.deepEqual([missed.one("moment").title, missed.one("moment").status, missed.one("moment").text], ["Natation", "missed", "Une autre fois."]);
+  assert.deepEqual([missed.one("moment").title, missed.one("moment").status, missed.one("moment").text], ["Natation", "missed", "Trop fatigué\nUne autre fois."]);
   const swum = converted(copyOf({ measure: [TIME], planned, entry: [{ type: "natation", title: "Au lac", day: "2027-01-04", planned_id: 1 }], measure_value: [{ measure_id: 2, entry_id: 1, value: 20 }] }));
   assert.deepEqual(swum.all("moment").map((m) => m.status), ["done", "missed"]);
 });
@@ -145,6 +145,15 @@ test("goals, targets and the words of a goal are together", () => {
   assert.deepEqual(c.figures({ measure: c.label("measure", "taille debout").id }), ["taille debout = 172"]);
 });
 
+test("goals only in words keep the targets they came with", () => {
+  const c = converted(copyOf({
+    measure: [{ id: 1, name: "poids", unit: "kg", daily: "mean" }, { id: 2, name: "calories", unit: "kcal" }],
+    target: [{ measure_id: 1, value: 60 }, { measure_id: 2, value: 1800, per: "day" }],
+    document: [{ kind: "goal", title: "Grimper léger" }], document_version: [{ document_id: 1, body: "Me sentir légère." }],
+  }));
+  assert.deepEqual([c.one("goal").title, c.one("goal").text, c.all("target").map((t) => t.goal)], ["Grimper léger", "Me sentir légère.", [1, null]]);
+});
+
 test("how long a session lasts, in words, is what it is planned to last", () => {
   assert.deepEqual(["45 min", "1 h", "1h15", "1 h 15 min", "45 à 60 min", "1-2 h", "1h30-2h", "environ 40 min", "30 minutes", "1,5 h"].map((w) => minutesOf(w)), [[45, 45], [60, 60], [75, 75], [75, 75], [45, 60], [60, 120], [90, 120], [40, 40], [30, 30], [90, 90]]);
   assert.deepEqual(["selon la forme", "45", "3 x 20 min", "10 km"].map((w) => minutesOf(w)), [null, null, null, null]);
@@ -153,10 +162,11 @@ test("how long a session lasts, in words, is what it is planned to last", () => 
       { title: "Renfo", type: "renforcement", start_day: TODAY, end_day: TODAY, duration: "20 à 30 min", content: "Gainage" },
       { title: "Renfo", type: "renforcement", start_day: "2027-01-04", end_day: "2027-01-04", duration: "20 min", content: "Gainage" },
       { title: "Marche", type: "marche", start_day: "2027-01-07", end_day: "2027-01-07", duration: "selon la forme" },
+      { title: "Sortie", type: "course à pied", start_day: "2027-01-08", end_day: "2027-01-08", duration: "8 à 10 km" },
     ],
   }));
-  assert.deepEqual(c.figures(), ["durée = 25 [20, 30]"]);
-  assert.deepEqual(c.all("moment").map((m) => m.how), ["Gainage", "20 min\n\nGainage", "selon la forme"]);
+  assert.deepEqual(c.figures(), ["durée = 25 [20, 30]", "distance = 9 [8, 10]"]);
+  assert.deepEqual(c.all("moment").map((m) => m.how), ["Gainage", "20 min\n\nGainage", "selon la forme", null]);
 });
 
 test("what life brought: when it ends, what it changes, how they feel, and which notes it belongs to", () => {
@@ -291,7 +301,7 @@ test("what a watch gave comes once: filed, waiting, or erased", () => {
       { type: "running", title: "Course", day: "2027-01-05", uid: uid(2), auto: "waiting", data: { source: "garmin", id: 2, kind: "running" } },
       { type: "watch", title: "Watch", day: "2027-01-05", uid: "garmin-day-2027-01-05", auto: "day", text: "Bonne nuit", data: { hashes: { sleep: "x" } } },
     ],
-    measure_value: [{ measure_id: 1, entry_id: 1, value: 10 }, { measure_id: 1, entry_id: 2, value: 10.2, guessed: false }, { measure_id: 1, entry_id: 3, value: 5 }, { measure_id: 2, entry_id: 4, value: 8000 }],
+    measure_value: [{ measure_id: 1, entry_id: 1, value: 10 }, { measure_id: 1, entry_id: 2, value: 10.2, guessed: false }, { measure_id: 1, entry_id: 3, value: 5, guessed: false }, { measure_id: 2, entry_id: 4, value: 8000 }],
     source_seen: [uid(1), uid(3), "measure-poids"].map((u) => ({ uid: u })),
   }));
   assert.deepEqual(c.all("moment").map((m) => [m.title, m.status]), [["Sortie longue", "done"], ["Course", "unsorted"]]);

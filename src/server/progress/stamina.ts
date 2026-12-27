@@ -1,8 +1,6 @@
 import type { WatchKey } from "../../languages/index.ts";
-import type { MeasureRow } from "../data/model.ts";
 import { UserError } from "../data/schemas.ts";
-import { COUNTS, type Store } from "../data/store.ts";
-import { watchKey } from "../data/vocabulary.ts";
+import type { Store } from "../data/store.ts";
 import { addDays } from "../time.ts";
 import { STAMINA_BEST, STAMINA_FLOOR } from "./norms.ts";
 
@@ -18,7 +16,7 @@ const EASY = 6;
 /** Next to the hardest hearts of the year: below, more was left. */
 const HARD = 0.87;
 
-const FIGURES = ["distance", "duration", "climb", "activity_heart_rate", "felt_effort", "all_out"] as const satisfies WatchKey[];
+const FIGURES = ["distance", "duration", "climb", "activity_heart_rate", "felt_effort"] as const satisfies WatchKey[];
 
 export interface Effort {
   entry: number;
@@ -51,30 +49,26 @@ function fading(short: Effort, long: Effort): number {
 /** The share of the speed of one hour that is left over two, in percent. */
 const kept = (loss: number) => (100 * (1 - loss * Math.log(120 / SHORT))) / (1 - loss * Math.log(60 / SHORT));
 
-/** Every outing of the year with a distance and a time. What the coach wrote keeps what the watch had given. */
+/** Every outing of the year with a distance and a time. */
 async function outings(store: Store): Promise<Effort[]> {
   const units: Partial<Record<WatchKey, string>> = { distance: "km", duration: "min", climb: "m" };
-  const keys = new Map((await store.measures()).flatMap((m: MeasureRow) => {
-    const key = FIGURES.find((k) => k === watchKey(m));
-    return key && (units[key] ?? m.unit) === m.unit ? [[m.id, key] as const] : [];
-  }));
-  if (!keys.size) return [];
-  const rows = await store.db.all<{ id: number; type: string; title: string; day: string; data: { source?: string; id?: string }; measure_id: number; value: number }>(
-    `WITH RECURSIVE past(id, source, depth) AS (
-       SELECT e.id, e.id, 0 FROM entry e WHERE e.person_id = ? AND ${COUNTS} AND e.auto IS DISTINCT FROM 'day' AND e.day >= ?
-       UNION ALL SELECT p.id, o.id, p.depth + 1 FROM past p JOIN entry o ON o.replaced_by = p.source)
-     SELECT e.id, e.type, e.title, e.day, o.data, v.measure_id, max(v.value) AS value
-     FROM past p JOIN entry e ON e.id = p.id JOIN entry o ON o.id = p.source JOIN measure_value v ON v.entry_id = p.source AND v.measure_id IN (${[...keys.keys()].join(", ")})
-     GROUP BY e.id, o.id, p.depth, v.measure_id ORDER BY e.id, p.depth`,
-    store.personId, addDays(await store.today(), -DAYS),
+  const labels = await store.labels();
+  const measures = new Map(FIGURES.flatMap((key) => { const m = labels.coded("measure", key); return m && (units[key] ?? m.unit) === m.unit ? [[m.id, key] as const] : []; }));
+  if (!measures.size) return [];
+  const rows = await store.db.all<{ id: number; type: string; title: string; day: string; data: { source?: string; id?: string } | null; full: boolean | null; measure: number; value: number }>(
+    `SELECT s.id, l.name AS type, s.name AS title, s.on_day AS day, v.measure, max(v.value) AS value,
+       (SELECT data FROM seen WHERE moment = s.id AND data->>'id' IS NOT NULL ORDER BY uid LIMIT 1) AS data,
+       (SELECT bool_or(e.code = 'full') FROM tag t JOIN label e ON e.id = t.label AND e.kind = 'effort' WHERE t.moment = s.id) AS full
+     FROM moments(?) s JOIN label l ON l.id = s.type JOIN value v ON v.moment = s.id AND v.trust <> 'planned' AND v.measure IN (${[...measures.keys()].join(", ")})
+     WHERE s.kind <> 'event' AND s.state = 'done' AND s.on_day >= ? GROUP BY s.id, l.name, s.name, s.on_day, v.measure ORDER BY s.id`,
+    await store.today(), addDays(await store.today(), -DAYS),
   );
   return [...Map.groupBy(rows, (r) => r.id).values()].flatMap((own) => {
-    const { id: entry, type, title, day } = own[0]!;
-    const value = (key: WatchKey) => own.find((r) => keys.get(r.measure_id) === key)?.value ?? null;
-    const [km, minutes, full] = [value("distance"), value("duration"), value("all_out")];
-    const from = own.find((r) => r.data.source && r.data.id)?.data;
+    const { id: entry, type, title, day, full, data } = own[0]!;
+    const value = (key: WatchKey) => own.find((r) => measures.get(r.measure) === key)?.value ?? null;
+    const [km, minutes] = [value("distance"), value("duration")];
     if (!km || !minutes || minutes < SHORT) return [];
-    return [{ entry, type, title, day, km, minutes, climb: value("climb") ?? 0, heart: value("activity_heart_rate"), felt: value("felt_effort"), full: full === null ? null : full > 0, origin: from ? { source: from.source!, id: from.id! } : null }];
+    return [{ entry, type, title, day, km, minutes, climb: value("climb") ?? 0, heart: value("activity_heart_rate"), felt: value("felt_effort"), full, origin: data?.source && data.id ? { source: data.source, id: data.id } : null }];
   });
 }
 

@@ -1,6 +1,6 @@
 import { LANGUAGES, type WatchKey } from "../../languages/index.ts";
 import type { Exercise } from "../data/schemas.ts";
-import { HEALTH, isMeal, isNote, isRecalled, normal, nutrientOf, watchKey } from "../data/vocabulary.ts";
+import { HEALTH, isMeal, isNote, isRecalled, normal, nutrientCode, watchCode } from "../data/vocabulary.ts";
 import { FIGURES, kindOf, optionsOf, same } from "../training/names.ts";
 import type { Fresh, Label } from "./fresh.ts";
 import type { OldMeasure } from "./read.ts";
@@ -105,16 +105,16 @@ export function names(c: Fresh): Names {
   const uses = new Map<number, number>();
   for (const v of old.measure_value) uses.set(v.measure_id, (uses.get(v.measure_id) ?? 0) + 1);
   const keyOf = (m: OldMeasure) => {
-    const plain = { ...m, aliases: m.subject === null ? m.aliases : [] };
-    return watchKey(plain) ?? nutrientOf(plain);
+    const said = [m.name, ...(m.subject === null ? m.aliases : [])];
+    return watchCode(said) ?? nutrientCode(said);
   };
-  const setsName = () => [...old.measure].find((m) => watchKey({ ...m, aliases: [] }) === "exercise_sets")?.name ?? known("exercise_sets");
+  const setsName = () => [...old.measure].find((m) => watchCode([m.name]) === "exercise_sets")?.name ?? known("exercise_sets");
   const sets: Names["sets"] = () => c.coded("measure", "exercise_sets") ?? c.label("measure", setsName(), { code: "exercise_sets", unit: "", daily: "sum" });
 
   const groups = [...Map.groupBy(old.measure, (m) => normal(m.name)).values()].map((all) => all.toSorted((a, b) => Number(a.subject !== null) - Number(b.subject !== null) || (uses.get(b.id) ?? 0) - (uses.get(a.id) ?? 0)));
   // When two names stand for one figure, the usual one speaks for it.
   const usual = ([m]: OldMeasure[]) => { const key = keyOf(m!); return key !== null && key in c.words.watch.measures && normal(known(key as WatchKey)) === normal(m!.name); };
-  const areaOf = (m: OldMeasure, key: string | null) => (key && nutrientOf(m) ? "food" : m.domain && normal(m.domain) === "nutrition" ? "food" : (m.domain && normal(m.domain) === "body") || HEALTH.includes(key as WatchKey) ? "body" : null);
+  const areaOf = (m: OldMeasure, key: string | null) => (key && nutrientCode([m.name, ...m.aliases]) ? "food" : m.domain && normal(m.domain) === "nutrition" ? "food" : (m.domain && normal(m.domain) === "body") || HEALTH.includes(key as WatchKey) ? "body" : null);
   for (const group of groups.toSorted((a, b) => Number(usual(b)) - Number(usual(a)))) {
     const [first] = group as [OldMeasure, ...OldMeasure[]];
     const key = keyOf(first);
@@ -123,12 +123,12 @@ export function names(c: Fresh): Names {
       if (m.domain && !["nutrition", "body"].includes(normal(m.domain))) c.leave("the domain of a measure");
       const part = m.part ? muscle(m.part) : null;
       if (key === "muscle_sets") {
-        about.set(m.id, { measure: sets(), of: m.subject === null ? null : muscle(m.subject), factor: 1, muscle: m.subject !== null, part: null });
+        about.set(m.id, { measure: sets(), of: m.subject === null ? null : c.also(muscle(m.subject), m.aliases), factor: 1, muscle: m.subject !== null, part: null });
         continue;
       }
       const times = m.daily === first.daily ? factor(m.unit, first.unit) : null;
       const of = m.subject === null ? null : subject(m, key);
-      const card = { ...(m.description ? { description: m.description } : {}), ...(of?.kind === "activity" && key === "distance" ? { apart: true } : {}) };
+      const card = { ...(m.description ? { description: m.description } : {}), ...(of?.kind === "activity" ? { apart: true } : {}) };
       const name = times === null ? `${m.name} (${m.subject})` : first.name;
       const measure = c.label("measure", name, {
         unit: times === null ? m.unit : first.unit, daily: m.daily, area: areaOf(m, key), card,
@@ -138,7 +138,7 @@ export function names(c: Fresh): Names {
       if (of?.kind === "exercise") {
         c.also(of, m.aliases);
         if (part && c.mainOf(of.id, "muscle") === undefined) c.inside(of, part, true);
-      }
+      } else if (of) c.also(of, m.aliases);
       if ([...about.values()].some((a) => a.measure === measure && a.of === of && of !== null)) c.report.merged.push(`${name} / ${m.subject}`);
       about.set(m.id, { measure, of, factor: times ?? 1, muscle: false, part });
     }
@@ -151,7 +151,7 @@ export function names(c: Fresh): Names {
     if (sport && !Object.values(FIGURES).some((f) => f.key === key)) return sport;
     const exercise = c.ofKind("exercise").some((l) => [l.name, ...l.aliases].some((n) => same(n, name)));
     if (exercise || m.unit === "kg" || LIFTED.includes(key)) return base(name);
-    if (key !== null && key in LANGUAGES.en.watch.measures && !nutrientOf(m)) return c.label("activity", name, { area: "sport", ...(kindOf(name) !== name ? { code: kindOf(name) } : {}) });
+    if (key !== null && key in LANGUAGES.en.watch.measures && !nutrientCode([m.name, ...m.aliases])) return c.label("activity", name, { area: "sport", ...(kindOf(name) !== name ? { code: kindOf(name) } : {}) });
     if (areaOf(m, key) === "food") return c.label("food", name, { area: "food" });
     if (areaOf(m, key) === "body") return c.label("place", name, { area: "body" });
     return LASTING.includes(m.unit) ? c.label("activity", name, { area: "sport" }) : base(name);

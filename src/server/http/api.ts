@@ -219,7 +219,8 @@ export function createApp(database: Database, credentials: Credentials, options:
   });
   app.get("/api/pending", async (c) => {
     const session = c.req.query("session");
-    return c.json(await (session === undefined ? c.get("store").leftover() : c.get("store").pending(session)));
+    const store = c.get("store");
+    return c.json(session === undefined ? [...(await store.leftover()), ...(await store.unsorted())] : await store.pending(session));
   });
   app.get("/api/measures", async (c) => c.json(c.req.query("by") === "name" ? byName(await c.get("store").followed()) : await c.get("store").followed()));
 
@@ -231,7 +232,7 @@ export function createApp(database: Database, credentials: Credentials, options:
   app.get("/api/search", async (c) => c.json(await c.get("store").search(c.req.query() as object)));
   app.get("/api/journal", async (c) => c.json(await c.get("store").journal(c.req.query() as object)));
   app.get("/api/evolution", async (c) => c.json(await evolution(c.get("store"), c.req.query())));
-  app.get("/api/trends/:id", async (c) => c.json(await trend(c.get("store"), number(c, "id"), c.req.query("days"), c.req.query("type"))));
+  app.get("/api/trends/:id", async (c) => c.json(await trend(c.get("store"), c.req.param("id"), c.req.query("days"), c.req.query("type"))));
   app.get("/api/show/:kind/:id", async (c) => c.json(await show(c.get("store"), c.req.param("kind"), number(c, "id"), c.get("author") === "coach")));
   app.get("/api/program", async (c) => c.json(await program(c.get("store"))));
   app.get("/api/exercises", async (c) => c.json(await allCards(c.get("store"), (await c.get("store").agreedSessions()).flatMap((s) => s.exercises ?? []))));
@@ -308,8 +309,8 @@ export function createApp(database: Database, credentials: Credentials, options:
 /** For the coach: a hundred exercises are one measure with a hundred subjects. */
 const byName = (measures: MeasureRow[]) =>
   [...Map.groupBy(measures, (m) => JSON.stringify([m.name, m.unit]))].map(([, found]) => {
-    const { id, name, unit, daily, description, domain, subject, aliases } = found[0]!;
-    const common = { name, unit, daily, ...(description ? { description } : {}), ...(domain ? { domain } : {}) };
+    const { id, name, unit, daily, description, area, subject, aliases } = found[0]!;
+    const common = { name, unit, daily, ...(description ? { description } : {}), ...(area ? { area } : {}) };
     return found.length === 1 ? { id, ...common, ...(subject === null ? {} : { subject }), ...(aliases.length ? { aliases } : {}) } : { ...common, subjects: Object.fromEntries(found.map((m) => [m.subject ?? "", m.id])) };
   });
 

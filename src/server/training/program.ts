@@ -25,16 +25,31 @@ async function keepPast(store: Store, before: AgreedSession[], after: AgreedSess
   }
 }
 
+/** One title for each thing it says, after what it is. */
+function chapters(text: string): { summary: string; blocks: { type: "text"; title: string; body: string }[] } {
+  const [summary, ...rest] = text.split(/^## /m);
+  return { summary: summary!.trim(), blocks: rest.map((part) => { const [title, ...body] = part.split("\n"); return { type: "text", title: title!.trim(), body: body.join("\n").trim() }; }) };
+}
+
 /** What was agreed, as it stands today. */
 export async function program(store: Store): Promise<Program | null> {
-  const versions = await store.db.all<{ spec: ProgramSpec; why: string; at: string }>("SELECT spec, why, at FROM program WHERE person_id = ? ORDER BY id DESC", store.personId);
-  const [last] = versions;
-  return last ? { ...last.spec, updated_at: last.at, changes: versions.filter((v, i) => v.why && v.why !== versions[i + 1]?.why).map(({ at, why }) => ({ at, why })) } : null;
+  const [sessions, note] = [await store.agreedSessions(), (await store.notesOn("program")).findLast((n) => !n.ended)];
+  if (!note && !sessions.length) return null;
+  const phases = await store.db.all<{ title: string; from: string; to: string | null; text: string }>("SELECT m.title, m.start_day AS \"from\", m.end_day AS \"to\", m.text FROM moment m JOIN label l ON l.id = m.type WHERE l.kind = 'event' AND l.code = 'phase' ORDER BY m.start_day, m.id");
+  const versions = await store.db.all<{ at: string; why: string }>(
+    `SELECT w.at, r.why FROM routine r JOIN LATERAL (SELECT c.save FROM change c WHERE c.kind = 'routine' AND c.ref = r.id AND c.was->'row'->>'why' IS DISTINCT FROM r.why ORDER BY c.id DESC LIMIT 1) c ON true JOIN save w ON w.id = c.save ORDER BY w.at DESC, r.id`,
+  );
+  const { summary, blocks } = chapters(note?.text ?? "");
+  return {
+    title: note?.title ?? "", ...(summary ? { summary } : {}), ...(note?.from_day ? { from: note.from_day } : {}), ...(note?.to_day ? { to: note.to_day } : {}),
+    ...(phases.length ? { phases: phases.map(({ title, from, to, text }) => ({ title, from, ...(to ? { to } : {}), ...(text ? { text } : {}) })) } : {}), ...(sessions.length ? { sessions } : {}), ...(blocks.length ? { blocks } : {}),
+    updated_at: [note?.at ?? "", versions[0]?.at ?? ""].sort().at(-1)!, changes: versions.filter((v, i) => v.why && v.why !== versions[i + 1]?.why),
+  };
 }
 
 /** The exercises of a session as they do them now: what they lifted since the program gave its load, when it is more. */
 export async function asLately(store: Store, title: string, day: string): Promise<Exercise[]> {
-  const versions = (await store.db.all<{ spec: ProgramSpec; at: string }>("SELECT spec, at FROM program WHERE person_id = ? ORDER BY id DESC", store.personId)).map((v) => ({ at: v.at.slice(0, 10), exercises: sessionNamed(v.spec.sessions, title)?.exercises ?? [] }));
+  const versions = (await store.versionsOf(title)).map((v) => ({ at: v.from, exercises: v.session.exercises ?? [] }));
   const loadIn = (exercises: Exercise[], name: string) => exercises.flatMap(optionsOf).find((o) => same(o.name, name))?.load;
   const step = await known(store);
   const lifted = <T extends Option>(o: T): T => {
@@ -207,7 +222,7 @@ export function describeProgram(p: Program): string {
     ...(p.sessions ?? []).map((x) =>
       [`- ${[x.group, x.title].filter(Boolean).join(" / ")} (${[x.optional && "optional", x.when, x.days && named(x.days), x.or_days && `can be ${named(x.or_days)}`, x.times && `${x.times} times a week`, x.duration].filter(Boolean).join(", ") || "any time"})`, x.aim && `  Why: ${x.aim}`, x.content?.replace(/^/gm, "  "), ...(x.exercises ?? []).map((e) => `  ${describeExercise(e)}`)].filter(Boolean).join("\n"),
     ),
-    ...(p.blocks ?? []).map((b) => `- ${b.title}: ${b.type === "text" ? b.body : b.type === "list" ? b.items.join("; ") : [b.columns, ...b.rows].map((r) => r.join(" | ")).join("; ")}`),
+    ...(p.blocks ?? []).map((b) => `${b.title}:\n${b.type === "text" ? b.body : b.type === "list" ? b.items.join("; ") : [b.columns, ...b.rows].map((r) => r.join(" | ")).join("; ")}`),
     ...p.changes.slice(0, 3).map((c) => `- Changed on ${c.at.slice(0, 10)}: ${c.why}`),
   ].filter(Boolean).join("\n");
 }

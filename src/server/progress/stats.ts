@@ -1,7 +1,7 @@
 import type { LifeEvent, MeasureRow, Target } from "../data/model.ts";
 import { type Reduction, type StatsInput, parse, statsSchema } from "../data/schemas.ts";
-import { type Store, type Told } from "../data/store.ts";
-import { label, ofTheTape } from "../data/vocabulary.ts";
+import type { Store } from "../data/store.ts";
+import { label } from "../data/vocabulary.ts";
 import { addDays, bucketStart, diffDays } from "../time.ts";
 
 interface Contribution {
@@ -64,21 +64,10 @@ const combine = (items: Pick<Contribution, "value" | "low" | "high" | "estimated
   estimated: how === "last" ? items.at(-1)!.estimated : items.some((c) => c.estimated),
 });
 
-async function contributions(store: Store, measureId: number, from: string, to: string, type?: string, checked = false): Promise<Contribution[]> {
-  const { told, planned } = await store.figures(measureId, from);
-  const contribution = (r: Pick<Told, "day" | "value" | "low" | "high"> & { estimated?: boolean }, supposed: boolean): Contribution => ({
-    day: r.day, value: r.value, low: r.low ?? r.value, high: r.high ?? r.value, supposed, estimated: r.estimated ?? false,
-  });
-  const found = told.filter((r) => (type === undefined || r.type === type) && !(checked && r.guessed)).map((r) => contribution(r, false));
-  const today = await store.today();
-  // "Done, legs were heavy" says nothing of the distance: the planned one fills the gap.
-  for (const p of planned) {
-    if ((p.state !== "confirmed" && p.state !== "supposed") || (type !== undefined && p.type !== type)) continue;
-    const day = p.told_on ?? (p.start <= today && today < p.end ? today : p.end);
-    for (const v of p.measures)
-      if (v.measure_id === measureId) found.push(contribution({ ...v, day }, p.state === "supposed" || p.told_on !== null));
-  }
-  return found.filter((c) => c.day >= from && c.day <= to).sort((a, b) => a.day.localeCompare(b.day));
+async function contributions(store: Store, id: string, from: string, to: string, type?: string, checked = false): Promise<Contribution[]> {
+  return (await store.figures(id, from))
+    .filter((r) => r.day <= to && (type === undefined || r.type === type) && !(checked && r.guessed))
+    .map(({ day, value, low, high, supposed, estimated }) => ({ day, value, low: low ?? value, high: high ?? value, supposed, estimated }));
 }
 
 /** With `checked`, what a source recognised by itself does not count until someone confirms it. */
@@ -92,8 +81,8 @@ export async function stats(store: Store, input: StatsInput, checked = false): P
   const from = q.from ?? all[0]?.day ?? null;
   let incomplete = 0;
   const counted = q.agg === "sum";
-  if (measure.domain && !ofTheTape(measure) && from) {
-    const coverage = await store.coverage(measure.domain, from, to);
+  if (measure.area === "food" && from) {
+    const coverage = await store.coverage(from, to);
     for (const day of [...byDay.keys()])
       if (coverage.get(day) !== "complete") {
         if (!counted) byDay.delete(day);
@@ -157,15 +146,19 @@ export const named = (m: MeasureRow) => ({ name: m.name, ...(m.subject === null 
 /** How far `currentValue` looks for the latest day of a measure. */
 export const LOOKS_BACK = 364;
 
-/** Where a measure is now, said the way its target is: by week or month, the best of late, or the latest days. */
-export async function currentValue(store: Store, m: MeasureRow, per: Target["per"], checked = false): Promise<number | null> {
-  const today = await store.today();
+/** Where a measure is, or was at the end of a day, said the way its target is: by week or month, the best of late, or the latest days. */
+export async function currentValue(store: Store, m: MeasureRow, per: Target["per"], { checked = false, on }: { checked?: boolean; on?: string } = {}): Promise<number | null> {
+  const day = on ?? (await store.today());
+  const until = { ...named(m), to: day };
   if (per) {
-    const total = await stats(store, { ...named(m), agg: m.daily === "sum" && per !== "day" ? "sum" : "mean", from: addDays(today, -27) });
+    const total = await stats(store, { ...until, agg: m.daily === "sum" && per !== "day" ? "sum" : "mean", from: addDays(day, -27) });
     return total.value === null ? null : m.daily === "sum" && per !== "day" ? tenth(per === "week" ? total.value / 4 : (total.value / 28) * 30.4) : tenth(total.value);
   }
   if (m.daily === "sum" || m.daily === "max" || m.daily === "min")
-    return (await stats(store, { ...named(m), agg: m.daily === "min" ? "min" : "max", from: addDays(today, -89) }, checked)).value;
-  const last = (await stats(store, { ...named(m), agg: "last", by: "day", from: addDays(today, -LOOKS_BACK) }, checked)).buckets.at(-1)?.start;
-  return last ? (await stats(store, { ...named(m), agg: "mean", from: addDays(last, -6), to: last }, checked)).value : null;
+    return (await stats(store, { ...until, agg: m.daily === "min" ? "min" : "max", from: addDays(day, -89) }, checked)).value;
+  const last = (await stats(store, { ...until, agg: "last", by: "day", from: addDays(day, -LOOKS_BACK) }, checked)).buckets.at(-1)?.start;
+  return last ? (await stats(store, { ...until, agg: "mean", from: addDays(last, -6), to: last }, checked)).value : null;
 }
+
+/** Where it was when they agreed on a target. */
+export const startOf = (store: Store, { measure, per, start_day }: Target) => currentValue(store, measure, per, { on: start_day });

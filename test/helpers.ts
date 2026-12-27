@@ -2,12 +2,11 @@ import { after } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
 import { Db, embedded, postgres } from "../src/server/data/db.ts";
-import { BEFORE as SCHEMA } from "../src/server/before/tables.ts";
 import { Store } from "../src/server/data/store.ts";
 
 /** The address of a throwaway server, whose content is erased, to run the same tests on a real Postgres. */
 const SERVER = process.env.COACH_TEST_POSTGRES;
-const RESET = "DROP SCHEMA public CASCADE; CREATE SCHEMA public;";
+const RESET = "DROP SCHEMA IF EXISTS old CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;";
 
 let shared: Promise<PGlite> | undefined;
 let client: Promise<pg.Client> | undefined;
@@ -43,9 +42,9 @@ export async function fakeStore() {
     store,
     on: (day: string, time = "09:00") => (clock.now = new Date(`${day}T${time}:00Z`)),
     say: async (text: string, session = "s1") => (await store.addMessage({ uid: `message-${++uid}`, session, text })).id,
-    /** What happens when the server starts on an older database. */
-    migrate: async () => {
-      await (SERVER ? (await client!).query(SCHEMA) : (await shared!).exec(SCHEMA));
+    /** What happens when the server starts again. */
+    restart: async () => {
+      await (SERVER ? postgres(SERVER).use(async () => {}) : embedded(await shared!));
     },
     ids: (saved: Record<string, unknown>, key: string) => saved[key] as number[],
     /** Every word the database holds, whatever the table. */

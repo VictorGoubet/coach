@@ -1,6 +1,6 @@
 import type { Carded, Doc, MeasureRow, Planned } from "../data/model.ts";
 import type { Store } from "../data/store.ts";
-import { NUTRIENTS, type Nutrient, isMeal, normal, nutrientOf, watchKey } from "../data/vocabulary.ts";
+import { NUTRIENTS, type Nutrient, nutrientOf, watchKey } from "../data/vocabulary.ts";
 import { type Burned, burnedBy } from "../progress/energy.ts";
 import { discretion } from "../progress/profile.ts";
 import { LOOKS_BACK, currentValue, named, stats } from "../progress/stats.ts";
@@ -115,9 +115,9 @@ export async function nutrition(store: Store): Promise<Nutrition> {
   const from = addDays(today, 1 - DAYS);
   const all = Array.from({ length: DAYS }, (_, i) => addDays(from, i));
   const measures = await store.measures();
-  const ours = measures.filter((m) => m.domain && normal(m.domain) === DOMAIN);
+  const ours = measures.filter((m) => m.area === "food");
   const ids = new Set(ours.map((m) => m.id));
-  const coverage = await store.coverage(DOMAIN, from, today);
+  const coverage = await store.coverage(from, today);
   const whole = (day: string) => coverage.get(day) === "complete";
   const { quiet } = discretion(await store.person(), today);
   const targets = quiet ? [] : (await store.targets()).filter((x) => x.per === "day");
@@ -168,9 +168,9 @@ export async function nutrition(store: Store): Promise<Nutrition> {
   }
 
   const photos = Map.groupBy(await store.photos(), (p) => p.entry_id);
-  const meals = (await store.withCards((await store.entries(from, today)).filter((e) => isMeal(e) || e.measures.some((m) => ids.has(m.measure_id)))))
+  const meals = (await store.withCards((await store.entries(from, today)).filter((e) => e.kind === "meal" || e.measures.some((m) => ids.has(m.measure_id)))))
     .map((e) => ({ ...e, photos: (photos.get(e.id) ?? []).map((p) => p.id) }));
-  const planned = (await store.planned(from, today)).filter((p) => isMeal(p) && p.state !== "cancelled" && !meals.some((e) => e.planned_id === p.id));
+  const planned = (await store.planned(from, today)).filter((p) => p.kind === "meal" && p.state !== "cancelled" && !meals.some((e) => e.planned_id === p.id));
   return {
     today,
     days: all.map((day) => ({

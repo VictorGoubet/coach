@@ -1,7 +1,7 @@
 import type { AgreedSession, Planned } from "../data/model.ts";
 import { UserError } from "../data/schemas.ts";
 import { type Store, pausing } from "../data/store.ts";
-import { isMeal, isNote, normal, sessionNamed } from "../data/vocabulary.ts";
+import { normal, sessionNamed } from "../data/vocabulary.ts";
 import { addDays, dayNumber, weekStart } from "../time.ts";
 import { possibleDays, takesPlace } from "./days.ts";
 import { type Block, blocks } from "./cards.ts";
@@ -41,7 +41,7 @@ export async function week(store: Store, from?: string): Promise<Week> {
   const events = await store.events();
   const applies = (start: string, end = start) => (!agreed?.from || end >= agreed.from) && (!agreed?.to || start <= agreed.to);
   // Free within the week: once told, it has the day it was done.
-  const left = (await store.planned(monday, sunday)).filter((p) => !isMeal(p)).map((p) => (p.told_on && p.start !== p.end && p.told_on >= monday && p.told_on <= sunday ? { ...p, start: p.told_on, end: p.told_on } : p));
+  const left = (await store.planned(monday, sunday)).filter((p) => p.kind !== "meal").map((p) => (p.told_on && p.start !== p.end && p.told_on >= monday && p.told_on <= sunday ? { ...p, start: p.told_on, end: p.told_on } : p));
 
   const items = (agreed?.sessions ?? []).flatMap(({ content = "", exercises = [], aim = null, ...session }, i): WeekItem[] => {
     let own = left.filter((p) => normal(p.instead_of ?? p.title) === normal(session.title));
@@ -62,12 +62,12 @@ export async function week(store: Store, from?: string): Promise<Week> {
       const pause = pausing(events, { start, end });
       const item = { id: null, start, end, state: pause ? "paused" as const : end >= today ? "planned" as const : "unknown" as const };
       return {
-        ...item, ...base, title: session.title, type: session.type ?? "", time: null, content, exercises, aim, duration: session.duration ?? null,
+        ...item, ...base, title: session.title, type: session.type ?? "", kind: "activity", time: null, content, exercises, aim, duration: session.duration ?? null,
         silence: session.optional ? "optional" : "done", entry_id: null, told_on: null, measures: [], why: pause?.title ?? "", adapted: false, usual: null, choices: [], chosen: null, instead_of: null,
       };
     })];
   });
-  const all: WeekItem[] = [...items, ...left.map((p) => ({ ...p, number: null, agreed: null, usual: null, note: isNote(p) }))];
+  const all: WeekItem[] = [...items, ...left.map((p) => ({ ...p, number: null, agreed: null, usual: null, note: p.kind === "log" }))];
   return {
     today, from: monday, program: items.length > 0, items: all.filter(takesPlace),
     adjusted: all.some((x) => !x.note && (x.number === null ? takesPlace(x) : !takesPlace(x) || x.adapted || x.usual !== null || x.instead_of !== null)),

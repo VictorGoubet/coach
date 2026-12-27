@@ -65,7 +65,7 @@ export interface Did {
 }
 
 /** Works with what a watch counted and with what was noted set by set. */
-export function didOf(name: string, own: Pick<NamedValue, "measure_id" | "unit" | "value" | "group" | "guessed">[], keys: Map<number, WatchKey | null>): Did {
+export function didOf(name: string, own: Pick<NamedValue, "measure_id" | "unit" | "value" | "group" | "guessed">[], keys: Map<string, WatchKey | null>): Did {
   const values = (...wanted: WatchKey[]) => own.filter((m) => wanted.includes(keys.get(m.measure_id)!)).map((m) => m.value);
   const [counted] = values("exercise_sets", "sets");
   const groups = new Set(own.flatMap((m) => m.group ?? [])).size;

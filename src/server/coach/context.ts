@@ -1,6 +1,6 @@
 import { LANGUAGES } from "../../languages/index.ts";
 import { inOrder } from "../data/db.ts";
-import type { Doc, Entry, LifeEvent, MeasureRow, Message, NamedValue, Person, Planned, PlannedState } from "../data/model.ts";
+import type { Doc, Entry, LifeEvent, MeasureRow, NamedValue, Person, Planned, PlannedState, Unsorted } from "../data/model.ts";
 import { ideas, morningOf } from "../memory/morning.ts";
 import type { Store } from "../data/store.ts";
 import { DETAILS, label, undecided, watchKey } from "../data/vocabulary.ts";
@@ -143,8 +143,6 @@ async function alerts(store: Store, documents: Doc[]): Promise<string[]> {
     const kept = await usual(store, e.start > today ? e.start : today, e.end!);
     if (kept.length) found.unshift(`"${oneLine(e.title, 100)}" [event ${e.id}], ${short(e.start)} to ${short(e.end!)}: their page still shows the usual sessions of the program on these days, on top of what you planned: ${kept.map((x) => `${oneLine(x.title, 80)}${x.id === null ? "" : ` [planned ${x.id}]`} (${x.start}${x.start === x.end ? "" : ` to ${x.end}`})`).join(", ")}. In your next save, without asking again what they already told you, save as \`cancelled\` with its \`why\` each one that cannot take place, and give a \`why\` to each one that holds.`);
   }
-  if (documents.some((d) => d.kind.toLowerCase() === "goal") && !(await store.person()).goals.length)
-    found.push("Their goals are only in words: save them in `goals`, the most important first, each with the measures that tell whether it comes, or none when nothing does.");
   for (const d of documents) {
     if (d.review_on && d.review_on <= today) found.push(`Review to do: "${oneLine(d.title, 100)}" [document ${d.id}], planned on ${short(d.review_on)}.`);
     if (d.to_rewrite) found.push(`After a deletion, "${oneLine(d.title, 100)}" [document ${d.id}] may still say it: rewrite it, or send purge_history alone if it does not.`);
@@ -200,7 +198,7 @@ function renderDocuments(documents: Doc[], budget: number): string {
   return parts.join("\n\n");
 }
 
-const recorded = (m: Message, max: number) => `- [message ${m.id}] ${cut(m.text, max)}${m.text.length > max ? ` (more: show message ${m.id})` : ""}`;
+const recorded = ({ moment, text }: Unsorted, max: number) => `- [entry ${moment}] ${cut(text, max)}${text.length > max ? ` (more: show entry ${moment})` : ""}`;
 const HANDLE_RECORDED = "The page ticks by itself the planned session an activity can only be. File each one in an entry, with `planned_id` left out to keep that session, null when it was something else, or its number when nothing was ticked, and with its number in the top-level `messages` of the save, next to `entries`. If the person already told it, complete the existing entry with replaces.";
 
 const UNRELIABLE = " (unreliable: no night recorded)";
@@ -209,7 +207,7 @@ async function watchWeek(store: Store, today: string): Promise<string[]> {
   const from = addDays(today, -7);
   const doubtful = new Set((await store.watchFigures(from, today)).flatMap((w) => w.values.filter((v) => v.unreliable).map((v) => `${w.day} ${v.name}`)));
   return (await store.watchDays(from, today)).map(
-    (e) => `- [entry ${e.id}] ${short(e.day)}: ${e.measures.map((m) => amount(m) + (doubtful.has(`${e.day} ${m.name}`) ? UNRELIABLE : "")).join(", ")}`,
+    (e) => `- ${short(e.day)}: ${e.measures.map((m) => amount(m) + (doubtful.has(`${e.day} ${m.name}`) ? UNRELIABLE : "")).join(", ")}`,
   );
 }
 
@@ -294,9 +292,8 @@ const join = (parts: (string | undefined | false)[]) => parts.filter(Boolean).jo
 export async function essential(store: Store, address?: string): Promise<string> {
   const today = await store.today();
   const documents = await store.documents({ activeOnly: true });
-  const waiting = await store.leftover();
-  const pending = waiting.filter((m) => m.source !== "watch");
-  const activities = waiting.filter((m) => m.source === "watch");
+  const pending = await store.leftover();
+  const activities = await store.unsorted();
   const monday = weekStart(today);
   const { name, timezone } = await store.person();
   const heading = await direction(store);
@@ -316,6 +313,7 @@ export async function essential(store: Store, address?: string): Promise<string>
     section("Watch", await watchLines(store)),
     section("Types of activity to learn to show", await toLearn(store)),
     section("Are they getting closer to their goal?", heading ? describeDirection(heading).map((x) => `- ${oneLine(x, 420)}`) : []),
+    section("What they want, in their words", (await store.person()).goals.filter((g) => g.text).map((g) => `### ${oneLine(g.title, 120)}\n${cut(g.text, 1200)}`)),
     section("In their life", (await eventsAround(store, today)).slice(0, 8).map((e) => eventLine(e, today))),
     section(`How they felt, last ${FEELING_DAYS / 7} weeks`, (await felt(store, addDays(today, 1 - FEELING_DAYS), today)).slice(-8).map((e) => `- [event ${e.id}] ${short(e.start)}, ${e.feeling}: ${oneLine(e.title, 100)}${e.note && `. ${oneLine(e.note, 120)}`}`)),
     section("Today", (await onDay(store, today)).slice(0, 3).map(plannedFull)) || "## Today\nNothing planned.",
@@ -334,7 +332,6 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
   const documents = await store.documents({ activeOnly: true });
   const measures = await store.followed();
   const { watch, watch_exercises } = await store.person();
-  const views = await store.views();
   const lists = join([
     section("Dishes, for one portion", (await shownDishes(store)).slice(0, 40).map((d) => oneLine(describeDish(d), 200))),
     section("Traits", (await store.traits()).slice(0, 40).map((x) => `- ${x.topic && `${oneLine(x.topic, 40)} / `}${oneLine(x.name, 60)}: ${oneLine(x.value, 160)}${x.about ? ` (note ${NOTED[x.about]})` : ""}${x.author === "person" ? " (written by the person)" : ""}`)),
@@ -350,7 +347,6 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
     section("What you researched for them, to open with `show` before you search the web again", documents.filter((d) => d.kind === "research").slice(-40).map((d) => `- [document ${d.id}] ${oneLine(d.title, 100)}`)),
     section("Other documents", documents.filter((d) => d.load === "search" && d.kind !== "research").slice(-15).map((d) => `- [document ${d.id}, ${oneLine(d.kind, 40)}] ${oneLine(d.title, 80)}`)),
     section("Types of activity with a layout", [[...(await store.layouts()).keys()].join(", ")].filter(Boolean)),
-    section("Views of the page", views.slice(0, 15).map((v) => `- [view ${v.id}] ${v.spec.type}: ${oneLine(v.spec.title, 80)}`)),
     section(
       `Measures followed (${new Set(measures.map((m) => m.name)).size} names)`,
       [oneLine(followed(measures), 2000), watch_exercises && (await sourceStatus(store.db)).some((x) => x.last_ok) && measures.some((m) => m.part !== null) && "The exercises a watch recognises, and the muscles worked out from them, are often wrong: say so, and correct them with `exercises` when the person tells you."].filter((x): x is string => Boolean(x)),
@@ -371,7 +367,7 @@ export async function turn(store: Store, message: { id: number; at: string }): P
   const today = await store.today();
   const titles = async (day: string) =>
     oneLine((await onDay(store, day)).map((p) => `${p.title} [planned ${p.id}, ${STATE[p.state]}${openChoices(p) ? `, not chosen yet, ask: ${ways(p)}` : ""}]`).join("; ") || "nothing planned", 500);
-  const activities = (await store.leftover()).filter((m) => m.source === "watch");
+  const activities = await store.unsorted();
   const now = (await store.events()).filter((e) => e.start <= today && (e.end === null || e.end >= today));
   return [
     await clockLine(store),

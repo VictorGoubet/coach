@@ -1,5 +1,5 @@
 import type { Row, Rows } from "../data/load.ts";
-import { normal, watchKey } from "../data/vocabulary.ts";
+import { normal, watchCode } from "../data/vocabulary.ts";
 import { factor } from "./names.ts";
 import type { Old, OldMeasure } from "./read.ts";
 
@@ -43,7 +43,7 @@ export function check(old: Old, rows: Rows): string[] {
   for (const v of old.measure_value) {
     if (v.entry_id === null || !given.has(v.entry_id)) continue;
     const m = measures.get(v.measure_id)!;
-    const key = watchKey({ ...m, aliases: [] });
+    const key = watchCode([m.name]);
     if (key === "all_out" || (key === "muscle_sets" && m.subject !== null)) continue;
     const label = placeOf(m);
     if (!label) {

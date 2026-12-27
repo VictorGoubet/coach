@@ -6,8 +6,7 @@ import { named } from "../progress/stats.ts";
 /** What a dish they often eat is worth, for one portion. */
 type Dish = DishData & { name: string };
 
-export const dishes = async (store: Store): Promise<Dish[]> =>
-  (await store.db.all<{ name: string; data: DishData }>("SELECT name, data FROM dish WHERE person_id = ? ORDER BY name", store.personId)).map((r) => ({ ...r.data, name: r.name }));
+export const dishes = async (store: Store): Promise<Dish[]> => (await shownDishes(store)).map(({ figures: _, ...dish }) => dish);
 
 const dishOf = (all: Dish[], name: string) => all.find((d) => normal(d.name) === normal(name)) ?? all.find((d) => d.also?.some((n) => normal(n) === normal(name)));
 const write = (store: Store, was: string, { name, ...data }: Dish) => store.db.all("UPDATE dish SET name = ?, data = ? WHERE person_id = ? AND name = ?", name, JSON.stringify(data), store.personId, was);
@@ -59,16 +58,18 @@ export type ShownDish = Dish & { figures: { name: string; subject: string | null
 
 /** With the unit of each figure. */
 export async function shownDishes(store: Store): Promise<ShownDish[]> {
-  const found: ShownDish[] = [];
-  for (const dish of await dishes(store)) {
-    const figures = [];
-    for (const m of dish.measures ?? []) {
-      const { name, subject, unit } = await store.findMeasure(m.name, m.subject);
-      figures.push({ name, subject, unit, value: m.value, low: m.low ?? m.value, high: m.high ?? m.value });
-    }
-    found.push({ ...dish, figures });
-  }
-  return found;
+  const labels = await store.labels();
+  const rows = Map.groupBy(await store.db.all<{ of: number; measure: number; value: number; low: number | null; high: number | null }>(
+    "SELECT v.of, v.measure, v.value, v.low, v.high FROM value v JOIN label d ON d.id = v.of AND d.kind = 'dish' WHERE num_nonnulls(v.moment, v.routine, v.day) = 0 ORDER BY v.id",
+  ), (v) => v.of);
+  return labels.ofKind("dish").toSorted((a, b) => a.name.localeCompare(b.name)).map(({ id, name, aliases, card: { portion, note } }) => {
+    const own = (rows.get(id) ?? []).map(({ measure, value, low, high }) => ({ name: labels.get(measure).name, unit: labels.get(measure).unit!, value, low, high }));
+    return {
+      name, ...(aliases.length ? { also: aliases } : {}), ...(portion ? { portion } : {}), ...(note ? { note } : {}),
+      ...(own.length ? { measures: own.map(({ unit: _, low, high, ...m }) => ({ ...m, ...(low === null || high === null ? {} : { low, high }) })) } : {}),
+      figures: own.map((m) => ({ ...m, subject: null, low: m.low ?? m.value, high: m.high ?? m.value })),
+    };
+  });
 }
 
 export const describeDish = ({ name, portion, figures, note }: ShownDish) =>

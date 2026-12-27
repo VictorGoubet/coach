@@ -56,12 +56,12 @@ export async function remind(store: Store, sending: Sending): Promise<boolean> {
   const hour = Number(localTime(store.now(), timezone).slice(0, 2));
   if (hour < FROM_HOUR || hour >= TO_HOUR) return false;
   const today = await store.today();
-  const asked = await store.db.all<{ event_id: number; ask_on: string }>("SELECT event_id, ask_on FROM reminder");
+  const asked = await store.db.all<{ moment: number; ask_on: string }>("SELECT moment, ask_on FROM reminder");
   const event = (await store.events())
-    .filter((e) => e.ask_on && e.ask_on <= today && e.ask_on >= addDays(today, -LATE_DAYS) && !asked.some((a) => a.event_id === e.id && a.ask_on === e.ask_on))
+    .filter((e) => e.ask_on && e.ask_on <= today && e.ask_on >= addDays(today, -LATE_DAYS) && !asked.some((a) => a.moment === e.id && a.ask_on === e.ask_on))
     .sort((a, b) => a.ask_on!.localeCompare(b.ask_on!))[0];
   if (!event) return false;
-  const first = await store.db.get("INSERT INTO reminder (day, event_id, ask_on) VALUES (?, ?, ?) ON CONFLICT (day) DO NOTHING RETURNING day", today, event.id, event.ask_on);
+  const first = await store.db.get("INSERT INTO reminder (day, moment, ask_on) VALUES (?, ?, ?) ON CONFLICT (day) DO NOTHING RETURNING day", today, event.id, event.ask_on);
   if (!first) return false;
   return (await sendToAll(store, event.ask || LANGUAGES[language].reminders.how(event.title), sending)) > 0;
 }

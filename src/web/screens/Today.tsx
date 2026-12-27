@@ -15,7 +15,6 @@ import { Direction } from "../parts/Direction.tsx";
 import { EntryRow } from "../parts/EntryRow.tsx";
 import { Going } from "../parts/Events.tsx";
 import { SessionRows } from "../parts/SessionRows.tsx";
-import { Views } from "../parts/Views.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Alert, Dot, Waiting } from "../ui/State.tsx";
 import { Choices, type Say, SayActions, useSaid } from "./Session.tsx";
@@ -136,7 +135,6 @@ export function Today() {
 
       <div className="board">
         <Direction />
-        <Views views={data.views} />
       </div>
     </>
   );

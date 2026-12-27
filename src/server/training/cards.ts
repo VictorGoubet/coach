@@ -1,15 +1,24 @@
 import { type Language, LANGUAGES } from "../../languages/index.ts";
 import { type CardData, type CardInput, type Exercise, UserError } from "../data/schemas.ts";
-import { type Store, BELIEVED, COUNTS } from "../data/store.ts";
+import type { Label, Labels } from "../data/labels.ts";
+import type { Store } from "../data/store.ts";
 import { normal, watchKey, withoutNulls } from "../data/vocabulary.ts";
-import { type Did, FIGURES, type Option, didOf, kindOf, optionsOf, same } from "./names.ts";
+import { type Did, type Option, didOf, kindOf, optionsOf, same } from "./names.ts";
 import { closePictures, pictureOf } from "./pictures.ts";
 
 /** What is true of an exercise whatever the session. */
 export type Card = CardData & { name: string };
 
-export const cards = async (store: Store): Promise<Card[]> =>
-  (await store.db.all<{ name: string; data: CardData }>("SELECT name, data FROM exercise WHERE person_id = ? ORDER BY id", store.personId)).map((r) => ({ ...r.data, name: r.name }));
+const cardFrom = (labels: Labels, label: Label): Card => {
+  const { gear, load, per_hand, picture, note, more } = label.card;
+  const muscles = labels.parents(label, "muscle").map((m) => m.name);
+  return withoutNulls({ name: label.name, also: label.aliases.length ? label.aliases : null, muscles: muscles.length ? muscles : null, gear, load, per_hand, picture, note, more }) as Card;
+};
+/** One for each exercise. The same one on another machine shares it. */
+export async function cards(store: Store): Promise<Card[]> {
+  const labels = await store.labels();
+  return labels.ofKind("exercise").filter((l) => l.card.on === undefined).map((l) => cardFrom(labels, l));
+}
 
 /** By its name, or by another one the person gives it. */
 export const cardOf = (all: Card[], name: string): Card | undefined =>
@@ -61,20 +70,16 @@ export type Time = Did & { day: string; gear: string | null };
 
 /** Everything done of every exercise, oldest first. */
 async function times(store: Store): Promise<Time[]> {
-  const keys = new Map((await store.measures()).filter((m) => m.subject !== null).map((m) => [m.id, watchKey(m)]));
-  const wanted = (await store.measures()).filter((m) => m.subject !== null && keys.get(m.id) !== FIGURES.muscle.key && (m.unit === "kg" || ["exercise_sets", "exercise_reps", "sets", "repetitions"].includes(keys.get(m.id) ?? "")));
-  if (!wanted.length) return [];
-  const subjects = new Map(wanted.map((m) => [m.id, m]));
-  const rows = await store.db.all<{ entry: number; day: string; gear: Record<string, string> | null; measure_id: number; value: number; group: number | null; guessed: boolean }>(
-    `SELECT e.id AS entry, e.day, e.data->'gear' AS gear, v.measure_id, v.value, v.series AS "group", coalesce(v.guessed, false) AS guessed
-     FROM measure_value v JOIN entry e ON e.id = v.entry_id
-     WHERE e.person_id = ? AND ${COUNTS} AND ${BELIEVED} AND v.measure_id IN (${wanted.map(() => "?").join(", ")}) ORDER BY e.day, e.id, v.id`,
-    store.personId, ...wanted.map((m) => m.id),
+  const labels = await store.labels();
+  const keys = new Map(labels.ofKind("measure").filter((m) => m.unit === "kg" || ["exercise_sets", "exercise_reps", "sets", "repetitions"].includes(m.code ?? "")).map((m) => [String(m.id), watchKey(m)]));
+  if (!keys.size) return [];
+  const rows = await store.db.all<{ moment: number; day: string; of: number; measure_id: string; value: number; group: number | null; guessed: boolean }>(
+    `SELECT f.moment, f.day, f.of, f.measure::text AS measure_id, f.value, f.part AS "group", f.trust = 'guessed' AS guessed FROM figures(?) f JOIN label e ON e.id = f.of AND e.kind = 'exercise'
+     WHERE f.moment IS NOT NULL AND f.trust <> 'planned' AND f.measure IN (${[...keys.keys()].join(", ")}) ORDER BY f.day, f.moment, f.id`, await store.today(),
   );
-  return [...Map.groupBy(rows, (r) => `${r.entry} ${subjects.get(r.measure_id)!.subject}`).values()].map((own) => {
-    const { day, gear, measure_id } = own[0]!;
-    const name = subjects.get(measure_id)!.subject!;
-    return { ...didOf(name, own.map((r) => ({ ...r, unit: subjects.get(r.measure_id)!.unit })), keys), day, gear: Object.entries(gear ?? {}).find(([n]) => same(n, name))?.[1] ?? null };
+  return [...Map.groupBy(rows, (r) => `${r.moment} ${r.of}`).values()].map((own) => {
+    const { name, card } = labels.get(own[0]!.of);
+    return { ...didOf(card.on ?? name, own.map((r) => ({ ...r, unit: labels.get(Number(r.measure_id)).unit! })), keys), day: own[0]!.day, gear: card.on === undefined ? null : card.gear! };
   });
 }
 
@@ -153,7 +158,7 @@ export async function blocks(store: Store, exercises: Exercise[]): Promise<Block
 
 /** What a session holds besides exercises: a warm-up, an easy start, a whole sport. */
 async function isExercise(store: Store, sheets: Card[], planned: Option[]) {
-  const types = new Set((await store.db.all<{ type: string }>("SELECT type FROM entry WHERE person_id = ? UNION SELECT type FROM planned WHERE person_id = ?", store.personId, store.personId)).map((r) => normal(r.type)));
+  const types = new Set((await store.labels()).all.filter((l) => ["activity", "meal", "log"].includes(l.kind)).map((l) => l.key));
   return (name: string) => {
     const card = cardOf(sheets, name) ?? { name };
     if (muscleKey(card) || card.muscles?.length) return true;
@@ -168,7 +173,7 @@ export async function allCards(store: Store, planned: Exercise[]): Promise<objec
   const step = stepsFrom(sheets, done, (await store.person()).language);
   const real = await isExercise(store, sheets, options);
   const names: string[] = [];
-  for (const n of [...sheets.map((c) => c.name), ...options.map((o) => o.name), ...done.map((t) => t.name)])
+  for (const n of [...sheets.filter((c) => Object.keys(c).length > 1).map((c) => c.name), ...options.map((o) => o.name), ...done.map((t) => t.name)])
     if (!names.some((k) => same(k, n)) && (cardOf(sheets, n)?.name ?? n) === n && real(n)) names.push(n);
   return names.map((name) => {
     const { loads, ...rest } = step({ name });

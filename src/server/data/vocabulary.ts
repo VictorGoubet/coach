@@ -35,18 +35,19 @@ export const NIGHT: (WatchKey | null)[] = ["sleep", "sleep_score", "hrv"];
 /** Means nothing when the watch is only worn for sport. The rest comes from the activities, or from a scale. */
 export const ALL_DAY: (WatchKey | null)[] = [...NIGHT, "resting_heart_rate", "body_battery", "steps", "pushes", "energy", "stress"];
 
-/** Which of the watch's figures a measure holds, whatever the language it was named in. */
-export const watchKey = (m: MeasureRow): WatchKey | null => {
-  const found = [m.name, ...m.aliases].flatMap((name) => RANKS.get(normal(name)) ?? []);
+/** Which of the watch's figures one of these names stands for, in whatever language. */
+export const watchCode = (names: string[]): WatchKey | null => {
+  const found = names.flatMap((name) => RANKS.get(normal(name)) ?? []);
   return found.length ? WATCH_KEYS[Math.min(...found)]! : null;
 };
+/** Which of them a measure holds. */
+export const watchKey = ({ code }: Pick<MeasureRow, "code">): WatchKey | null => (code !== null && code in LANGUAGES.en.watch.measures ? (code as WatchKey) : null);
 const WATCH_KEYS = Object.keys(LANGUAGES.en.watch.measures) as WatchKey[];
 /** Every name of each figure, the first one that claims a name keeping it. */
 const RANKS = new Map(WATCH_KEYS.flatMap((key, i) => LANGUAGE_CODES.flatMap((l) => [false, true].map((suffixed) => [normal(watchName({ key }, l, suffixed).name), i] as const))).toReversed());
 
-/** The domain of the lengths of a body that hardly move: kept together on Me, and drawn nowhere. */
-const TAPE = "body";
-export const ofTheTape = (m: Pick<MeasureRow, "domain">) => m.domain !== null && normal(m.domain) === TAPE;
+/** Lengths of a body that hardly move: kept together on Me, and drawn nowhere. */
+export const ofTheTape = (m: Pick<MeasureRow, "area" | "code">) => m.area === "body" && !HEALTH.includes(watchKey(m));
 
 /** A figure the person erased: it stops coming from the watch until they connect it again. */
 export const unwanted = (m: { name: string; subject?: string | null | undefined }) => `measure-${normal(label(m))}`;
@@ -82,7 +83,9 @@ export const HEALTH: (WatchKey | null)[] = ["weight", "body_fat", "muscle_mass",
 export const NUTRIENTS = ["calories", "protein", "carbs", "fat", "fibre"] as const;
 export type Nutrient = (typeof NUTRIENTS)[number];
 
-export const nutrientOf = (m: MeasureRow): Nutrient | null => {
-  const names = [m.name, ...m.aliases].map(normal);
-  return NUTRIENTS.find((key) => LANGUAGE_CODES.some((l) => LANGUAGES[l].nutrition.names[key].some((n) => names.includes(normal(n))))) ?? null;
+/** Which one these names stand for, in whatever language. */
+export const nutrientCode = (names: string[]): Nutrient | null => {
+  const said = names.map(normal);
+  return NUTRIENTS.find((key) => LANGUAGE_CODES.some((l) => LANGUAGES[l].nutrition.names[key].some((n) => said.includes(normal(n))))) ?? null;
 };
+export const nutrientOf = ({ code }: Pick<MeasureRow, "code">): Nutrient | null => NUTRIENTS.find((key) => key === code) ?? null;

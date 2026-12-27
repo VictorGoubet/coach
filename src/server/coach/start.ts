@@ -15,12 +15,11 @@ export async function start(store: Store): Promise<Start> {
   const person = await store.person();
   const documents = await store.documents();
   const kinds = new Set(documents.map((d) => d.kind));
-  const has = async (table: "program" | "planned" | "trait") => (await store.db.get(`SELECT 1 FROM ${table} WHERE person_id = ? LIMIT 1`, store.personId)) !== undefined;
-  const program = await has("program");
+  const program = (await store.routines()).length > 0 || (await store.notesOn("program")).length > 0;
   const missing = [
     !person.name && "what to call them (`person`)",
     !(person.born && person.height) && "date of birth and height (`person`)",
-    !kinds.has("goal") && "what they want (document `goal`)",
+    !person.goals.length && "what they want (document `goal`)",
     !kinds.has("constraints") && "what limits them: injuries, time, refusals (document `constraints`)",
     !kinds.has("portrait") && "the portrait they read and correct (document `portrait`)",
     !program && "the program they agree on (`program`)",
@@ -28,7 +27,7 @@ export async function start(store: Store): Promise<Start> {
   const topics = TOPICS.map((key) => ({ key, state: person.meeting?.[key] ?? null }));
   const over = person.meeting ? topics.every((x) => x.state) && kinds.has("portrait") && program : documents.some((d) => d.load === "always");
   return {
-    fresh: !person.name && !person.meeting && !kinds.size && !program && !(await has("planned")) && !(await has("trait")),
+    fresh: !person.name && !person.meeting && !person.goals.length && !kinds.size && !program && !(await store.traits()).length && !(await store.db.get("SELECT 1 FROM moment WHERE planned LIMIT 1")),
     meeting: over ? null : { topics, count: topics.filter((x) => x.state).length },
     missing,
   };

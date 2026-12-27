@@ -62,7 +62,10 @@ export function notes(c: Fresh): { document: Map<number, { kind: "note" | "goal"
   const versions = Map.groupBy(old.document_version, (v) => v.document_id);
   // What they want in words goes with what they want.
   const wanted = old.document.filter((d) => d.kind === "goal" && d.active);
-  if (wanted.length && !c.rows.goal.length) c.add("goal", { rank: 0, title: wanted[0]!.title, text: "" });
+  if (wanted.length && !c.rows.goal.length) {
+    const goal = c.add("goal", { rank: 0, title: wanted[0]!.title, text: "" });
+    for (const t of c.rows.target) if (t.per === null) t.goal = goal;
+  }
   for (const d of old.document) {
     const all = versions.get(d.id) ?? [];
     const text = all.at(-1)?.body ?? "";

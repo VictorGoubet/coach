@@ -1,18 +1,17 @@
-import type { Doc } from "../../server/data/model.ts";
 import type { Goal } from "../../server/progress/profile.ts";
 import { amount, capital, measureName, shortDay, spoken, useApi } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
-import { Correctable } from "../screens/Known.tsx";
+import { Text } from "../ui/Text.tsx";
 
 /** Where they want to go: in words first, then as figures. */
 export function Goals() {
-  const { data, reload } = useApi<{ aim: Doc | null; goals: Goal[] }>("goals");
-  if (!data || (!data.aim && !data.goals.length)) return null;
+  const { data } = useApi<{ words: { title: string; text: string }[]; goals: Goal[] }>("goals");
+  if (!data || (!data.words.length && !data.goals.length)) return null;
   return (
     <>
       <h2 className="group">{t.goals.title}</h2>
       <section className="goals">
-        {data.aim && <div><h3>{data.aim.title}</h3><Correctable doc={data.aim} onChange={reload} brief="undated" /></div>}
+        {data.words.map((g) => <div key={g.title}><h3>{g.title}</h3><Text>{g.text}</Text></div>)}
         {data.goals.map((g) => <Figure key={`${g.name}${g.subject}`} goal={g} />)}
       </section>
     </>

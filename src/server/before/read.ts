@@ -89,7 +89,7 @@ interface OldDocument {
 }
 
 export interface Old {
-  person: (Omit<Person, "language"> & { language: Language })[];
+  person: (Omit<Person, "language" | "goals"> & { language: Language; goals: { title: string; strength: boolean; measures: { id: number; better: "up" | "down" | null }[] }[] })[];
   message: { id: number; uid: string; at: string; session: string; source: "person" | "scheduled" | "watch"; text: string; state: "pending" | "handled" | "nothing" }[];
   message_link: { message_id: number; kind: "entry" | "planned" | "document" | "event"; ref: number }[];
   planned: OldPlanned[];
