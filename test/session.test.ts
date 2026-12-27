@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { serve } from "@hono/node-server";
 import { createApp } from "../src/server/http/api.ts";
-import { save } from "./before.ts";
+import { save } from "../src/server/memory/save.ts";
 import { JPEG, PASSWORD, TOKEN, fakeStore } from "./helpers.ts";
 
 const SOURCE = join(import.meta.dirname, "..");
@@ -120,7 +120,7 @@ test("a scheduled run receives the waiting messages and adds none", async () => 
 
 test("both start hooks stay under Claude Code's limit", async () => {
   const { store, hook } = await setup();
-  await save(store, { documents: Array.from({ length: 30 }, (_, i) => ({ kind: "k", title: `D${i}`, body: "é".repeat(4000), load: i % 2 ? "always" : "session" })) });
+  await save(store, { notes: Array.from({ length: 30 }, (_, i) => ({ topic: "k", title: `D${i}`, text: "é".repeat(4000), recall: i % 2 ? "always" : "session" })) });
   for (const name of ["session-start", "session-more"]) {
     const { out } = await hook(name, {});
     assert.ok(out.length > 5000 && out.length < 10_000, `${name}: ${out.length}`);
@@ -225,12 +225,12 @@ test("what the watch recorded is asked for before the coach stops, and read on d
   const login = await app.request("/api/login", { method: "POST", body: JSON.stringify({ password: PASSWORD }) });
   await app.request("/api/sources/garmin", { method: "POST", headers: { Cookie: login.headers.get("set-cookie")!.split(";")[0]!, "X-Coach": "1" }, body: '{"key":"a-long-enough-key"}' });
 
-  assert.match((await hook("session-start", {})).out, /to file \(1\)[\s\S]*type bouldering/);
+  assert.match((await hook("session-start", {})).out, /to look at \(1\)[\s\S]*type bouldering/);
   assert.match(JSON.parse((await hook("stop", { stop_hook_active: false })).out).reason, /type bouldering/);
   const sync = JSON.parse((await coach(["garmin", "-"], '{"what":"sync"}')).out);
-  assert.match(sync.activities_to_file[0].text, /duration: 5400 s \(90 min\)/);
+  assert.match(sync.to_look_at[0].text, /duration: 5400 s \(90 min\)/);
   assert.equal(JSON.parse((await coach(["garmin", "-"], '{"what":"activities"}')).out).totals.bouldering.hours, 1.5);
-  assert.equal((await coach(["save", "-"], JSON.stringify({ moments: [{ id: sync.activities_to_file[0].moment, title: "Boulders, two by two" }] }))).code, 0);
+  assert.equal((await coach(["save", "-"], JSON.stringify({ moments: [{ id: sync.to_look_at[0].moment, title: "Boulders, two by two" }] }))).code, 0);
   assert.equal((await hook("stop", { stop_hook_active: false })).out, "");
 });
 

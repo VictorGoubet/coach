@@ -1,14 +1,13 @@
 import { useEffect, useState } from "react";
-import type { Carded, Meeting, Morning } from "../../server/data/model.ts";
+import type { Carded, Meeting, Morning, Planned } from "../../server/data/model.ts";
 import type { PageData } from "../../server/page/page.ts";
 import type { SourceStatus } from "../../server/sources/index.ts";
 import { addDays, weekStart } from "../../server/time.ts";
-import type { WeekItem } from "../../server/training/session.ts";
 import { possibleDays, stateOf } from "../../server/training/days.ts";
 import { api, capital, dayMonth, spoken, useApi, useKept, weekday, weekdayDay, weekdayLetter } from "../lib/client.ts";
 import { changed } from "../lib/answers.ts";
 import { t } from "../lib/language.ts";
-import { linkTo } from "../lib/week.ts";
+import { isSession, linkTo } from "../lib/week.ts";
 import { plain } from "../lib/words.ts";
 import { Calories } from "../parts/Calories.tsx";
 import { Direction } from "../parts/Direction.tsx";
@@ -21,11 +20,11 @@ import { Choices, type Say, SayActions, useSaid } from "./Session.tsx";
 import { Welcome } from "./Start.tsx";
 
 /** Nobody waits for an optional session: until it is done, it is only possible. */
-const said = (p: WeekItem, today: string) =>
-  p.silence === "optional" && p.state === "planned" && stateOf(p, today) === "planned" ? t.program.optional : capital(t.states[stateOf(p, today)]);
+const said = (p: Planned, today: string) =>
+  p.optional && p.state === "planned" && stateOf(p, today) === "planned" ? t.program.optional : capital(t.states[stateOf(p, today)]);
 
 /** What there is to do. */
-function SessionCard({ planned: p, today, say }: { planned: WeekItem; today: string; say: Say }) {
+function SessionCard({ planned: p, today, say }: { planned: Planned; today: string; say: Say }) {
   const size = p.exercises.length;
   return (
     <article className="hero">
@@ -43,19 +42,19 @@ function SessionCard({ planned: p, today, say }: { planned: WeekItem; today: str
 function DoneCard({ entry: e }: { entry: Carded }) {
   return (
     <article className="hero">
-      <p className="state"><Dot state="confirmed" /> {[capital(t.states.confirmed), e.time].filter(Boolean).join(" · ")}</p>
-      <h2>{e.name}</h2>
+      <p className="state"><Dot state="done" /> {[capital(t.states.done), e.time].filter(Boolean).join(" · ")}</p>
+      <h2>{e.title}</h2>
       {e.card.length > 0 && <p className="did">{e.card.map(spoken).join(" · ")}</p>}
       {e.text && <p className="note short">{plain(e.text)}</p>}
-      <a className="open" href={`#entry-${e.id}`}>{t.session.see}<Icon name="next" /></a>
+      <a className="open" href={linkTo(e)}>{t.session.see}<Icon name="next" /></a>
     </article>
   );
 }
 
 /** What was noted that day. What answers a planned item already shows with it. */
-const beside = ({ planned, entries }: PageData["week"][number]) => entries.filter((e) => !planned.some((p) => !p.note && p.id === e.id));
+const beside = ({ planned, entries }: PageData["week"][number]) => entries.filter((e) => !planned.some((p) => isSession(p) && p.id === e.id));
 
-const isOpen = (p: WeekItem, today: string) =>
+const isOpen = (p: Planned, today: string) =>
   stateOf(p, today) === "planned" && possibleDays(p, weekStart(today)).includes(today);
 
 const dayName = (day: string, today: string) =>
@@ -87,13 +86,13 @@ export function Today() {
   const shown = data.week.find((d) => d.day === chosen) ?? data.week.find((d) => d.day === data.today)!;
   const isToday = shown.day === data.today;
   const extra = beside(shown);
-  const activities = extra.filter((e) => e.activity);
-  const notes = extra.filter((e) => !e.activity);
+  const activities = extra.filter((e) => e.kind === "activity");
+  const notes = extra.filter((e) => e.kind !== "activity");
   // Not only that day: a line each, as in the program.
   const open = isToday ? data.this_week.filter((p) => isOpen(p, data.today)) : [];
-  const free = open.filter((p) => !p.note);
-  const sessions = shown.planned.filter((p) => !p.note);
-  const reminders = [...shown.planned, ...open].filter((p) => p.note && p.state === "planned");
+  const free = open.filter(isSession);
+  const sessions = shown.planned.filter(isSession);
+  const reminders = [...shown.planned, ...open].filter((p) => !isSession(p) && p.state === "planned");
   const empty = !sessions.length && !free.length && !activities.length;
   return (
     <>
@@ -177,8 +176,8 @@ function Strip({ data, shown, onChoose }: { data: PageData; shown: string; onCho
       {data.week.map((of) => {
         const { day } = of;
         const sessions = [
-          ...of.planned.filter((p) => !p.note).map((p) => ({ key: p.id, title: p.title, state: stateOf(p, data.today) })),
-          ...beside(of).filter((e) => e.activity).map((e) => ({ key: `entry ${e.id}`, title: e.name, state: "confirmed" as const })),
+          ...of.planned.filter(isSession).map((p) => ({ key: p.id, title: p.title, state: stateOf(p, data.today) })),
+          ...beside(of).filter((e) => e.kind === "activity").map((e) => ({ key: e.id, title: e.title, state: "done" as const })),
         ];
         return (
           <button

@@ -1,9 +1,12 @@
 import { LANGUAGES, type WatchKey } from "../../languages/index.ts";
 import type { Exercise } from "../data/schemas.ts";
-import { HEALTH, isMeal, isNote, isRecalled, normal, nutrientCode, watchCode } from "../data/vocabulary.ts";
+import { HEALTH, isMeal as namedMeal, isNote, isRecalled, normal, nutrientCode, watchCode } from "../data/vocabulary.ts";
 import { FIGURES, kindOf, optionsOf, same } from "../training/names.ts";
 import type { Fresh, Label } from "./fresh.ts";
 import type { OldMeasure } from "./read.ts";
+
+/** Nothing was ever assumed of a meal, whatever its name. */
+export const isMeal = ({ type, silence }: { type: string; silence?: string | undefined }) => silence === "unknown" || namedMeal({ type });
 
 /** Units of one thing, by how much each is worth. */
 const DIMENSIONS: Record<string, number>[] = [{ km: 1000, m: 1, cm: 0.01, mm: 0.001 }, { h: 60, min: 1, s: 1 / 60 }, { kg: 1, g: 0.001 }];
@@ -54,7 +57,7 @@ export function names(c: Fresh): Names {
   ].map((x) => normal(x.type)));
   const layouts = new Map(old.layout.map((l) => [normal(l.type), l.spec]));
   const type: Names["type"] = (name, { silence, title = "" } = {}) => {
-    const kind = isMeal({ type: name, ...(silence ? { silence } : {}) }) ? "meal" : isNote({ type: name }) || isRecalled({ type: name, title }) || !sessions.has(normal(name)) ? "log" : "activity";
+    const kind = isMeal({ type: name, silence }) ? "meal" : isNote({ type: name }) || isRecalled({ type: name, title }) || !sessions.has(normal(name)) ? "log" : "activity";
     const card = layouts.has(normal(name)) ? { layout: layouts.get(normal(name)) } : {};
     if (!name) return c.own(kind, "other");
     const code = kindOf(name);

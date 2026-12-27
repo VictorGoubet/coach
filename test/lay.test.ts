@@ -31,7 +31,7 @@ test("The program lays itself on this week and the next, on its days or as many 
   assert.deepEqual(await days(), ["Haut 04", "Footing 04-10", "Footing 04-10", "Haut 07", "Haut 11", "Footing 11-17", "Footing 11-17", "Haut 14"]);
   assert.equal(await laid(), 0, "a second time changes nothing");
   assert.ok((await store.planned("2027-01-04", "2027-01-17")).every((p) => p.laid));
-  assert.deepEqual((await store.planned("2027-01-04", "2027-01-04")).map((p) => [p.title, p.silence, p.duration]), [["Haut", "done", "1 h"], ["Footing", "optional", null], ["Footing", "optional", null]]);
+  assert.deepEqual((await store.planned("2027-01-04", "2027-01-04")).map((p) => [p.title, p.optional, p.duration]), [["Haut", false, "1 h"], ["Footing", true, null], ["Footing", true, null]]);
 });
 
 test("Nothing before the day it was decided, and a week begun only holds its share", async () => {

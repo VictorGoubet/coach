@@ -8,7 +8,7 @@ import { after, test } from "node:test";
 import { serve } from "@hono/node-server";
 import { essential } from "../src/server/coach/context.ts";
 import { createApp } from "../src/server/http/api.ts";
-import { save } from "./before.ts";
+import { save } from "../src/server/memory/save.ts";
 import { TOKEN, fakeStore } from "./helpers.ts";
 
 const SOURCE = join(import.meta.dirname, "..");
@@ -63,7 +63,7 @@ test("the first meeting goes on, subject by subject, until the program is agreed
   await say("hello");
   assert.match(await essential(store), /VERY FIRST CONVERSATION/);
   assert.equal((await page(store)).fresh, true);
-  const saved = await save(store, { person: { name: "Sam", born: "1990-01-01", height: 170, meeting: { you: "done" } }, documents: [{ kind: "goal", title: "Goal", body: "Swim 1 km", load: "session" }] });
+  const saved = await save(store, { person: { name: "Sam", born: "1990-01-01", height: 170, meeting: { you: "done" } }, goals: [{ title: "Goal", text: "Swim 1 km" }] });
   assert.match(String(saved.first_meeting), /^1 of 8 subjects done\. Next: .*`sport`/);
   const text = await essential(store);
   assert.match(text, /NOT FINISHED: 1 of 8.*constraints.*portrait.*program/);
@@ -71,9 +71,16 @@ test("the first meeting goes on, subject by subject, until the program is agreed
   const { fresh, meeting } = await page(store);
   assert.deepEqual([fresh, meeting?.count, meeting?.topics[0]], [false, 1, { key: "you", state: "done" }]);
 
-  await save(store, { person: { meeting: { sport: "done", goal: "done", health: "done", week: "done", food: "skipped", recovery: "skipped", together: "done" } }, documents: [{ kind: "constraints", title: "Rules", body: "No jumping", load: "always" }] });
+  await save(store, {
+    person: { meeting: { sport: "done", goal: "done", health: "done", week: "done", food: "skipped", recovery: "skipped", together: "done" } },
+    notes: [{ topic: "constraints", title: "Rules", text: "No jumping", recall: "always" }],
+  });
   assert.match(await essential(store), /8 of 8.*close the meeting/);
-  const last = await save(store, { person: { meeting: {} }, documents: [{ kind: "portrait", title: "Sam", body: "Swims.", load: "session" }], program: { title: "P", sessions: [{ title: "Swim", type: "swimming", days: [1] }] } });
+  const last = await save(store, {
+    person: { meeting: {} },
+    notes: [{ topic: "portrait", title: "Sam", text: "Swims.", recall: "session" }, { topic: "program", title: "P", text: "" }],
+    routines: [{ title: "Swim", activity: "swimming", days: [1] }],
+  });
   assert.equal(last.first_meeting, "Over.");
   assert.doesNotMatch(await essential(store), /FIRST MEETING/);
   assert.equal((await page(store)).meeting, null);
@@ -81,7 +88,7 @@ test("the first meeting goes on, subject by subject, until the program is agreed
 
 test("someone the coach has known for a while is not met again", async () => {
   const { store } = await platform();
-  await save(store, { person: { name: "Sam" }, documents: [{ kind: "constraints", title: "Rules", body: "No jumping", load: "always" }] });
+  await save(store, { person: { name: "Sam" }, notes: [{ topic: "constraints", title: "Rules", text: "No jumping", recall: "always" }] });
   assert.doesNotMatch(await essential(store), /FIRST MEETING/);
 });
 

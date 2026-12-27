@@ -68,7 +68,7 @@ export function Chart({ type, by, stats: given, aim }: { type: "line" | "bars"; 
   const bar = Math.min(18, Math.max(2, band * 0.62));
 
   const shown = active === null ? points.at(-1)! : points[active]!;
-  const hasSupposed = points.some((p) => (p.supposed ?? 0) > 0);
+  const hasAssumed = points.some((p) => (p.assumed ?? 0) > 0);
   const pick = (event: PointerEvent<SVGSVGElement>) => {
     const at = event.clientX - event.currentTarget.getBoundingClientRect().left;
     const nearest = points.reduce((best, p, i) => (Math.abs(x(p.slot) - at) < Math.abs(x(points[best]!.slot) - at) ? i : best), 0);
@@ -90,7 +90,7 @@ export function Chart({ type, by, stats: given, aim }: { type: "line" | "bars"; 
           {bucketName(shown.start, by)}
           {aims.filter((a) => a.start === shown.start).map((a) => `, ${t.trends.plan_of(a.value)}`)}
           {shown.low !== undefined && shown.high !== undefined && `, ${t.between(say(shown.low).text, say(shown.high).text)}`}
-          {(shown.supposed ?? 0) > 0 && `, ${aim ? t.direction.supposed(shown.supposed!) : t.of_which_supposed(say(shown.supposed!).text)}`}
+          {(shown.assumed ?? 0) > 0 && `, ${aim ? t.direction.assumed(shown.assumed!) : t.of_which_assumed(say(shown.assumed!).text)}`}
           {during.length > 0 && <i>{during.slice(0, 3).join(", ")}</i>}
         </span>
       </p>
@@ -124,11 +124,11 @@ export function Chart({ type, by, stats: given, aim }: { type: "line" | "bars"; 
           </>
         ) : (
           points.map((p, i) => {
-            const supposed = Math.min(p.supposed ?? 0, p.value);
-            const told = p.value - supposed;
+            const assumed = Math.min(p.assumed ?? 0, p.value);
+            const told = p.value - assumed;
             const parts = [
               { from: 0, to: told, kind: "told" },
-              { from: told, to: p.value, kind: "supposed" },
+              { from: told, to: p.value, kind: "assumed" },
             ].filter((s) => s.to !== s.from);
             return (
               <g key={p.start} className={active === null || active === i ? "" : "dim"}>
@@ -150,11 +150,11 @@ export function Chart({ type, by, stats: given, aim }: { type: "line" | "bars"; 
         )}
         {aims.length > 0 && <polyline className="aim" points={aims.map((p) => `${x(p.slot)},${y(p.value)}`).join(" ")} />}
       </svg>
-      {(aim || (type === "bars" && hasSupposed)) && (
+      {(aim || (type === "bars" && hasAssumed)) && (
         <p className="legend">
           <span><i className="key told" /> {aim ? t.trends.plan_lines.done : t.told}</span>
           {aim && <span><i className="key aim" /> {t.trends.plan_lines.planned}</span>}
-          {hasSupposed && <span><i className="key supposed" /> {t.supposed}</span>}
+          {hasAssumed && <span><i className="key assumed" /> {t.assumed}</span>}
         </p>
       )}
       {bands.length > 0 && <p className="legend"><span><i className="key life" /> {t.events.meanwhile}</span></p>}
@@ -173,12 +173,12 @@ export function Chart({ type, by, stats: given, aim }: { type: "line" | "bars"; 
   );
 }
 
-/** Says what the figure rests on, whenever part of it is supposed or incomplete. */
+/** Says what the figure rests on, whenever part of it is assumed or incomplete. */
 function Basis({ stats }: { stats: StatsResult }) {
-  const { days_incomplete: partial, days_supposed: supposed } = stats;
+  const { days_incomplete: partial, days_assumed: assumed } = stats;
   const notes = [
-    // Sums already say how much of them is supposed.
-    stats.supposed === undefined && supposed > 0 && t.days_supposed(supposed, stats.days),
+    // Sums already say how much of them is assumed.
+    stats.assumed === undefined && assumed > 0 && t.days_assumed(assumed, stats.days),
     partial > 0 && stats.incomplete_counted && t.days_partial_counted(partial),
     partial > 0 && !stats.incomplete_counted && t.days_partial_left_out(stats.days, partial),
   ].filter(Boolean);

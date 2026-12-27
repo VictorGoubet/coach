@@ -9,7 +9,7 @@ import {
 } from "./norms.ts";
 import { type GirthKey, type Tape, tapeOf } from "./girths.ts";
 import { type Effort, staminaOf } from "./stamina.ts";
-import { LOOKS_BACK, currentValue, named, startOf, stats } from "./stats.ts";
+import { LOOKS_BACK, currentValue, figure, startOf } from "./stats.ts";
 import { strengthOf } from "./strength.ts";
 import { type Trend, trends } from "./trends.ts";
 
@@ -44,7 +44,7 @@ export interface Part {
   unit: string;
   rough: boolean;
   /** Efforts nobody said were given in full: the true figure is likely higher. */
-  ask: Pick<Effort, "entry" | "title" | "day" | "km" | "minutes">[];
+  ask: Pick<Effort, "moment" | "title" | "day" | "km" | "minutes">[];
   /** A step within reach, and the points it adds to the whole. Null when there is nothing healthy to push. */
   step: { value: number; points: number } | null;
 }
@@ -146,7 +146,7 @@ async function goals(store: Store, wanted: (target: Target) => boolean = () => t
     const start = await startOf(store, target);
     const now = await currentValue(store, m, per);
     const since = bucketStart(today, per ?? "day");
-    const so_far = m.daily === "sum" && per && per !== "day" ? ((await stats(store, { ...named(m), agg: "sum", from: since })).value ?? 0) : null;
+    const so_far = m.daily === "sum" && per && per !== "day" ? ((await figure(store, m, { agg: "sum", from: since })).value ?? 0) : null;
     const progress = per || max !== null || start === null || now === null ? null : start === value ? 1 : Math.min(1, Math.max(0, (now - start) / (value - start)));
     found.push({ key: watchKey(m), name: m.name, subject: m.subject, unit: m.unit, start, now, value, max, per, so_far, by, progress });
   }
@@ -224,7 +224,7 @@ async function rankOf(store: Store, { sex, height }: Person, age: number, body: 
   if (oxygen) add("oxygen", oxygen, measures.get("vo2_max")!.unit, (x) => vo2Standing(x, age, sex), { by: 0.5, limit: 80 });
   const stamina = await staminaOf(store);
   if (stamina) {
-    const ask = stamina.efforts.filter((x) => x.full === null).map(({ entry, title, day, km, minutes }) => ({ entry, title, day, km: hundredth(km), minutes }));
+    const ask = stamina.efforts.filter((x) => x.full === null).map(({ moment, title, day, km, minutes }) => ({ moment, title, day, km: hundredth(km), minutes }));
     add("stamina", round(stamina.share), "%", staminaStanding, { by: 0.5, limit: STAMINA_BEST, rough: true, ask });
   }
   const heart = health.find((h) => h.key === "resting_heart_rate" && h.agg === "mean" && h.days >= 7 && !h.unreliable);

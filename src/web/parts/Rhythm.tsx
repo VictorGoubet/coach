@@ -23,7 +23,7 @@ export function Rhythm({ early, lines }: Found) {
     const [done, planned] = week ? [week.done, week.agreed ? week.planned : null] : [usual!.done, usual!.planned];
     return {
       value: amount(done),
-      note: week ? [week.over ? t.week.of(shortDay(week.start)) : t.week.running, week.supposed > 0 && t.direction.supposed(week.supposed)].filter(Boolean).join(", ") : t.week.average,
+      note: week ? [week.over ? t.week.of(shortDay(week.start)) : t.week.running, week.assumed > 0 && t.direction.assumed(week.assumed)].filter(Boolean).join(", ") : t.week.average,
       said: planned === null ? null : t.trends.plan_of(planned, amount(planned)),
       side: planned === null || (week && !week.over) ? "" as const : done >= planned ? "good" as const : "bad" as const,
     };

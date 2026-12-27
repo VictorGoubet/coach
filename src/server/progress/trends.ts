@@ -5,7 +5,7 @@ import { type Bucket, type Reduction, UserError } from "../data/schemas.ts";
 import type { Store } from "../data/store.ts";
 import { DETAILS, HEALTH, type Nutrient, nutrientOf, ofTheTape, watchKey } from "../data/vocabulary.ts";
 import { addDays, bucketStart, diffDays } from "../time.ts";
-import { named, stats, type StatsResult } from "./stats.ts";
+import { figure, type StatsResult } from "./stats.ts";
 
 /** The two sides of how they get to their goals, then what their body and their days say. */
 export const FIELDS = ["sport", "nutrition", "health"] as const;
@@ -77,12 +77,11 @@ async function compute(store: Store, m: MeasureRow, field: Trend["field"], days:
   const first = addDays(today, 1 - days);
   // Whole weeks and months only: a cut first bucket would look like a drop.
   const from = bucketStart(first, by);
-  const q = { ...named(m), ...(type === undefined ? {} : { type }) };
-  const count = await stats(store, { ...q, agg: "mean", by, from });
+  const count = await figure(store, m, { type, agg: "mean", by, from });
   const start = count.buckets[0]?.start ?? from;
   const agg = howToSum(m, count.days, Math.max(7, Math.min(days, diffDays(start, today) + 1)));
-  const result = agg === "mean" ? count : await stats(store, { ...q, agg, by, from });
-  const before = days === PERIODS.at(-1) ? null : await stats(store, { ...q, agg, from: addDays(from, -days), to: addDays(from, -1) });
+  const result = agg === "mean" ? count : await figure(store, m, { type, agg, by, from });
+  const before = days === PERIODS.at(-1) ? null : await figure(store, m, { type, agg, from: addDays(from, -days), to: addDays(from, -1) });
   return {
     stats: result,
     id: m.id, key: watchKey(m), field, nutrient: nutrientOf(m), name: m.name, subject: m.subject, unit: m.unit, description: m.description, agg, by, value: result.value, days: result.days,

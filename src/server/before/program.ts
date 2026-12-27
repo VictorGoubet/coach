@@ -1,6 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
 import type { Row } from "../data/load.ts";
-import type { AgreedSession } from "../data/model.ts";
 import type { Exercise, ProgramSpec } from "../data/schemas.ts";
 import { normal } from "../data/vocabulary.ts";
 import { addDays, weekStart } from "../time.ts";
@@ -12,7 +11,7 @@ export interface Routine {
   id: number;
   /** The first of its versions: its place in a week keeps the number of that one. */
   root: number;
-  session: AgreedSession;
+  session: NonNullable<ProgramSpec["sessions"]>[number];
   type: number;
   from: string;
   to: string | null;

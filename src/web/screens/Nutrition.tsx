@@ -71,7 +71,7 @@ export function Nutrition({ shown: screen }: { shown: (typeof SCREENS)[number] }
             <button key={day} disabled={day > today} onClick={() => setChosen(day)} aria-pressed={day === shown.day} aria-current={day === today ? "date" : undefined} aria-label={`${weekdayDay(day)}, ${told?.meals.map((e) => e.title).join(", ") || t.nutrition.none}`}>
               <span>{weekdayLetter(day)}</span>
               <b>{Number(day.slice(8))}</b>
-              <i>{told && told.meals.length > 0 && <Dot state={told.complete ? "confirmed" : "supposed"} />}</i>
+              <i>{told && told.meals.length > 0 && <Dot state={told.complete ? "done" : "assumed"} />}</i>
             </button>
           );
         })}

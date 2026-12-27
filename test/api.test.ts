@@ -90,7 +90,7 @@ test("errors say what to fix", async () => {
   assert.equal(status, 400);
   assert.match(message, /YYYY-MM-DD[\s\S]*moments\[0\]\.day/);
   assert.equal((await error(await app.request("/api/save", { method: "POST", headers: bearer, body: "{oops" })))[0], 400);
-  assert.equal((await error(await app.request("/api/show/entry/12", { headers: bearer })))[0], 404);
+  assert.equal((await error(await app.request("/api/moments/12", { headers: bearer })))[0], 404);
 });
 
 test("photos: real images only, served back whole", async () => {

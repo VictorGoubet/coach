@@ -55,7 +55,7 @@ function Base() {
   const { data, error } = useApi<Agreed | null>("program");
   const last = data?.changes[0];
   const changed = last && diffDays(last.at.slice(0, 10), localToday()) < RECENT ? last : null;
-  const groups = [...Map.groupBy((data?.sessions ?? []).map((agreed, i) => ({ agreed, number: i + 1 })), (x) => x.agreed.group ?? "")];
+  const groups = [...Map.groupBy(data?.sessions ?? [], (x) => x.group ?? "")];
   return (
     <>
       <Waiting data={data} error={error} />
@@ -71,9 +71,9 @@ function Base() {
       {groups.map(([name, found]) => (
         <section key={name} className="sessions">
           {name && <h3>{name}</h3>}
-          {found.map(({ agreed, number }) => (
-            <div key={number}>
-              <a href={`#session-${number}`}>
+          {found.map((agreed) => (
+            <div key={agreed.id}>
+              <a href={`#routine-${agreed.id}`}>
                 <DayMark days={agreed.days || agreed.or_days ? [...(agreed.days ?? []), ...(agreed.or_days ?? [])] : ANY} choice={!agreed.days || !!agreed.or_days} />
                 <span><b>{agreed.title}</b><span className="note">{about(agreed, agreed.exercises?.length ?? 0) || t.session.any_day}</span></span>
                 <Icon name="next" />

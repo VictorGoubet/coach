@@ -74,16 +74,16 @@ export async function compare(store: Store, planned: Exercise[], measures: Named
   return { compared: planned.map((e) => ({ planned: e, done: shown(found.get(e)), maybe: maybe.get(e) ?? null })), unmatched: [...left].map(plain) };
 }
 
-/** What the watch recognised in an entry, next to what it most likely was: for the coach to ask, once. */
-export async function toConfirm(store: Store, entry: number): Promise<{ entry_id: number; seen: string; probably: string | null }[]> {
-  const [found] = await store.entriesById([entry]);
+/** What the watch recognised that day, next to what it most likely was: for the coach to ask, once. */
+export async function toConfirm(store: Store, moment: number): Promise<{ moment: number; seen: string; probably: string | null }[]> {
+  const [found] = await store.entriesById([moment]);
   if (!found?.measures.some((m) => m.guessed)) return [];
-  const { compared, unmatched } = await compare(store, await store.exercisesFor(found.planned_id), found.measures);
+  const { compared, unmatched } = await compare(store, await store.exercisesFor(found.planned ? moment : null), found.measures);
   const seen = (d: Did) => [d.name, d.sets && `${d.sets} sets`, d.reps && `about ${d.reps} reps`, d.load && `${d.load} kg`].filter(Boolean).join(", ");
   const names = (e: Exercise) => optionsOf(e).map((o) => o.name).join(" or ");
   return [
-    ...compared.flatMap(({ planned, done, maybe }) => { const d = done ?? maybe; return d?.guessed ? [{ entry_id: entry, seen: seen(d), probably: done ? names(planned) : maybe!.as }] : []; }),
-    ...unmatched.filter((d) => d.guessed).map((d) => ({ entry_id: entry, seen: seen(d), probably: null })),
+    ...compared.flatMap(({ planned, done, maybe }) => { const d = done ?? maybe; return d?.guessed ? [{ moment, seen: seen(d), probably: done ? names(planned) : maybe!.as }] : []; }),
+    ...unmatched.filter((d) => d.guessed).map((d) => ({ moment, seen: seen(d), probably: null })),
   ];
 }
 

@@ -5,7 +5,7 @@ import { restoreArchive } from "../src/server/data/archive.ts";
 import { Store } from "../src/server/data/store.ts";
 import { createApp } from "../src/server/http/api.ts";
 import { save as write } from "../src/server/memory/save.ts";
-import { save } from "./before.ts";
+import { save } from "../src/server/memory/save.ts";
 import { stats } from "../src/server/progress/stats.ts";
 import { trends } from "../src/server/progress/trends.ts";
 import { PASSWORD, TOKEN, fakeStore } from "./helpers.ts";
@@ -146,12 +146,18 @@ test("any sport comes in with everything the watch measured, and never where the
 });
 
 test("an activity waits until the coach files it, comes once, and does not come back after being erased", async () => {
-  await save(t.store, { measures: [{ name: "duration", unit: "min", daily: "sum" }], planned: ["Judo", "Judo, second hour"].map((title) => ({ title, type: "session", start: "2026-12-23", silence: "optional" as const })) });
+  await save(t.store, {
+    labels: [{ kind: "measure", name: "duration", unit: "min", daily: "sum" }],
+    moments: [
+      { activity: "session", title: "Judo", day: "2026-12-23", status: "planned", optional: true },
+      { activity: "session", title: "Judo, second hour", day: "2026-12-23", status: "planned", optional: true },
+    ],
+  });
   g.activities = [activity(7, "judo", "2026-12-23T19:00", { duration: 5100 })];
   await connect();
 
   const context = (await send("GET", "context")).text;
-  assert.match(context, /Watch activities to file \(1\)[\s\S]*type judo/);
+  assert.match(context, /From the watch, to look at \(1\)[\s\S]*type judo/);
   const turn = await send("POST", "messages", { uid: "message-1", session: "s1", text: "Hello" });
   assert.match(turn.json.context, /The watch recorded this[\s\S]*type judo/);
   const waiting = (await send("GET", "pending?session=s1")).json;
@@ -159,13 +165,13 @@ test("an activity waits until the coach files it, comes once, and does not come 
 
   const { moment } = waiting.find((m: { moment?: number }) => m.moment);
   assert.equal((await send("POST", "save", { moments: [{ id: moment, title: "Judo, as planned", figures: { duration: 80 } }] })).status, 200);
-  assert.equal((await stats(t.store, { name: "duration" })).value, 80, "what they say wins");
+  assert.equal((await stats(t.store, { measure: "duration" })).value, 80, "what they say wins");
 
   later(11);
   await send("GET", "context");
   await settled();
   assert.equal((await send("GET", "pending?session=s1")).json.filter((m: { moment?: number }) => m.moment).length, 0);
-  assert.equal((await stats(t.store, { name: "duration" })).value, 80);
+  assert.equal((await stats(t.store, { measure: "duration" })).value, 80);
 
   await send("POST", "forget", { moments: [moment] });
   assert.doesNotMatch(await t.everything(), /type judo/);
@@ -187,10 +193,13 @@ test("nights and days become figures, updated in place and kept out of the journ
   g.hrv = [{ calendarDate: "2026-12-24", lastNightAvg: 62, status: "BALANCED", baseline: { balancedLow: 55, balancedUpper: 70 } }];
   g.weight = [{ calendarDate: "2026-12-24", weight: 71200, timestampGMT: 2 }, { calendarDate: "2026-12-24", weight: 71900, timestampGMT: 1 }];
   g.vo2 = [{ generic: { calendarDate: "2026-12-22", vo2MaxPreciseValue: 51.3 }, cycling: { calendarDate: "2026-12-22", vo2MaxValue: 55 }, rowing: null }];
-  await save(t.store, { measures: [{ name: "Poids du matin", unit: "kg", daily: "mean", aliases: ["poids"] }, { name: "pas", unit: "thousands", daily: "sum" }] });
+  await save(t.store, { labels: [
+    { kind: "measure", name: "Poids du matin", unit: "kg", daily: "mean", also: ["poids"] },
+    { kind: "measure", name: "pas", unit: "thousands", daily: "sum" },
+  ] });
   await connect();
 
-  const value = async (name: string, subject?: string) => (await stats(t.store, { name, agg: "last", ...(subject ? { subject } : {}) })).value;
+  const value = async (measure: string, of?: string) => (await stats(t.store, { measure, agg: "last", ...(of ? { of } : {}) })).value;
   assert.equal(await value("sommeil"), 7);
   assert.equal(await value("VFC"), 62);
   assert.equal(await value("Poids du matin"), 71.2, "the measure the person already follows is used");
@@ -201,7 +210,7 @@ test("nights and days become figures, updated in place and kept out of the journ
 
   const context = (await send("GET", "context")).text;
   assert.match(context, /## Watch\nThursday,? 24 December: .*sommeil 7 h.*Asleep at 23:10, up at 06:45\. Sleep: deep 60 min\..*usual range 55 to 70 ms/);
-  assert.equal((await send("GET", "search?kind=entry")).json.length, 0);
+  assert.equal((await send("GET", "search?kind=moment")).json.length, 0);
   assert.equal((await t.store.watchToday())!.day, "2026-12-24");
 
   g.sleep[1]!.sleepTimeSeconds = 26100;
@@ -245,9 +254,9 @@ test("a watch only worn for sport says nothing of the rest of the day, and nothi
   await save(t.store, { person: { watch: "sport" } });
   assert.deepEqual(await seen(), [[], ["weight"]]);
   assert.match((await send("GET", "context?level=more")).text, /only worn for sport/);
-  const heart = async () => (await stats(t.store, { name: "fréquence cardiaque au repos", agg: "last" })).value;
+  const heart = async () => (await stats(t.store, { measure: "fréquence cardiaque au repos", agg: "last" })).value;
   assert.equal(await heart(), null);
-  await save(t.store, { entries: [{ type: "note", title: "Pulse at the doctor's", measures: [{ name: "fréquence cardiaque au repos", value: 52 }] }] });
+  await save(t.store, { moments: [{ log: "note", title: "Pulse at the doctor's", figures: { "fréquence cardiaque au repos": 52 } }] });
   assert.equal(await heart(), 52, "what the person says still counts");
   await save(t.store, { person: { watch: "always" } });
   assert.ok((await seen())[1]!.includes("steps"));
@@ -258,11 +267,11 @@ test("exercises come in with their muscle, follow the activity when it is filed,
   g.activities = [activity(20, "strength_training", "2026-12-23T12:00", { totalSets: 12, summarizedExerciseSets: sets }), activity(21, "strength_training", "2026-10-05T12:00", { totalSets: 4 })];
   await connect();
   await settled();
-  const value = async (name: string, subject: string) => (await stats(t.store, { name, subject, agg: "sum" })).value;
+  const value = async (name: string, subject: string) => (await stats(t.store, { measure: name, of: subject, agg: "sum" })).value;
   const { moment } = (await send("GET", "pending")).json[0];
   await write(t.store, { moments: [{ id: moment, activity: "gym", title: "Back", figures: { durée: 60 } }] });
   assert.equal(await value("séries par muscle", "dos"), 7);
-  assert.equal((await stats(t.store, { name: "charge max par exercice", subject: "tirage vertical", agg: "max" })).value, 55);
+  assert.equal((await stats(t.store, { measure: "charge max par exercice", of: "tirage vertical", agg: "max" })).value, 55);
 
   g.activities[1] = activity(21, "strength_training", "2026-10-05T12:00", { totalSets: 4, summarizedExerciseSets: [sets[0]] });
   await t.store.db.all("UPDATE source SET activities_done = false");
@@ -283,7 +292,7 @@ test("a figure the person erased stays away, until they connect again", async ()
   later(11);
   await send("POST", "sources/sync");
   await settled();
-  const followed = async () => (await send("GET", "measures")).json.map((m: { name: string }) => m.name);
+  const followed = async () => (await send("GET", "list/labels?kind=measure")).json.map((m: { name: string }) => m.name);
   assert.deepEqual([(await followed()).includes("poids"), (await followed()).includes("sommeil")], [false, true]);
   later(11);
   await connect();
@@ -299,10 +308,10 @@ test("the past fills up by itself, and old activities go into the journal withou
     await send("GET", "context");
     await settled();
   }
-  assert.equal((await stats(t.store, { name: "sommeil", agg: "mean" })).days, 360);
+  assert.equal((await stats(t.store, { measure: "sommeil", agg: "mean" })).days, 360);
   assert.equal((await send("GET", "pending")).json.length, 0);
   assert.deepEqual((await send("GET", "journal")).json.entries.map((e: { title: string; type: string; day: string }) => [e.title, e.type, e.day]), [["Session 1", "course à pied", "2026-11-02"]]);
-  assert.equal((await stats(t.store, { name: "durée", agg: "sum" })).value, 60);
+  assert.equal((await stats(t.store, { measure: "durée", agg: "sum" })).value, 60);
   assert.equal((await send("GET", "sources")).json[0].history_from, null);
   await send("POST", "save", { person: { language: "en" } }, "person");
   assert.deepEqual((await send("GET", "journal?type=running")).json.types, [{ type: "running", count: 1 }]);
@@ -446,25 +455,28 @@ test("the watch's figures are named in the person's language, and stay the same 
   await send("POST", "sources/sync");
   await settled();
   assert.equal((await fresh().measures()).length, 3, "no second sleep nor second VO2 max");
-  assert.equal((await stats(fresh(), { name: "sleep", agg: "last" })).value, 8);
-  assert.equal((await stats(fresh(), { name: "VO2 max", subject: "cycling", agg: "last" })).value, 56);
+  assert.equal((await stats(fresh(), { measure: "sleep", agg: "last" })).value, 8);
+  assert.equal((await stats(fresh(), { measure: "VO2 max", of: "cycling", agg: "last" })).value, 56);
   assert.equal((await fresh().findMeasure("HRV")).name, "HRV");
   assert.equal((await fresh().findMeasure("VFC")).name, "HRV");
   assert.deepEqual((await t.store.watchToday())!.values.map((v) => v.key).sort(), ["hrv", "sleep"]);
 });
 
 test("an activity never counts twice with what was told or planned, and gives way to what the coach writes", async () => {
-  const plan = await save(t.store, { measures: [{ name: "durée", unit: "min", daily: "sum" }], planned: [{ title: "Easy jog", type: "jog", start: "2026-12-22", silence: "done", measures: [{ name: "durée", value: 45 }] }] });
+  const plan = await save(t.store, {
+    labels: [{ kind: "measure", name: "durée", unit: "min", daily: "sum" }],
+    moments: [{ activity: "jog", title: "Easy jog", day: "2026-12-22", status: "planned", planned: { durée: 45 } }],
+  });
   g.activities = [activity(1, "running", "2026-12-22T18:00"), activity(2, "yoga", "2026-12-23T18:00"), activity(3, "walking", "2026-12-23T08:00")];
   await connect();
-  const total = async () => (await stats(t.store, { name: "durée", agg: "sum" })).value;
+  const total = async () => (await stats(t.store, { measure: "durée", agg: "sum" })).value;
   assert.equal(await total(), 45 + 60 + 60, "the planned day waits for the coach, the others count");
   const journal = async () => (await send("GET", "journal")).json;
   assert.deepEqual((await journal()).entries.map((e: { auto: string }) => e.auto), ["waiting", "waiting", "waiting"]);
 
   const number = new Map<string, number>((await send("GET", "pending")).json.map((m: { moment: number; text: string }) => [/type (\w+)/.exec(m.text)![1], m.moment]));
   await write(t.store, { moments: [
-    { id: t.ids(plan, "planned")[0]!, title: "Easy run", absorb: [number.get("running")!], figures: { durée: 50 } },
+    { id: t.ids(plan, "moments")[0]!, title: "Easy run", absorb: [number.get("running")!], figures: { durée: 50 } },
     { id: number.get("yoga")!, title: "Slow yoga", figures: { durée: 55 } }, { id: number.get("walking")!, remove: true },
   ] });
   assert.equal(await total(), 105);
@@ -501,14 +513,19 @@ test("another source is one more connector: its activities and days come in besi
   assert.equal((await send("POST", "sources/paper", { key: "whatever-key" }, "person")).json.connected, true);
   await settled();
   assert.equal((await send("GET", "journal")).json.entries[0].title, "Curling");
-  assert.equal((await stats(t.store, { name: "sommeil", agg: "last" })).value, 6);
+  assert.equal((await stats(t.store, { measure: "sommeil", agg: "last" })).value, 6);
   assert.equal((await send("POST", "sources/garmin", { key: KEY }, "person")).status, 404);
 });
 
 test("the watch says how the efforts of the check-up felt, and an easy one is set aside", async () => {
   await save(t.store, {
-    person: { born: "1996-12-25", sex: "male", height: 180 }, measures: [{ name: "poids", unit: "kg", daily: "mean" }, { name: "masse grasse", unit: "%", daily: "mean" }, { name: "VO2 max", unit: "ml/kg/min", daily: "last" }],
-    entries: [{ type: "bilan", title: "Bilan", measures: [{ name: "poids", value: 80 }, { name: "masse grasse", value: 15 }, { name: "VO2 max", value: 50 }] }],
+    person: { born: "1996-12-25", sex: "male", height: 180 },
+    labels: [
+      { kind: "measure", name: "poids", unit: "kg", daily: "mean" },
+      { kind: "measure", name: "masse grasse", unit: "%", daily: "mean" },
+      { kind: "measure", name: "VO2 max", unit: "ml/kg/min", daily: "last" },
+    ],
+    moments: [{ log: "bilan", title: "Bilan", figures: { poids: 80, "masse grasse": 15, "VO2 max": 50 } }],
   });
   const run = (id: number, start: string, distance: number, duration: number) => activity(id, "running", start, { distance, duration });
   g.activities = [run(1, "2026-10-03T09:00", 5000, 1200), run(2, "2026-10-10T09:00", 10000, 2552), run(3, "2026-10-17T09:00", 10000, 2500)];
@@ -529,10 +546,16 @@ test("an activity ticks the only session it can be, without the coach", async ()
   t.on("2026-12-21");
   await save(t.store, {
     person: { name: "Alex" },
-    program: { title: "P", sessions: [
-      { title: session, type: "course à pied", days: [4], or_days: [5], optional: true }, { title: "Haut du corps", type: "musculation", days: [3] }, { title: long, type: "vélo", times: 1 },
-    ] },
-    planned: [1, 2].map((n) => ({ title: `Natation ${n}`, type: "natation", start: "2026-12-23", silence: "done" as const })),
+    moments: [
+      { activity: "natation", title: "Natation 1", day: "2026-12-23", routine: null },
+      { activity: "natation", title: "Natation 2", day: "2026-12-23", routine: null },
+    ],
+    notes: [{ topic: "program", title: "P", text: "" }],
+    routines: [
+      { title: session, activity: "course à pied", days: [4], or_days: [5], optional: true },
+      { title: "Haut du corps", activity: "musculation", days: [3] },
+      { title: long, activity: "vélo", times: 1 },
+    ],
   });
   t.clock.now = now;
   g.activities = [
@@ -541,8 +564,8 @@ test("an activity ticks the only session it can be, without the coach", async ()
   ];
   await connect();
   const { week, this_week } = (await send("GET", "page")).json;
-  const all = [...week.flatMap((d: { planned: object[] }) => d.planned), ...this_week] as { title: string; state: string; entry_id: number | null }[];
-  assert.deepEqual(all.map((p) => [p.title, p.entry_id !== null]).sort(), [[session, true], ["Haut du corps", true], ["Natation 1", false], ["Natation 2", false], [long, true]].sort());
+  const all = [...week.flatMap((d: { planned: object[] }) => d.planned), ...this_week] as { title: string; told: boolean }[];
+  assert.deepEqual(all.map((p) => [p.title, p.told]).sort(), [[session, true], ["Haut du corps", true], ["Natation 1", false], ["Natation 2", false], [long, true]].sort());
 
   const run = (await send("GET", "pending")).json.find((m: { text: string }) => /type running/.test(m.text)).moment;
   await write(t.store, { moments: [{ id: run, title: "Boucle du lac", figures: { durée: 60 } }] });

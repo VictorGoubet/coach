@@ -7,7 +7,7 @@
   --line: light-dark(#e5e5ea, #38383a);
   --fill: light-dark(#e7e7ec, #2c2c2e);
   --accent: light-dark(#f4511e, #ff6a3d);
-  --supposed: light-dark(#ffc9b5, #7d3a22);
+  --assumed: light-dark(#ffc9b5, #7d3a22);
   --target: light-dark(#23955b, #4fc98a);
   --danger: light-dark(#c4201d, #ff7a70);
   --glass: light-dark(rgb(255 255 255 / 0.92), rgb(44 44 46 / 0.94));
@@ -178,7 +178,7 @@ input[type="checkbox"] { width: 24px; height: 24px; accent-color: var(--accent);
 .phases li { flex: 1; }
 .phases button { display: block; width: 100%; padding: 12px 0; border-radius: 6px; }
 .phases button::before { content: ""; display: block; height: 6px; border-radius: 3px; background: var(--fill); }
-.phases .past::before { background: var(--supposed); }
+.phases .past::before { background: var(--assumed); }
 .phases .now::before { background: var(--accent); }
 .phases [aria-pressed="true"]::before { outline: 1.5px solid var(--ink); outline-offset: 2px; }
 .phases .text { margin-top: 6px !important; font-size: 0.9375rem; }
@@ -258,7 +258,7 @@ section > .choices { margin: 0; }
 
 /* The day: dark in both modes, so that it is seen first. */
 .hero { --card: #48484b; }
-.hero, .viewer { color-scheme: dark; --ink: #f5f5f7; --soft: #a1a1a8; --line: #38383a; --fill: #2c2c2e; --accent: #ff6a3d; --supposed: #7d3a22; --danger: #ff7a70; }
+.hero, .viewer { color-scheme: dark; --ink: #f5f5f7; --soft: #a1a1a8; --line: #38383a; --fill: #2c2c2e; --accent: #ff6a3d; --assumed: #7d3a22; --danger: #ff7a70; }
 .hero { background: #161618; color: var(--ink); border-radius: 28px; padding: 24px; animation: arrive 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
 @media (prefers-color-scheme: dark) { .hero { background: #1f1f22; } }
 .hero .state { display: flex; align-items: center; gap: 8px; color: var(--soft); font-size: 0.9375rem; font-weight: 600; margin-bottom: 8px; }
@@ -323,7 +323,7 @@ dd small { display: block; font-size: 0.8125rem; }
 .direction .goal small { font-weight: 400; }
 .gauge { position: relative; display: flex; gap: 4px; margin: 9px 0 7px; }
 .gauge i { flex: 1; height: 6px; border-radius: 3px; background: var(--fill); }
-.gauge i:nth-child(2) { background: var(--supposed); }
+.gauge i:nth-child(2) { background: var(--assumed); }
 .gauge i:nth-child(3) { background: var(--accent); }
 .gauge em { position: absolute; top: 50%; width: 16px; height: 16px; margin-left: -8px; translate: 0 -50%; border-radius: 50%; background: var(--ink); border: 3px solid var(--card); }
 .rows:empty { display: none; }
@@ -344,7 +344,7 @@ dd small { display: block; font-size: 0.8125rem; }
 .intake { position: relative; height: 10px; margin: 6px 0; border-radius: 999px; background: var(--fill); overflow: hidden; }
 .intake i { position: absolute; top: 0; left: 0; height: 100%; border-radius: 0; }
 .intake .done { background: var(--accent); }
-.intake .maybe { background: var(--supposed); }
+.intake .maybe { background: var(--assumed); }
 .intake .target { border: solid var(--ink); border-width: 0 2px; background: color-mix(in srgb, var(--ink) 22%, transparent); }
 .nothing { display: grid; justify-items: center; gap: 8px; padding: 48px 24px; text-align: center; }
 .nothing .icon { width: 40px; height: 40px; color: var(--soft); }
@@ -478,7 +478,7 @@ dd small { display: block; font-size: 0.8125rem; }
 .key.aim { height: 0; border-top: 2px dotted var(--ink); border-radius: 0; }
 .chart .marker { fill: var(--accent); stroke: var(--card); stroke-width: 2.5; }
 .chart .told { fill: var(--accent); background: var(--accent); }
-.chart .supposed { fill: var(--supposed); background: var(--supposed); }
+.chart .assumed { fill: var(--assumed); background: var(--assumed); }
 .dim { opacity: 0.4; }
 .key { width: 10px; height: 10px; border-radius: 3px; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; }

@@ -1,18 +1,10 @@
-import type { AgreedSession, Planned } from "../data/model.ts";
+import type { Agreed, Planned } from "../data/model.ts";
 import { UserError } from "../data/schemas.ts";
 import type { Store } from "../data/store.ts";
-import { sessionNamed } from "../data/vocabulary.ts";
+import { normal } from "../data/vocabulary.ts";
 import { addDays, dayNumber, weekStart } from "../time.ts";
 import { type Block, blocks } from "./cards.ts";
 import { possibleDays, takesPlace } from "./days.ts";
-
-/** One session of the week as it really goes. */
-export interface WeekItem extends Planned {
-  /** The session of the program it is, or takes the place of. */
-  agreed: Omit<AgreedSession, "content" | "exercises" | "aim"> | null;
-  /** Something to think of, that is no session. */
-  note: boolean;
-}
 
 export interface Week {
   today: string;
@@ -21,41 +13,39 @@ export interface Week {
   program: boolean;
   /** Not what the program says, whatever changed. */
   adjusted: boolean;
-  items: WeekItem[];
+  items: Planned[];
 }
 
-/** The sessions of a week, each next to the one of the program it is. */
+/** What there is in a week, sessions and things to think of, as it really goes. */
 export async function week(store: Store, from?: string): Promise<Week> {
   const today = await store.today();
   const monday = weekStart(from ?? today);
   const sunday = addDays(monday, 6);
-  const sessions = await store.agreedSessions();
-  const all = (await store.planned(monday, sunday)).filter((p) => p.kind !== "meal").map((p): WeekItem => {
-    const found = sessionNamed(sessions, p.instead_of ?? p.title);
-    const { content: _content, exercises: _exercises, aim: _aim, ...agreed } = found ?? { title: "" };
-    // Free within the week: once told, it has the day it was done.
-    const day = p.start !== p.end && p.told_on && p.told_on >= monday && p.told_on <= sunday ? { start: p.told_on, end: p.told_on } : {};
-    return { ...p, ...day, agreed: found ? agreed : null, note: p.kind === "log" };
-  });
-  return { today, from: monday, program: all.some((x) => x.agreed), items: all.filter(takesPlace), adjusted: all.some((x) => !x.note && changed(x)) };
+  // Free within the week: once done, it has its day.
+  const placed = (p: Planned): Planned => (p.start !== p.end && p.done_on && p.done_on >= monday && p.done_on <= sunday ? { ...p, start: p.done_on, end: p.done_on } : p);
+  const all = (await store.planned(monday, sunday)).filter((p) => p.kind !== "meal").map(placed);
+  return { today, from: monday, program: all.some((x) => x.agreed), items: all.filter(takesPlace), adjusted: all.some((x) => x.kind === "activity" && changed(x)) };
 }
 
 /** On a day the program does not leave to choose from. */
-const moved = ({ start, end, agreed }: WeekItem) => start === end && Boolean(agreed?.days) && ![...agreed!.days!, ...(agreed!.or_days ?? [])].includes(dayNumber(start));
-const changed = (x: WeekItem) => (x.agreed ? !takesPlace(x) || x.adapted || moved(x) || x.instead_of !== null : takesPlace(x));
+const moved = ({ start, end, agreed }: Planned) => start === end && Boolean(agreed?.days) && ![...agreed!.days!, ...(agreed!.or_days ?? [])].includes(dayNumber(start));
+/** Under another name than the one of the program. */
+export const replaces = ({ agreed, title }: Pick<Planned, "agreed" | "title">) => agreed !== null && normal(agreed.title) !== normal(title);
+const changed = (x: Planned) => (x.agreed ? !takesPlace(x) || x.adapted || moved(x) || replaces(x) : takesPlace(x));
 
 /** The sessions of this week and the next that are still as usual on these days: nobody moved, changed or cancelled them, or said why they hold. */
-export async function usual(store: Store, from: string, to: string): Promise<WeekItem[]> {
+export async function usual(store: Store, from: string, to: string): Promise<Planned[]> {
   const today = await store.today();
   const items = [...(await week(store)).items, ...(await week(store, addDays(today, 7))).items];
   return items.filter((x) => x.agreed && x.state === "planned" && !x.why && !changed(x) && possibleDays(x).some((day) => day >= from && day <= to));
 }
 
+/** A session to follow, as it stands for one day or as agreed in the program. */
 export interface SessionPage {
   title: string;
   type: string;
   today: string;
-  agreed: AgreedSession | null;
+  agreed: Agreed | null;
   planned: Planned | null;
   aim: string | null;
   duration: string | null;
@@ -63,16 +53,14 @@ export interface SessionPage {
   blocks: Block[];
 }
 
-/** A session to follow: as agreed in the program, by its place in it, or as it stands for one day. */
-export async function sessionPage(store: Store, from: string, id: number): Promise<SessionPage> {
-  if (from !== "program" && from !== "planned") throw new UserError("Unknown kind. Use program or planned.");
-  const sessions = await store.agreedSessions();
-  const planned = from === "planned" ? ((await store.plannedById([id]))[0] ?? null) : null;
-  const agreed = (from === "program" ? sessions[id - 1] : planned && sessionNamed(sessions, planned.title)) ?? null;
+/** The one of the program with this number, or what one day holds. */
+export async function sessionPage(store: Store, of: number | Planned): Promise<SessionPage> {
+  const planned = typeof of === "number" ? null : of;
+  const agreed = typeof of === "number" ? (await store.agreedSessions()).find((s) => s.id === of) : undefined;
   const shown = planned ?? agreed;
-  if (!shown) throw new UserError("This session does not exist.", 404);
+  if (!shown) throw new UserError("This session is no longer in the program.", 404);
   return {
-    title: shown.title, type: shown.type ?? "", today: await store.today(), agreed, planned, aim: shown.aim ?? null, duration: shown.duration ?? null,
+    title: shown.title, type: shown.type ?? "", today: await store.today(), agreed: planned ? planned.agreed : agreed!, planned, aim: shown.aim ?? null, duration: shown.duration ?? null,
     content: shown.content ?? "", blocks: await blocks(store, shown.exercises ?? []),
   };
 }

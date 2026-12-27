@@ -46,8 +46,8 @@ export async function answerOf(store: Store, { day, kind }: Seen, { filled, twin
   const alike = (p: { type: string; title: string }) => learnt.has(normal(p.type)) || sameSport(p, kind, families);
 
   const { items } = await week(store, day);
-  const told = (await store.entries(day, day)).filter((e) => e.kind === "activity" && e.planned_id === null && !filled.has(e.id)).map(({ id, type, title }) => ({ id, type, title, start: day, end: day }));
-  const free = items.filter((p) => p.kind === "activity" && !filled.has(p.id) && !["cancelled", "not_done", "paused"].includes(p.state));
+  const told = (await store.entries(day, day)).filter((e) => e.kind === "activity" && !e.planned && !filled.has(e.id)).map(({ id, type, title }) => ({ id, type, title, start: day, end: day }));
+  const free = items.filter((p) => p.kind === "activity" && !filled.has(p.id) && !["cancelled", "missed", "paused"].includes(p.state));
   const sessions = free.filter((p) => !undecided(p) && alike(p));
   const open = [...sessions, ...told.filter(alike)];
   const found = [

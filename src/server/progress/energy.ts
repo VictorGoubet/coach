@@ -5,7 +5,7 @@ import { watchKey } from "../data/vocabulary.ts";
 import { addDays } from "../time.ts";
 import { DAILY_LIFE, restingEnergy } from "./norms.ts";
 import { ageOn, discretion } from "./profile.ts";
-import { currentValue, named, stats } from "./stats.ts";
+import { currentValue, figure } from "./stats.ts";
 
 const WEEKS = 4;
 const tens = (n: number) => Math.round(n / 10) * 10;
@@ -28,7 +28,7 @@ export async function energyOf(store: Store, measures: MeasureRow[]): Promise<En
   if (!born || !sex || !height || weight === null || discretion(person, today).quiet) return null;
   const rest = restingEnergy(weight, height, ageOn(born, today), sex);
   const day = ([low, high]: readonly [number, number]): [number, number] => [tens(rest * low), tens(rest * high)];
-  const burned = sport && (await stats(store, { ...named(sport), agg: "sum", from: addDays(today, 1 - 7 * WEEKS) })).value;
+  const burned = sport && (await figure(store, sport, { agg: "sum", from: addDays(today, 1 - 7 * WEEKS) })).value;
   return { rest: tens(rest), days: { seated: day(DAILY_LIFE.seated), standing: day(DAILY_LIFE.standing) }, sport: burned ? tens(burned / (7 * WEEKS)) : null };
 }
 
@@ -43,7 +43,7 @@ export async function burnedBy(store: Store, measures: MeasureRow[], from: strin
   if (quiet) return new Map();
   const daily = async (key: WatchKey) => {
     const measure = measures.find((m) => watchKey(m) === key && m.unit === "kcal");
-    return new Map(measure ? (await stats(store, { ...named(measure), agg: "sum", by: "day", from, to })).buckets.map((b) => [b.start, b.value ?? 0]) : []);
+    return new Map(measure ? (await figure(store, measure, { agg: "sum", by: "day", from, to })).buckets.map((b) => [b.start, b.value ?? 0]) : []);
   };
   const [energy, seen, sport] = [await energyOf(store, measures), await daily("energy"), await daily("activity_energy")];
   const found = new Map<string, Burned>();

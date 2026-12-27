@@ -3,30 +3,28 @@ import type { Planned } from "../../server/data/model.ts";
 import type { Block, Step, Time } from "../../server/training/cards.ts";
 import type { SessionPage } from "../../server/training/session.ts";
 import { lastDay, possibleDays, stateOf, takesPlace } from "../../server/training/days.ts";
-import { api, amount, capital, dayMonth, shortDay, useApi, weekday } from "../lib/client.ts";
+import { api, amount, capital, dayMonth, shortDay, weekday } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
 import { daysOf } from "../lib/week.ts";
 import { Content, did, dose, restTime } from "../parts/Plan.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Alert, Waiting } from "../ui/State.tsx";
+import { Alert } from "../ui/State.tsx";
 import { Text } from "../ui/Text.tsx";
 
-type Said = "confirmed" | "not_done" | null;
-const STATUS = { confirmed: "done", not_done: "missed" } as const;
 export type Say = ReturnType<typeof useSaid>["say"];
 
-/** For what could have taken place, and that no entry already tells. */
-const sayable = (p: Planned, today: string) => p.start <= today && p.entry_id === null && p.silence !== "unknown" && takesPlace(p);
+/** For what could have taken place, and that nothing already tells. */
+const sayable = (p: Planned, today: string) => p.start <= today && !p.told && takesPlace(p);
 
 /** Says how a session went, and takes it back. */
 export function useSaid(reload: () => void) {
   const [error, setError] = useState("");
-  const say = async (p: Planned, today: string, said: Said) => {
+  const say = async (p: Planned, today: string, status: "planned" | "done" | "missed") => {
     const last = lastDay(p);
     // Free within the week: ticked, it keeps the day it was done.
-    const day = p.start !== p.end && said === "confirmed" ? { day: last < today ? last : today } : {};
+    const day = p.start !== p.end && status === "done" ? { day: last < today ? last : today } : {};
     try {
-      await api("save", { method: "POST", body: { moments: [{ id: p.id, ...day, status: said === null ? "planned" : STATUS[said] }] } });
+      await api("save", { method: "POST", body: { moments: [{ id: p.id, ...day, status }] } });
       setError("");
       reload();
     } catch (e) {
@@ -39,10 +37,10 @@ export function useSaid(reload: () => void) {
 export function SayActions({ planned, today, say }: { planned: Planned; today: string; say: Say }) {
   if (!sayable(planned, today)) return null;
   const state = stateOf(planned, today);
-  const answer = (said: "confirmed" | "not_done") => (
-    <button aria-pressed={state === said} onClick={() => say(planned, today, planned.state === said ? null : said)}>{state === said && <Icon name="check" />}{said === "confirmed" ? t.session.done : t.session.not_done}</button>
+  const answer = (said: "done" | "missed") => (
+    <button aria-pressed={state === said} onClick={() => say(planned, today, planned.state === said ? "planned" : said)}>{state === said && <Icon name="check" />}{said === "done" ? t.session.done : t.session.missed}</button>
   );
-  return <div className="actions say">{answer("confirmed")}{answer("not_done")}</div>;
+  return <div className="actions say">{answer("done")}{answer("missed")}</div>;
 }
 
 /** What the session depends on. The coach says which one it is, with them. */
@@ -55,36 +53,30 @@ export function Choices({ planned: { choices, chosen } }: { planned: Planned }) 
   );
 }
 
-export function Session({ kind, id, from, back }: { kind: "program" | "planned"; id: string; from: string; back: string }) {
-  const { data, error, reload } = useApi<SessionPage>(`session/${kind}/${id}`);
-  const { say, error: refused } = useSaid(reload);
-  const head = data?.agreed;
-  const done = data?.planned?.told_on;
-  const placed = data?.planned && { ...data.planned, ...(done ? { start: done, end: done } : {}), agreed: head ?? null };
+/** What there is to do, step by step. */
+export function Session({ session, reload }: { session: SessionPage; reload: () => void }) {
+  const { say, error } = useSaid(reload);
+  const { agreed, planned, blocks, content } = session;
+  const placed = planned && { ...planned, ...(planned.done_on ? { start: planned.done_on, end: planned.done_on } : {}) };
   const [first, ...others] = placed ? possibleDays(placed) : [];
-  const day = placed ? (others.length ? t.any_time_until(weekday(lastDay(placed))) : dayMonth(first!)) : head && daysOf(head);
+  const day = placed ? (others.length ? t.any_time_until(weekday(lastDay(placed))) : dayMonth(first!)) : agreed && daysOf(agreed);
+  const drawn = blocks.some((b) => b.steps.some((s) => s.options.some((o) => o.picture)));
   return (
     <>
-      <a className="back" href={`#${back}`}><Icon name="back" />{from}</a>
-      <Waiting data={data} error={error} />
-      <Alert>{refused}</Alert>
-      {data && (
-        <>
-          <header>
-            <p>{[capital(data.type), day && capital(day), data.planned?.time].filter(Boolean).join(" · ")}</p>
-            <h1>{data.title}</h1>
-          </header>
-          <p className="facts">{[data.duration, data.blocks.some((b) => b.steps.some((s) => s.options.some((o) => o.picture))) && t.session.size(stepsIn(data.blocks)), (head?.optional || data.planned?.silence === "optional") && t.program.optional].filter(Boolean).map((x) => <span key={String(x)}>{x}</span>)}</p>
-          {data.aim && <p className="lead">{data.aim}</p>}
-          {data.planned?.why && <p className="lead">{data.planned.why}</p>}
-          {data.planned && <SayActions planned={data.planned} today={data.today} say={say} />}
-          {data.planned && data.planned.choices.length > 0 && <section><Choices planned={data.planned} /></section>}
-          {data.content && <section><Content content={data.content} /></section>}
-          {data.blocks.map((b, i) => <BlockCard key={i} block={b} first={1 + stepsIn(data.blocks.slice(0, i))} />)}
-          {!data.content && !data.blocks.length && !data.planned?.choices.length && <section><p className="note">{t.session.empty}</p></section>}
-          <p className="note">{t.session.to_change}</p>
-        </>
-      )}
+      <Alert>{error}</Alert>
+      <header>
+        <p>{[capital(session.type), day && capital(day), planned?.time].filter(Boolean).join(" · ")}</p>
+        <h1>{session.title}</h1>
+      </header>
+      <p className="facts">{[session.duration, drawn && t.session.size(stepsIn(blocks)), (planned ?? agreed)?.optional && t.program.optional].filter(Boolean).map((x) => <span key={String(x)}>{x}</span>)}</p>
+      {session.aim && <p className="lead">{session.aim}</p>}
+      {planned?.why && <p className="lead">{planned.why}</p>}
+      {planned && <SayActions planned={planned} today={session.today} say={say} />}
+      {planned && planned.choices.length > 0 && <section><Choices planned={planned} /></section>}
+      {content && <section><Content content={content} /></section>}
+      {blocks.map((b, i) => <BlockCard key={i} block={b} first={1 + stepsIn(blocks.slice(0, i))} />)}
+      {!content && !blocks.length && !planned?.choices.length && <section><p className="note">{t.session.empty}</p></section>}
+      <p className="note">{t.session.to_change}</p>
     </>
   );
 }

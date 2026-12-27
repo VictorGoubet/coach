@@ -36,10 +36,10 @@ export function dose({ sets, reps, unit, load, effort, per_hand }: Pick<Option, 
 export const did = (d: Did) => dose({ sets: d.sets ?? undefined, reps: d.reps ?? undefined, load: d.load || undefined });
 
 /** One tap says that the watch meant this exercise. */
-export function PlannedAndDone({ compared, entry, onChange }: { compared: Compared[]; entry: number; onChange: () => void }) {
+export function PlannedAndDone({ compared, moment, onChange }: { compared: Compared[]; moment: number; onChange: () => void }) {
   const [error, setError] = useState("");
   const confirm = (was: string, is: string) =>
-    api("save", { method: "POST", body: { moments: [{ id: entry, of: { [is]: { instead_of: was } } }] } }).then(() => (setError(""), onChange()), () => setError(t.session.ask_coach));
+    api("save", { method: "POST", body: { moments: [{ id: moment, of: { [is]: { instead_of: was } } }] } }).then(() => (setError(""), onChange()), () => setError(t.session.ask_coach));
   return (
     <section>
       <h3>{t.program.planned_and_done}</h3>

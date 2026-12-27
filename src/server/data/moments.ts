@@ -1,5 +1,5 @@
 import { LANGUAGES, type Language } from "../../languages/index.ts";
-import type { Entry, LifeEvent, NamedValue, Planned, PlannedState, AgreedSession } from "./model.ts";
+import type { Agreed, AgreedSession, Entry, LifeEvent, NamedValue, Planned, State } from "./model.ts";
 import type { Exercise } from "./schemas.ts";
 import { type Area, type Labels, measureRow } from "./labels.ts";
 import { believed } from "./schema.ts";
@@ -114,7 +114,6 @@ export const TOLD = "(NOT m.planned OR m.text <> '' OR EXISTS (SELECT 1 FROM val
 const told = (m: MomentRow) => !m.planned || m.text !== "" || m.seen.length > 0 || m.figures.some((v) => v.trust !== "planned");
 const happened = (m: MomentRow) => (m.state === "done" || m.state === "unsorted") && told(m);
 
-const STATES: Record<Exclude<MomentRow["state"], "open" | "option" | "unsorted">, PlannedState> = { planned: "planned", done: "confirmed", assumed: "supposed", missed: "not_done", cancelled: "cancelled", paused: "paused", unknown: "unknown" };
 /** Lengthens the figures of a time in minutes, from its unit. */
 const MINUTES: Record<string, number> = { min: 1, h: 60 };
 
@@ -189,10 +188,15 @@ export class Reader {
     const duration = this.duration(r.figures);
     const type = this.labels.get(r.type);
     return {
-      title: r.title, ...(type.code === "other" ? {} : { type: type.name }), ...(r.rhythm ? { when: r.rhythm } : {}), ...(r.days.length ? { days: r.days } : {}), ...(r.other_days.length ? { or_days: r.other_days } : {}),
+      id: r.id, title: r.title, ...(type.code === "other" ? {} : { type: type.name }), ...(r.rhythm ? { when: r.rhythm } : {}), ...(r.days.length ? { days: r.days } : {}), ...(r.other_days.length ? { or_days: r.other_days } : {}),
       ...(r.times === null ? {} : { times: r.times }), ...(duration ? { duration } : {}), ...(r.part ? { group: r.part } : {}), ...(r.aim ? { aim: r.aim } : {}), ...(r.how ? { content: r.how } : {}),
       ...(exercises.length ? { exercises } : {}), ...(r.optional ? { optional: true } : {}),
     };
+  }
+
+  private place(r: RoutineRow): Agreed {
+    const { content: _content, exercises: _exercises, aim: _aim, ...agreed } = this.session(r);
+    return agreed;
   }
 
   planned(m: MomentRow, options: MomentRow[], today: string, pause?: LifeEvent): Planned {
@@ -205,19 +209,19 @@ export class Reader {
     const own = this.duration(m.figures);
     const usual = agreed ? this.duration(agreed.figures) : null;
     const differs = agreed !== undefined && ((m.how !== null && m.how !== agreed.how) || m.steps.length > 0);
-    const state = m.state === "open" ? (end >= today ? "planned" : "unknown") : STATES[m.state as keyof typeof STATES] ?? "unknown";
+    const state = m.state === "open" ? (end >= today ? "planned" : "unknown") : m.state as State;
     return {
       id: m.id, title: m.name, type: this.typeName(m.type), kind, laid: m.laid, start: m.start_day, end, time: m.time, content: open ? (m.how ?? "") : (m.how ?? agreed?.how ?? ""), exercises: open || m.steps.length ? this.exercises(m.steps) : this.exercises(agreed?.steps ?? []),
-      silence: kind === "meal" ? "unknown" : m.optional ? "optional" : "done", state, entry_id: happened(m) ? m.id : null, told_on: happened(m) ? m.on_day : m.done_on,
-      aim: m.aim ?? (open || differs ? null : (agreed?.aim || null)), duration: own ?? (open || differs ? null : usual), why: m.why || (state === "paused" ? (pause?.title ?? "") : state === "not_done" ? m.text : ""),
+      optional: m.optional, state, told: happened(m), done_on: happened(m) ? m.on_day : m.done_on, agreed: routine ? this.place(routine) : null,
+      aim: m.aim ?? (open || differs ? null : (agreed?.aim || null)), duration: own ?? (open || differs ? null : usual), why: m.why || (state === "paused" ? (pause?.title ?? "") : state === "missed" ? m.text : ""),
       adapted: agreed !== undefined && !open && ((differs && Boolean(agreed.how || agreed.steps.length)) || (own !== null && own !== usual)),
       measures: open ? [] : this.named(m.figures.filter((v) => v.trust === "planned"), m.type),
       choices: options.map((o) => ({
-        if: o.condition, title: o.name, ...(this.labels.get(o.type).code === "rest" ? { rest: true } : {}), ...(this.duration(o.figures) ? { duration: this.duration(o.figures)! } : {}), ...(o.aim ? { aim: o.aim } : {}), ...(o.how ? { content: o.how } : {}),
+        id: o.id, if: o.condition, title: o.name, ...(this.labels.get(o.type).code === "rest" ? { rest: true } : {}), ...(this.duration(o.figures) ? { duration: this.duration(o.figures)! } : {}), ...(o.aim ? { aim: o.aim } : {}), ...(o.how ? { content: o.how } : {}),
         ...(o.steps.length ? { exercises: this.exercises(o.steps) } : {}),
         ...(o.figures.length ? { measures: this.named(o.figures, m.type).map(({ name, subject, value, low, high, group }) => ({ name, ...(subject === null ? {} : { subject }), value, ...(low === null || high === null ? {} : { low, high }), ...(group === null ? {} : { group }) })) } : {}),
       })),
-      chosen: chosen < 0 ? null : chosen + 1, instead_of: routine && !m.as_is && routine.title !== m.name ? routine.title : null,
+      chosen: chosen < 0 ? null : chosen + 1,
     };
   }
 
@@ -226,7 +230,7 @@ export class Reader {
     const end = m.end_day ?? m.start_day;
     return {
       id: m.id, type: this.typeName(m.type), kind: this.labels.get(m.type).kind, title: m.name, day: m.on_day, end_day: !m.planned && end > m.on_day ? end : null, time: m.time, text: m.text,
-      estimated: figures.some((v) => v.trust === "estimated"), planned_id: m.planned ? m.id : null, auto: m.seen.some((s) => !s.sorted) ? "waiting" : m.seen.length && !m.text && !figures.some((v) => v.trust === "told" || v.trust === "estimated") ? "activity" : null,
+      estimated: figures.some((v) => v.trust === "estimated"), planned: m.planned, auto: m.seen.some((s) => !s.sorted) ? "waiting" : m.seen.length && !m.text && !figures.some((v) => v.trust === "told" || v.trust === "estimated") ? "activity" : null,
       measures: this.named([...figures, ...this.muscles(figures)], m.type),
     };
   }

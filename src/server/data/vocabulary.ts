@@ -1,5 +1,5 @@
 import { type Language, type WatchKey, LANGUAGES, LANGUAGE_CODES } from "../../languages/index.ts";
-import type { AgreedSession, MeasureRow, Planned } from "./model.ts";
+import type { MeasureRow } from "./model.ts";
 
 export const normal = (value: string) =>
   value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -52,12 +52,9 @@ export const ofTheTape = (m: Pick<MeasureRow, "area" | "code">) => m.area === "b
 /** A figure the person erased: it stops coming from the watch until they connect it again. */
 export const unwanted = (m: { name: string; subject?: string | null | undefined }) => `measure-${normal(label(m))}`;
 
-/** The one of that name, whatever the case and the accents. */
-export const sessionNamed = (sessions: AgreedSession[] | undefined, title: string) => sessions?.find((s) => normal(s.title) === normal(title));
-
 const MEALS = LANGUAGE_CODES.map((l) => normal(LANGUAGES[l].nutrition.meal));
 /** A meal is no session, however it was planned. */
-export const isMeal = ({ type, silence }: { type: string; silence?: Planned["silence"] }) => silence === "unknown" || MEALS.includes(normal(type));
+export const isMeal = ({ type }: { type: string }) => MEALS.includes(normal(type));
 
 const wordsOf = (key: "asides" | "recalled") => new Set(LANGUAGE_CODES.flatMap((l) => LANGUAGES[l].week[key].map(normal)));
 const says = (text: string, words: Set<string>) => normal(text).split(/[^\p{L}]+/u).some((word) => words.has(word));
@@ -69,7 +66,7 @@ export const isNote = ({ type }: { type: string }) => says(type, ASIDES);
 export const isRecalled = ({ type, title }: { type: string; title: string }) => says(`${type} ${title}`, RECALLED);
 
 /** It depends on how they are, and nobody said yet. */
-export const undecided = ({ choices, chosen }: Pick<Planned, "choices" | "chosen">) => choices.length > 0 && chosen === null;
+export const undecided = ({ choices, chosen }: { choices: unknown[]; chosen: number | null }) => choices.length > 0 && chosen === null;
 
 /** Null removes a field. */
 export const withoutNulls = (value: object) => Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null && v !== undefined));

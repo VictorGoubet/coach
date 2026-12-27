@@ -2,11 +2,11 @@ import { isDeepStrictEqual } from "node:util";
 import type { WatchKey } from "../../languages/index.ts";
 import type { Row } from "../data/load.ts";
 import { doneOn } from "../data/moments.ts";
-import { DETAILS, isMeal, normal, undecided } from "../data/vocabulary.ts";
+import { DETAILS, normal, undecided } from "../data/vocabulary.ts";
 import { same } from "../training/names.ts";
 import { weekStart } from "../time.ts";
 import type { Fresh, Was } from "./fresh.ts";
-import type { About, Names } from "./names.ts";
+import { type About, type Names, isMeal } from "./names.ts";
 import { type Routine, durationOf, howOf, placesOf, program, stepsOf } from "./program.ts";
 import type { OldEntry, OldPlanned, OldValue } from "./read.ts";
 

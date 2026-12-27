@@ -32,7 +32,7 @@ function Made({ parts = [], unknown, onChange }: Partial<Axis> & Pick<Axis, "unk
           <b>{t.me.made_of[x.key]}{hint(x.key)}</b><b>{x.weight ? x.score : "–"}</b>
           <span className="note">{[figure(x), x.key !== "stamina" && topShare(x) !== null && t.me.top_share(topShare(x)!), !x.weight && t.me.no_norm, x.rough && (x.ask.length > 0 || !(x.key in t.me.said)) && t.me.rough].filter(Boolean).join(", ")}</span>
           {helped === x.key && <p className="help"><b>{t.me.recalibrate}</b>{t.me.measure[x.key]}</p>}
-          {x.ask[0] && <AllOut key={x.ask[0].entry} effort={x.ask[0]} onChange={onChange} />}
+          {x.ask[0] && <AllOut key={x.ask[0].moment} effort={x.ask[0]} onChange={onChange} />}
         </li>
       ))}
       {unknown.map((key) => <li key={key} className="unknown"><b>{t.me.made_of[key]}{hint(key)}</b><b>?</b>{helped === key && <p className="help"><b>{t.me.first_time}</b>{t.me.measure[key]}</p>}</li>)}
@@ -41,9 +41,9 @@ function Made({ parts = [], unknown, onChange }: Partial<Axis> & Pick<Axis, "unk
 }
 
 /** One tap says whether what the journal holds was their best. If not, the next one takes its place. */
-function AllOut({ effort: { entry, km, minutes, day }, onChange }: { effort: Part["ask"][number]; onChange: () => void }) {
+function AllOut({ effort: { moment, km, minutes, day }, onChange }: { effort: Part["ask"][number]; onChange: () => void }) {
   const [error, setError] = useState("");
-  const say = (full: boolean) => api("save", { method: "POST", body: { moments: [{ id: entry, tags: { effort: [full ? "full" : "easy"] } }] } }).then(onChange, (e: Error) => setError(e.message));
+  const say = (full: boolean) => api("save", { method: "POST", body: { moments: [{ id: moment, tags: { effort: [full ? "full" : "easy"] } }] } }).then(onChange, (e: Error) => setError(e.message));
   return (
     <div className="ask">
       <p>{t.me.all_out(spoken({ value: km, unit: "km" }), spoken({ value: minutes, unit: "min" }), shortDay(day))}</p>

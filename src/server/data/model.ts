@@ -4,7 +4,8 @@ import type { Area, Kind } from "./labels.ts";
 import type { BodyShape, Choice, Exercise, ProgramSpec, Reduction } from "./schemas.ts";
 
 export type Author = "coach" | "person";
-export type PlannedState = "planned" | "confirmed" | "supposed" | "unknown" | "not_done" | "cancelled" | "paused";
+/** `assumed`: nobody said a word of it. `unknown`: it could not be assumed. `paused`: something in their life holds it. */
+export type State = "planned" | "done" | "assumed" | "unknown" | "missed" | "cancelled" | "paused";
 export interface Person {
   name: string;
   timezone: string;
@@ -126,12 +127,15 @@ export interface Planned {
   time: string | null;
   content: string;
   exercises: Exercise[];
-  silence: "done" | "optional" | "unknown";
-  state: PlannedState;
-  /** The entry that tells how it went: ticking it would say nothing more. */
-  entry_id: number | null;
-  /** The day of that entry. */
-  told_on: string | null;
+  /** Nobody waits for it: it only counts once they say they did it. */
+  optional: boolean;
+  state: State;
+  /** How it went was told or measured: ticking it would say nothing more. */
+  told: boolean;
+  /** The day it was done, when the plan left the choice or said another one. */
+  done_on: string | null;
+  /** The session of the program it is, or takes the place of. */
+  agreed: Agreed | null;
   /** From the session of the same name in the program. */
   aim: string | null;
   duration: string | null;
@@ -141,11 +145,9 @@ export interface Planned {
   adapted: boolean;
   measures: NamedValue[];
   /** What it depends on. */
-  choices: Choice[];
+  choices: (Choice & { id: number })[];
   /** Which one it was, from 1. */
   chosen: number | null;
-  /** The session of the program it takes the place of, by its title. */
-  instead_of: string | null;
 }
 export interface Entry {
   id: number;
@@ -158,7 +160,8 @@ export interface Entry {
   time: string | null;
   text: string;
   estimated: boolean;
-  planned_id: number | null;
+  /** It was in the plan before it was done. */
+  planned: boolean;
   /** From a source, and the coach did not look at it yet: an activity, or one that could be several of those planned. */
   auto: "activity" | "waiting" | null;
   measures: NamedValue[];
@@ -203,13 +206,15 @@ export interface Photo {
   mime: string;
   day: string;
   caption: string;
-  entry_id: number | null;
+  moment: number | null;
 }
 export interface SearchHit {
   kind: string;
   id: number;
   day: string;
   type: string;
+  /** Of a moment that is not an event. */
+  state: string | null;
   text: string;
 }
 export interface WatchValue {
@@ -255,12 +260,13 @@ export interface WatchToday {
 }
 /** With the figures its type of activity shows first. */
 export interface Carded extends Entry {
-  /** Its title, or the one of the session it answers. */
-  name: string;
   card: Figure[];
 }
 export interface Journal {
   entries: Carded[];
   types: { type: string; count: number }[];
 }
-export type AgreedSession = NonNullable<ProgramSpec["sessions"]>[number];
+/** One session of the program, by its number. */
+export type AgreedSession = NonNullable<ProgramSpec["sessions"]>[number] & { id: number };
+/** Its place in the week, without what it holds. */
+export type Agreed = Omit<AgreedSession, "content" | "exercises" | "aim">;

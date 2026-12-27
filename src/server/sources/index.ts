@@ -278,14 +278,14 @@ class Source {
     const { name } = this.connector;
     for (let i = 0; i < EFFORTS_PER_SYNC; i++) {
       const next = await this.use(async (db, store) => {
-        for (const { entry, full, felt, day, origin } of (await staminaOf(store))?.efforts ?? [])
-          if (full === null && felt === null && origin?.source === name && !(await db.get("SELECT 1 FROM seen WHERE uid = ?", `${name}-effort-${origin.id}`))) return { entry, day, id: origin.id };
+        for (const { moment, full, felt, day, origin } of (await staminaOf(store))?.efforts ?? [])
+          if (full === null && felt === null && origin?.source === name && !(await db.get("SELECT 1 FROM seen WHERE uid = ?", `${name}-effort-${origin.id}`))) return { moment, day, id: origin.id };
         return undefined;
       });
       if (!next) return;
       const value = await reader.effort(next.id);
       await this.use(async (db, store) => {
-        if (value !== null) await saveFelt(store, name, next.id, next.entry, value);
+        if (value !== null) await saveFelt(store, name, next.id, next.moment, value);
         // They may still rate it in the days that follow.
         else if (next.day >= addDays(today, -RECENT_DAYS)) return;
         await db.all("INSERT INTO seen (uid, sorted) VALUES (?, true) ON CONFLICT DO NOTHING", `${name}-effort-${next.id}`);

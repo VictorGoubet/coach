@@ -453,10 +453,11 @@ export const messageSchema = z.strictObject({
 });
 
 export const statsSchema = z.strictObject({
-  ...measureKey,
-  /** Only what this type of activity gave. */
-  type: label.optional(),
-  agg: reduction.default("sum"),
+  measure: label,
+  /** What it is about: a name, or { kind: name } when it names things of several kinds. */
+  of: z.union([label, z.record(label, label).refine((x) => Object.keys(x).length === 1, "one kind and its name")], "expected a name, or { kind: name }").optional(),
+  /** The way the measure sums up a day otherwise. */
+  agg: reduction.optional(),
   by: bucket.default("total"),
   from: day.optional(),
   to: day.optional(),
@@ -466,7 +467,7 @@ export const searchSchema = z.strictObject({
   query: z.string().max(500).optional(),
   from: day.optional(),
   to: day.optional(),
-  kind: z.enum(["entry", "planned", "document", "message", "event"]).optional(),
+  kind: z.enum(["moment", "note", "message"]).optional(),
   type: label.optional(),
   limit: z.coerce.number().int().min(1).max(5000).default(30),
 });

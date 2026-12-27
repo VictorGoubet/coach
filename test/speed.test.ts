@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { save } from "./before.ts";
+import { save } from "../src/server/memory/save.ts";
 import { evolution } from "../src/server/progress/evolution.ts";
 import { stats } from "../src/server/progress/stats.ts";
 import { ask, changed, forgetAnswers, openOn, recall } from "../src/web/lib/answers.ts";
@@ -12,7 +12,10 @@ test("ten measures take as many trips to the database as two", async () => {
   const trips = async (count: number) => {
     const { store } = await fakeStore();
     const names = Array.from({ length: count }, (_, i) => `figure ${i}`);
-    await save(store, { measures: names.map((name) => ({ name, unit: "", daily: "mean" })), entries: days.map((day) => ({ type: "note", title: "Figures", day, measures: names.map((name) => ({ name, value: 1 })) })) });
+    await save(store, {
+      labels: names.map((name) => ({ kind: "measure", name, unit: "", daily: "mean" })),
+      moments: days.map((day) => ({ log: "note", title: "Figures", day, figures: Object.fromEntries(names.map((name) => [name, 1])) })),
+    });
     const [all, seen] = [store.db.all.bind(store.db), [] as string[]];
     store.db.all = ((sql: string, ...args: never[]) => (seen.push(sql), all(sql, ...args))) as typeof store.db.all;
     assert.equal((await evolution(store, { days: "90" })).trends.length, count);
@@ -23,11 +26,14 @@ test("ten measures take as many trips to the database as two", async () => {
 
 test("what was read at once is read again after a change", async () => {
   const { store } = await fakeStore();
-  await save(store, { measures: [{ name: "laps", unit: "", daily: "sum" }], entries: [{ type: "swim", title: "Swim", measures: [{ name: "laps", value: 10 }] }] });
-  const total = async () => (await stats(store, { name: "laps", agg: "sum", from: "2026-12-01" })).value;
+  await save(store, { labels: [{ kind: "measure", name: "laps", unit: "", daily: "sum" }], moments: [{ log: "swim", title: "Swim", figures: { laps: 10 } }] });
+  const total = async () => (await stats(store, { measure: "laps", agg: "sum", from: "2026-12-01" })).value;
   await store.gather([(await store.measures())[0]!.id], "2026-01-01");
   assert.equal(await total(), 10);
-  await save(store, { entries: [{ type: "swim", title: "Swim", measures: [{ name: "laps", value: 5 }] }], planned: [{ title: "Swim", type: "swim", start: "2026-12-22", silence: "done", measures: [{ name: "laps", value: 20 }] }] });
+  await save(store, { moments: [
+    { log: "swim", title: "Swim", figures: { laps: 5 } },
+    { activity: "swim", title: "Swim", day: "2026-12-22", status: "planned", planned: { laps: 20 } },
+  ] });
   assert.equal(await total(), 35);
 });
 

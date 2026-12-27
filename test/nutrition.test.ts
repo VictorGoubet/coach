@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { save } from "./before.ts";
+import { save } from "../src/server/memory/save.ts";
 import { nutrition } from "../src/server/page/nutrition.ts";
 import { page } from "../src/server/page/page.ts";
 import { addDays } from "../src/server/time.ts";
 import { fakeStore } from "./helpers.ts";
 
-const measures = [
-  { name: "protéines", unit: "g", daily: "sum" as const, domain: "nutrition" },
-  { name: "calories", unit: "kcal", daily: "sum" as const, domain: "nutrition" },
-  { name: "distance", unit: "km", daily: "sum" as const },
+const labels = [
+  { kind: "measure", name: "protéines", unit: "g", daily: "sum" as const, area: "food" as const },
+  { kind: "measure", name: "calories", unit: "kcal", daily: "sum" as const, area: "food" as const },
+  { kind: "measure", name: "distance", unit: "km", daily: "sum" as const },
 ];
-const meal = (day: string, title: string, value: number) => ({ type: "Repas", title, day, estimated: true, measures: [{ name: "calories", value, low: value - 100, high: value + 100 }] });
+const meal = (day: string, title: string, value: number) => ({ meal: "Repas", title, day, figures: { calories: [value - 100, value + 100] as [number, number] } });
 
 test("nothing told is no data, never zero", async () => {
   const { store } = await fakeStore();
@@ -23,11 +23,13 @@ test("each day has its meals, as a range", async () => {
   const { store } = await fakeStore();
   const today = await store.today();
   await save(store, {
-    measures,
-    entries: [meal("2026-12-21", "Midi", 900), meal("2026-12-21", "Soir", 1100), meal("2026-12-22", "Midi", 700), { type: "repas", title: "Pizza", day: "2026-12-20" }, { type: "course", title: "Footing", day: "2026-12-21", measures: [{ name: "distance", value: 8 }] }],
-    coverage: [{ day: "2026-12-21", domain: "nutrition", state: "complete" }],
-    targets: [{ name: "calories", value: 2200, max: 2400, per: "day" }, { name: "protéines", value: 120, per: "week" }],
-    documents: [{ kind: "nutrition", title: "Repas", body: "Des protéines à chaque repas.", load: "always" }],
+    labels,
+    moments: [
+      { ...meal("2026-12-21", "Midi", 900), whole_day: true }, meal("2026-12-21", "Soir", 1100), meal("2026-12-22", "Midi", 700),
+      { meal: "repas", title: "Pizza", day: "2026-12-20" }, { activity: "course", title: "Footing", day: "2026-12-21", figures: { distance: 8 } },
+    ],
+    targets: [{ measure: "calories", value: 2200, max: 2400, per: "day" }, { measure: "protéines", value: 120, per: "week" }],
+    notes: [{ topic: "nutrition", title: "Repas", text: "Des protéines à chaque repas.", recall: "always" }],
   });
   const found = await nutrition(store);
   assert.equal(found.days.at(-1)!.day, today);
@@ -40,29 +42,31 @@ test("each day has its meals, as a range", async () => {
 
 test("no target of food for someone young, or who hides the figures of the body", async () => {
   const { store } = await fakeStore();
-  await save(store, { measures, targets: [{ name: "calories", value: 2200, per: "day" }], entries: [meal("2026-12-22", "Midi", 700)], person: { born: "2012-01-01" } });
+  await save(store, { labels, targets: [{ measure: "calories", value: 2200, per: "day" }], moments: [meal("2026-12-22", "Midi", 700)], person: { born: "2012-01-01" } });
   assert.deepEqual((await nutrition(store)).figures.map((f) => f.target), [null]);
 });
 
-const food = ([calories, protein, carbs, fat, fibre]: number[], day: string) => ({
-  type: "repas", title: "Tout", day,
-  measures: [{ name: "calories", value: calories! }, { name: "protéines", value: protein! }, { name: "Glucides", value: carbs! }, { name: "lipides", value: fat! }, { name: "fibres", value: fibre! }],
+const food = ([calories, protéines, Glucides, lipides, fibres]: number[], day: string) => ({
+  meal: "repas", title: "Tout", day, figures: { calories: calories!, protéines: protéines!, Glucides: Glucides!, lipides: lipides!, fibres: fibres! },
 });
-const parts = [...measures, ...["Glucides", "lipides", "fibres"].map((name) => ({ name, unit: "g", daily: "sum" as const, domain: "nutrition" })), { name: "poids", unit: "kg", daily: "mean" as const }];
+const weighed = (day: string) => ({ log: "pesée", title: "Balance", day, figures: { poids: 80 } });
+const parts = [...labels, ...["Glucides", "lipides", "fibres"].map((name) => ({ kind: "measure", name, unit: "g", daily: "sum" as const, area: "food" as const })), { kind: "measure", name: "poids", unit: "kg", daily: "mean" as const }];
 
 test("the balance looks at complete days only, and their own target comes first", async () => {
   const { store } = await fakeStore();
-  const weighed = { type: "pesée", title: "Balance", day: "2026-12-01", measures: [{ name: "poids", value: 80 }] };
   await save(store, {
-    measures: parts, entries: [weighed, food([2000, 120, 250, 60, 30], "2026-12-21"), food([2000, 60, 250, 100, 10], "2026-12-22"), food([500, 5, 20, 40, 1], "2026-12-23")],
-    coverage: ["2026-12-21", "2026-12-22"].map((day) => ({ day, domain: "nutrition", state: "complete" as const })),
+    labels: parts,
+    moments: [
+      weighed("2026-12-01"), { ...food([2000, 120, 250, 60, 30], "2026-12-21"), whole_day: true }, { ...food([2000, 60, 250, 100, 10], "2026-12-22"), whole_day: true },
+      food([500, 5, 20, 40, 1], "2026-12-23"),
+    ],
   });
   const seen = async () => (await nutrition(store)).days.slice(-4).map((d) => d.balance && [d.balance.good, d.balance.known, d.balance.off.map((x) => x.name)]);
   assert.deepEqual(await seen(), [[4, 4, []], [1, 4, ["protéines", "lipides", "fibres"]], null, null]);
   assert.deepEqual((await nutrition(store)).week!.off.map((x) => [x.name, x.value]), [["protéines", 90], ["fibres", 20]]);
-  await save(store, { targets: [{ name: "calories", value: 2200, per: "day" }] });
+  await save(store, { targets: [{ measure: "calories", value: 2200, per: "day" }] });
   assert.deepEqual((await nutrition(store)).figures.find((f) => f.key === "calories")!.target, { min: 2200, max: 2200 }, "calories are never a floor");
-  await save(store, { targets: [{ name: "protéines", value: 55, max: 70, per: "day" }] });
+  await save(store, { targets: [{ measure: "protéines", value: 55, max: 70, per: "day" }] });
   assert.deepEqual((await seen())[1], [2, 4, ["lipides", "fibres"]]);
 });
 
@@ -70,11 +74,10 @@ test("a day burns what the watch says, otherwise an estimate and its sport", asy
   const { store } = await fakeStore();
   await save(store, {
     person: { born: "1990-01-01", sex: "male", height: 180, watch: "always" },
-    measures: [...parts, { name: "dépense énergétique", unit: "kcal", daily: "sum" }, { name: "énergie en séance", unit: "kcal", daily: "sum" }],
-    entries: [
-      { type: "pesée", title: "Balance", day: "2026-12-01", measures: [{ name: "poids", value: 80 }] },
-      { type: "course", title: "Footing", day: "2026-12-21", measures: [{ name: "énergie en séance", value: 500 }] },
-      ...[["2026-12-22", 2900], ["2026-12-23", 900], ["2026-12-24", 1800]].map(([day, value]) => ({ type: "journée", title: "Montre", day: day as string, measures: [{ name: "dépense énergétique", value: value as number }] })),
+    labels: [...parts, { kind: "measure", name: "dépense énergétique", unit: "kcal", daily: "sum" }, { kind: "measure", name: "énergie en séance", unit: "kcal", daily: "sum" }],
+    moments: [
+      weighed("2026-12-01"), { activity: "course", title: "Footing", day: "2026-12-21", figures: { "énergie en séance": 500 } },
+      ...Object.entries({ "2026-12-22": 2900, "2026-12-23": 900, "2026-12-24": 1800 }).map(([day, burned]) => ({ log: "journée", title: "Montre", day, figures: { "dépense énergétique": burned } })),
     ],
   });
   const burned = (await nutrition(store)).days.slice(-5).map((d) => d.burned!);
@@ -85,14 +88,14 @@ test("a day burns what the watch says, otherwise an estimate and its sport", asy
   assert.deepEqual((await nutrition(store)).days.map((d) => d.burned).filter(Boolean), []);
 });
 
-test("a planned meal is no session, however it was noted", async () => {
+test("a planned meal is no session", async () => {
   const { store } = await fakeStore();
   const today = await store.today();
-  await save(store, { planned: [
-    { title: "Raclette", type: "repas", start: addDays(today, 1), silence: "done" },
-    { title: "Restaurant", type: "sortie", start: addDays(today, 1), silence: "unknown" },
-    { title: "Déjeuner", type: "repas", start: today, silence: "unknown" },
-    { title: "Footing", type: "course", start: addDays(today, 1), silence: "done" },
+  await save(store, { moments: [
+    { meal: "repas", title: "Raclette", day: addDays(today, 1) },
+    { meal: "restaurant", title: "Restaurant", day: addDays(today, 1) },
+    { meal: "repas", title: "Déjeuner", day: today, status: "planned" },
+    { activity: "course", title: "Footing", day: addDays(today, 1) },
   ] });
   const { week } = await page(store);
   assert.deepEqual(week.flatMap((d) => d.planned).map((p) => p.title), ["Footing"]);
@@ -103,15 +106,15 @@ test("which side of the target is good follows what they want to weigh", async (
   const { store } = await fakeStore();
   const fine = async (key: string) => (await nutrition(store)).figures.find((f) => f.key === key)!.fine;
   await save(store, {
-    measures: parts,
-    entries: [{ type: "pesée", title: "Balance", day: "2026-12-21", measures: [{ name: "poids", value: 80 }] }, food([2000, 100, 250, 60, 30], "2026-12-21")],
-    targets: [{ name: "calories", value: 2000, per: "day" }, { name: "protéines", value: 120, max: 150, per: "day" }],
+    labels: parts,
+    moments: [weighed("2026-12-21"), food([2000, 100, 250, 60, 30], "2026-12-21")],
+    targets: [{ measure: "calories", value: 2000, per: "day" }, { measure: "protéines", value: 120, max: 150, per: "day" }],
   });
   assert.deepEqual(await fine("calories"), { min: 1800, max: 2200 }, "nothing says which way: near it is good");
   assert.ok(await fine("carbs"), "no day is complete yet: the calories agreed on give the usual range");
-  await save(store, { targets: [{ name: "poids", value: 75 }] });
+  await save(store, { targets: [{ measure: "poids", value: 75 }] });
   assert.deepEqual(await fine("calories"), { min: 1500, max: 2000 }, "under is good, but not without end");
-  await save(store, { targets: [{ name: "poids", value: 85 }] });
+  await save(store, { targets: [{ measure: "poids", value: 85 }] });
   assert.deepEqual(await fine("calories"), { min: 2000, max: null });
   assert.deepEqual(await fine("protein"), { min: 120, max: null });
   await save(store, { person: { born: "2012-01-01" } });

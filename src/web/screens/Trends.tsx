@@ -108,11 +108,11 @@ function Figures({ trends, type = "", onOpen }: { trends: Trend[]; type?: string
 
 /** The sessions done, against those planned. */
 function Planned({ plan: { by, points } }: { plan: Plan }) {
-  const supposed = points.reduce((sum, p) => sum + p.supposed, 0);
+  const assumed = points.reduce((sum, p) => sum + p.assumed, 0);
   const stats: StatsResult = {
     measure: t.program.planned_and_done, unit: "", from: points[0]!.start, to: points.at(-1)!.start, value: null, days: points.length, trend_per_week: null,
-    days_supposed: 0, days_incomplete: 0, incomplete_counted: false, events: [], days_unknown: null, supposed,
-    buckets: points.map((p) => ({ start: p.start, value: p.done, supposed: p.supposed, days: 1 })),
+    days_assumed: 0, days_incomplete: 0, incomplete_counted: false, events: [], days_unknown: null, assumed,
+    buckets: points.map((p) => ({ start: p.start, value: p.done, assumed: p.assumed, days: 1 })),
   };
   return (
     <section className="with-figures">

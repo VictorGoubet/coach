@@ -19,10 +19,10 @@ export async function start(store: Store): Promise<Start> {
   const missing = [
     !person.name && "what to call them (`person`)",
     !(person.born && person.height) && "date of birth and height (`person`)",
-    !person.goals.length && "what they want (document `goal`)",
-    !kinds.has("constraints") && "what limits them: injuries, time, refusals (document `constraints`)",
-    !kinds.has("portrait") && "the portrait they read and correct (document `portrait`)",
-    !program && "the program they agree on (`program`)",
+    !person.goals.length && "what they want (`goals`)",
+    !kinds.has("constraints") && "what limits them: injuries, time, refusals (note `constraints`)",
+    !kinds.has("portrait") && "the portrait they read and correct (note `portrait`)",
+    !program && "the program they agree on (`routines`)",
   ].filter((x) => x !== false);
   const topics = TOPICS.map((key) => ({ key, state: person.meeting?.[key] ?? null }));
   const over = person.meeting ? topics.every((x) => x.state) && kinds.has("portrait") && program : documents.some((d) => d.load === "always") || person.goals.some((g) => g.text);

@@ -1,11 +1,11 @@
 import { start } from "../coach/start.ts";
-import type { LifeEvent, Meeting, Morning } from "../data/model.ts";
+import type { Carded, LifeEvent, Meeting, Morning, Planned } from "../data/model.ts";
 import type { Store } from "../data/store.ts";
 import { morningOf } from "../memory/morning.ts";
 import { type SourceStatus, sourceStatus } from "../sources/index.ts";
 import { addDays, weekStart } from "../time.ts";
-import { type Noted, noted } from "../training/done.ts";
-import { type WeekItem, week } from "../training/session.ts";
+import { noted } from "../training/done.ts";
+import { week } from "../training/session.ts";
 
 export interface PageData {
   /** Nobody has talked to the coach yet. */
@@ -13,8 +13,8 @@ export interface PageData {
   /** How far the first meeting went, while it is not over. */
   meeting: Meeting | null;
   today: string;
-  week: { day: string; planned: WeekItem[]; entries: Noted[] }[];
-  this_week: WeekItem[];
+  week: { day: string; planned: Planned[]; entries: Carded[] }[];
+  this_week: Planned[];
   /** What the coach decided for today, once it did. */
   morning: Morning | null;
   /** Those of the week. */
@@ -43,7 +43,7 @@ export async function page(store: Store): Promise<PageData> {
       entries: done.filter((e) => e.day <= day && (e.end_day ?? e.day) >= day).toReversed(),
     })),
     // Optional and free within the week, it is not for today unless somebody said so.
-    this_week: now.items.filter((x) => x.start !== x.end && !(x.laid && x.silence === "optional")),
+    this_week: now.items.filter((x) => x.start !== x.end && !(x.laid && x.optional)),
     morning: await morningOf(store),
     events: (await store.events()).filter((e) => (e.end ?? "9999") >= monday && e.start <= addDays(monday, 6)),
     active_today: (await store.activeDays(today, today)).length > 0,

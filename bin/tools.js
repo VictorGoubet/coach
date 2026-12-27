@@ -15,9 +15,9 @@ export const INSTRUCTIONS =
 const object = (description, properties = {}, required = []) => ({ description, inputSchema: { type: "object", properties, required } });
 const string = (description) => ({ type: "string", description });
 const list = (description, items) => ({ type: "array", description, items });
+const one = (words) => ({ type: "string", enum: words });
 const [ids, items] = [{ type: "integer" }, { type: "object" }];
-const kinds = { type: "string", enum: ["entry", "planned", "document", "message", "event"] };
-const LISTS = ["dishes", "documents", "events", "exercises", "measures", "pending", "photos", "program", "traits"];
+const LISTS = ["labels", "notes", "routines", "goals", "moments", "photos", "pending"];
 const text = (value) => [{ type: "text", text: value }];
 
 /**
@@ -32,45 +32,33 @@ export const toolsOf = ({ request, get, post, session, readFile }) => ({
     run: async ({ more }) => text(await get(more ? "context?level=more" : "context")),
   },
   save: {
-    ...object("Saves everything at once. The content of each key is described in COACH.md. All of it goes through, or none.", {
+    ...object("Saves everything at once, each key as COACH.md describes it. All of it goes through, or none.", {
       messages: list("Numbers of the messages this save handles", ids),
       nothing: list("Numbers of the messages with nothing to keep", ids),
-      person: items,
-      measures: list("New measures to follow", items),
-      entries: list("What happened", items),
-      planned: list("What is planned, or changes to it", items),
-      documents: list("What is true today", items),
-      events: list("What life brings: a trip, a party, an illness, a loss, with what it does to the sessions", items),
-      exercises: list("Exercises a watch got wrong, or missed, in an entry", items),
-      adjust: list("One exercise changed, removed or added, in the program or for one day, or one session of the program changed", items),
-      exercise_cards: list("What is true of an exercise whatever the session", items),
-      dishes: list("What a dish they often eat is worth, for one portion", items),
-      coverage: list("Complete or partial days of a domain", items),
-      views: list("Tracking page", items),
-      remove_views: list("Views to remove", ids),
-      layouts: list("How each type of activity is shown", items),
-      targets: list("Where measures should get", items),
-      goals: list("What they want, the whole list, the most important first, each with the measures that tell whether it comes", items),
-      program: { type: "object", description: "What was agreed: the parts that change, and why" },
-      traits: list("What is true of the person and is not a figure to follow", items),
-      photos: list("Caption, day or entry of a photo", items),
-      merge_measures: list("Duplicate measures", items),
+      moments: list("What has a date: what they did, ate, or plan to do, and what life brings. With `id`, what changes of one", items),
+      notes: list("What is true without a date: a fact in a few words, or a text", items),
+      routines: list("The program, one session at a time: what changes, and why", items),
+      goals: list("What they want, the whole list, the most important first, each with the figures that tell whether it comes", items),
+      targets: list("Where a figure should get, or stay each day, week or month", items),
+      labels: list("What a name stands for, whatever the day: a new measure and its unit, an exercise, a dish, how a type of activity is shown", items),
+      person: { type: "object", description: "Name, birth, language, settings, where the first meeting stands" },
+      photos: list("Caption, day or moment of a photo", items),
+      undo: { type: "integer", description: "The number of a save to take back, alone" },
     }),
     run: async (input) => text(JSON.stringify(await post("save", input))),
   },
   stats: {
     ...object(
-      "Computes on a measure: sum, mean, minimum, maximum or last value, over a period or by day, week or month.",
+      "Computes on a measure over a period, or by day, week or month.",
       {
-        name: string("Name of the measure"),
-        subject: string("Subject of the measure, if it has one"),
-        type: string("Only what this type of activity gave"),
-        agg: { type: "string", enum: ["sum", "mean", "min", "max", "last"] },
-        by: { type: "string", enum: ["total", "day", "week", "month"] },
+        measure: string("Name of the measure"),
+        of: { description: "What it is about: an exercise, a sport, a muscle, a dish, a place, by its name. { \"exercise\": \"squat\" } when the name is of several kinds", anyOf: [{ type: "string" }, { type: "object" }] },
+        agg: { ...one(["sum", "mean", "min", "max", "last"]), description: "The way the measure sums up a day when left out" },
+        by: one(["total", "day", "week", "month"]),
         from: string("YYYY-MM-DD"),
         to: string("YYYY-MM-DD"),
       },
-      ["name", "agg"],
+      ["measure"],
     ),
     run: async (input) => text(JSON.stringify(await post("stats", input))),
   },
@@ -79,23 +67,23 @@ export const toolsOf = ({ request, get, post, session, readFile }) => ({
       query: string("Words to look for, in the language the person uses"),
       from: string("YYYY-MM-DD"),
       to: string("YYYY-MM-DD"),
-      kind: kinds,
-      type: string("Type chosen when saving"),
+      kind: one(["moment", "note", "message"]),
+      type: string("The activity, the meal, the event, or the topic of a note"),
       limit: { type: "integer" },
     }),
     run: async (input) => text(await get(`search?${new URLSearchParams(input)}`)),
   },
   show: {
-    ...object("Gives one item in full, with what was said of it or the older versions. The words are extracts: `message` gives a whole one.", { kind: kinds, id: ids }, ["kind", "id"]),
+    ...object("Gives one thing in full, in the words `save` takes, with what was said of it or the texts it had. What was said is cut to what is about it: `message` gives a whole one.", { kind: one(["moment", "note", "label", "message"]), id: ids }, ["kind", "id"]),
     run: async ({ kind, id }) => text(await get(`show/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`)),
   },
   list: {
-    ...object("Gives the full list of documents, events of their life, measures followed (subject: number), pending messages, photos, traits, the program, the dishes, or the card of each exercise (usual load, last time, best, progress, name of its picture). `pending` leaves out the messages of the last ten minutes: the conversation they were said in handles them.", {
-      what: { type: "string", enum: LISTS },
+    ...object("Gives all there is of one sort. `labels`: every name they use, or with `kind` all that is true of those of one kind: `measure`, `exercise` (usual load, last time, best, progress, picture), `dish`, `activity`... `moments`: what is ahead or going on. `routines`: the program. `pending` leaves out the messages of the last ten minutes: the conversation they were said in handles them.", {
+      what: one(LISTS), kind: string("With `labels`"),
     }, ["what"]),
-    run: async ({ what }) => {
+    run: async ({ what, kind }) => {
       if (!LISTS.includes(what)) throw new Refused("unknown list");
-      return text(await get(what === "measures" ? "measures?by=name" : what));
+      return text(await get(what === "pending" ? "pending" : `list/${what}${kind ? `?${new URLSearchParams({ kind })}` : ""}`));
     },
   },
   garmin: {
@@ -115,7 +103,7 @@ export const toolsOf = ({ request, get, post, session, readFile }) => ({
       if (what !== "sync") return text(await (await request("GET", `sources/garmin/${encodeURIComponent(what)}?${new URLSearchParams(rest)}`, undefined, SLOW_MS)).text());
       const [status] = await (await request("POST", "sources/sync", undefined, SLOW_MS)).json();
       const waiting = JSON.parse(await get("pending")).filter((m) => m.moment);
-      return text(JSON.stringify({ ...status, activities_to_file: waiting }));
+      return text(JSON.stringify({ ...status, to_look_at: waiting }));
     },
   },
   add_photo: {
@@ -126,7 +114,7 @@ export const toolsOf = ({ request, get, post, session, readFile }) => ({
       text(await (await request("POST", `photos?${new URLSearchParams(rest)}`, readFile(file), SLOW_MS)).text()),
   },
   see_photo: {
-    ...object("Shows a photo of the person, with `id`. With `exercises`, the picture their page has for each, start then end of the movement. With `exercise`, the same for one, then up to four others close to it, each under its name: to keep one, give its name in `picture` with `exercise_cards`.", {
+    ...object("Shows a photo of the person, with `id`. With `exercises`, the picture their page has for each, start then end of the movement. With `exercise`, the same for one, then up to four others close to it, each under its name: to keep one, give its name in `card: { picture }` with `labels`.", {
       id: ids, exercises: list("To check pictures: the exercises, as they call them, six at most", { type: "string" }), exercise: string("To choose another picture: the exercise, as they call it"), like: string("What to look for in the collection, in English, when none is right: cable hip abduction"),
     }),
     run: async ({ id, exercise, exercises, like }) => {
@@ -152,8 +140,8 @@ export const toolsOf = ({ request, get, post, session, readFile }) => ({
   },
   forget: {
     ...object("Really erases, only if the person asks for it. Then says what may still repeat the fact.", {
-      entries: list("", ids), messages: list("", ids), documents: list("", ids),
-      planned: list("", ids), events: list("", ids), photos: list("", ids), measures: list("", ids),
+      moments: list("", ids), notes: list("", ids), messages: list("", ids), photos: list("", ids),
+      labels: list("All that goes by a name: `kind`, `name`, and `of` for only what a measure says of that", items),
     }),
     run: async (input) => text(JSON.stringify(await post("forget", input))),
   },

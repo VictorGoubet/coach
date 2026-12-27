@@ -18,7 +18,7 @@ const HARD = 0.87;
 const FIGURES = ["distance", "duration", "climb", "activity_heart_rate", "felt_effort"] as const satisfies WatchKey[];
 
 export interface Effort {
-  entry: number;
+  moment: number;
   type: string;
   title: string;
   day: string;
@@ -63,11 +63,11 @@ async function outings(store: Store): Promise<Effort[]> {
     await store.today(), addDays(await store.today(), -DAYS),
   );
   return [...Map.groupBy(rows, (r) => r.id).values()].flatMap((own) => {
-    const { id: entry, type, title, day, full, data } = own[0]!;
+    const { id: moment, type, title, day, full, data } = own[0]!;
     const value = (key: WatchKey) => own.find((r) => measures.get(r.measure) === key)?.value ?? null;
     const [km, minutes] = [value("distance"), value("duration")];
     if (!km || !minutes || minutes < SHORT) return [];
-    return [{ entry, type, title, day, km, minutes, climb: value("climb") ?? 0, heart: value("activity_heart_rate"), felt: value("felt_effort"), full, origin: data?.source && data.id ? { source: data.source, id: data.id } : null }];
+    return [{ moment, type, title, day, km, minutes, climb: value("climb") ?? 0, heart: value("activity_heart_rate"), felt: value("felt_effort"), full, origin: data?.source && data.id ? { source: data.source, id: data.id } : null }];
   });
 }
 

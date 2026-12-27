@@ -3,12 +3,12 @@ import { card } from "../page/layout.ts";
 import { addDays, diffDays, localDay } from "../time.ts";
 import { type Value, Db } from "./db.ts";
 import { cleanImage } from "./image.ts";
-import { type Label, Labels, LABELS_QUERY, measureId, measureRow, refOf } from "./labels.ts";
+import { type Kind, type Label, Labels, LABELS_QUERY, measureId, measureRow, refOf } from "./labels.ts";
 import type { AgreedSession, Author, Carded, Doc, Entry, Journal, LifeEvent, MeasureRow, Message, Person, Photo, Planned, SearchHit, Target, Trait, Unsorted, WatchToday, WatchedDay } from "./model.ts";
 import { APART, type FigureRow, MOMENT_QUERY, type MomentRow, Reader, ROUTINE_QUERY, type RoutineRow, TOLD, type Trust, whereOf } from "./moments.ts";
 import { WORN, believed } from "./schema.ts";
 import { type Exercise, type LayoutSpec, type MessageInput, type SearchInput, UserError, messageSchema, parse, searchSchema } from "./schemas.ts";
-import { codeOf, indexable, label, NIGHT, normal, watchKey, WRITTEN } from "./vocabulary.ts";
+import { codeOf, indexable, NIGHT, normal, watchKey, WRITTEN } from "./vocabulary.ts";
 
 /** One figure that counts, on its day. */
 export interface Told {
@@ -25,7 +25,7 @@ export interface Told {
   guessed: boolean;
   planned: boolean;
   /** Only planned, and nobody gave the true one. */
-  supposed: boolean;
+  assumed: boolean;
 }
 interface CountedRow extends Omit<Told, "type" | "estimated" | "guessed" | "planned"> {
   measure: number;
@@ -78,6 +78,8 @@ interface Read {
   rows: Map<number, CountedRow[]>;
 }
 
+const listed = (names: string[]) => [...new Set(names)].slice(0, 20).join(", ");
+
 /** A longer note is a text to read, no longer a fact in a few words. */
 const A_FACT = 200;
 
@@ -92,7 +94,7 @@ const NOTE_QUERY = `
   FROM note n JOIN label t ON t.id = n.topic LEFT JOIN LATERAL (
     SELECT w.id AS save, w.undone, w.author, w.at, c.id AS version FROM change c JOIN save w ON w.id = c.save
     WHERE c.kind = 'note' AND c.ref = n.id AND c.was->'row'->>'text' IS DISTINCT FROM n.text ORDER BY c.id DESC LIMIT 1) w ON true ORDER BY n.id`;
-export const PHOTO_QUERY = "SELECT id, mime, day, caption, moment AS entry_id FROM photo";
+export const PHOTO_QUERY = "SELECT id, mime, day, caption, moment FROM photo";
 
 export class Store {
   readonly db: Db;
@@ -157,10 +159,10 @@ export class Store {
   async routines(): Promise<RoutineRow[]> {
     return (this.kept.routines ??= await this.db.all<RoutineRow>(ROUTINE_QUERY));
   }
-  private async reader(): Promise<Reader> {
+  async reader(): Promise<Reader> {
     return (this.kept.reader ??= new Reader(await this.labels(), (await this.person()).language, await this.routines()));
   }
-  private async moments(where: string, ...args: Value[]): Promise<MomentRow[]> {
+  async moments(where: string, ...args: Value[]): Promise<MomentRow[]> {
     return this.db.all<MomentRow>(`${MOMENT_QUERY} WHERE ${where}`, await this.today(), ...args);
   }
 
@@ -241,18 +243,6 @@ export class Store {
     return (this.kept.measures = [...found.values()].sort((a, b) => a.name.localeCompare(b.name) || (a.subject ?? "").localeCompare(b.subject ?? "")));
   }
 
-  async matchMeasure(name: string, subject: string | undefined | null): Promise<MeasureRow | undefined> {
-    const [n, s] = [normal(name), normal(subject ?? "")];
-    const rows = await this.measures();
-    const exact = rows.find((m) => normal(m.name) === n && normal(m.subject ?? "") === s);
-    if (exact) return exact;
-    const labels = await this.labels();
-    const measure = labels.ofKind("measure").find((l) => [l.name, ...l.aliases].some((a) => normal(a) === n)) ?? labels.coded("measure", codeOf("measure", name) ?? "");
-    const named = rows.filter((m) => normal(m.name) === n || refOf(m.id).measure === measure?.id);
-    // A distance is always one of a sport: when they do only one, it goes without saying.
-    return named.find((m) => (m.subject === null ? !s : [m.subject, ...m.aliases].some((a) => normal(a) === s))) ?? (!s && named.length === 1 && measure?.card.apart ? named[0] : undefined);
-  }
-
   /** Those with something to show: a name only a watch gave says nothing to who does not trust it. */
   async followed(): Promise<MeasureRow[]> {
     const all = await this.measures();
@@ -263,18 +253,42 @@ export class Store {
     return all.filter((m) => !guessed.has(m.id) || sure.has(m.id));
   }
 
-  async findMeasure(name: string, subject?: string): Promise<MeasureRow> {
-    const found = await this.matchMeasure(name, subject);
-    if (found) return found;
-    const words = new Set(normal(`${name} ${subject ?? ""}`).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2));
-    const rows = await this.measures();
-    const close = rows.filter((m) => normal(`${label(m)} ${m.aliases.join(" ")}`).split(/[^\p{L}\p{N}]+/u).some((w) => words.has(w)));
-    const known = (close.length ? close : rows).slice(0, 20).map(label).join(", ");
-    throw new UserError(
-      `Unknown measure: "${label({ name, subject })}". ` +
-        (known ? `${close.length ? "Close" : "Existing"} measures: ${known}. ` : "") +
-        'Use an existing measure, or declare the new one in "measures" in the same save.',
-    );
+  /**
+   * A measure by its name, or another it goes by.
+   *
+   * Args:
+   *   of: what it is about, by its name, or `{ kind: name }` when it names things of several kinds.
+   */
+  async findMeasure(name: string, of?: string | Record<string, string>): Promise<MeasureRow> {
+    const [labels, rows, said] = [await this.labels(), await this.measures(), normal(name)];
+    const measure = labels.find("measure", name) ?? labels.coded("measure", codeOf("measure", name) ?? "");
+    const named = rows.filter((m) => (measure ? refOf(m.id).measure === measure.id && normal(m.name) === measure.key : normal(m.name) === said));
+    if (!named.length) {
+      const words = new Set(said.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2));
+      const close = rows.filter((m) => normal(`${m.name} ${m.aliases.join(" ")}`).split(/[^\p{L}\p{N}]+/u).some((w) => words.has(w)));
+      throw new UserError(`Unknown measure: "${name}". ${close.length ? "Close" : "There are"}: ${listed((close.length ? close : rows).map((m) => m.name)) || "none"}.`);
+    }
+    const about = named.flatMap((m) => m.subject ?? []);
+    if (of === undefined) {
+      const found = named.find((m) => m.subject === null) ?? (named.length === 1 ? named[0] : undefined);
+      if (!found) throw new UserError(`"${named[0]!.name}" is always of something: say which one in \`of\`. There are: ${listed(about)}.`);
+      return found;
+    }
+    const [kind, thing] = typeof of === "string" ? [undefined, of] : (Object.entries(of)[0] ?? [undefined, ""]);
+    const things = [...new Set(labels.all.map((l) => l.kind))].filter((k) => k !== "measure" && k !== "topic" && (kind === undefined || k === kind)).flatMap((k) => labels.find(k, thing) ?? []);
+    const { language } = await this.person();
+    const found: { kind: Kind; row: MeasureRow }[] = things.map((l) => { const id = measureId(refOf(named[0]!.id).measure, l.id); return { kind: l.kind, row: named.find((m) => m.id === id) ?? measureRow(labels, labels.get(refOf(id).measure), l, language) }; });
+    await this.gather(found.map((x) => x.row.id), "0000-01-01");
+    const noted: typeof found = [];
+    for (const x of found) if ((await this.figures(x.row.id, "0000-01-01")).length) noted.push(x);
+    if (noted.length > 1) throw new UserError(`"${thing}" names several things: say which one, with \`of\`: ${noted.map((x) => `{ "${x.kind}": "${x.row.subject}" }`).join(" or ")}.`);
+    const one = noted[0] ?? found.find((x) => named.includes(x.row)) ?? found[0];
+    if (!one) throw new UserError(`Nothing of theirs is called "${thing}".${about.length ? ` "${named[0]!.name}" is noted of: ${listed(about)}.` : ""}`);
+    return one.row;
+  }
+  /** What one of something gives, such as a portion of a dish. */
+  async worth(): Promise<Map<number, Pick<FigureRow, "measure" | "value" | "low" | "high">[]>> {
+    return Map.groupBy(await this.db.all<{ of: number; measure: number; value: number; low: number | null; high: number | null }>("SELECT of, measure, value, low, high FROM value WHERE of IS NOT NULL AND num_nonnulls(moment, routine, day) = 0 ORDER BY id"), (v) => v.of);
   }
 
   // --- figures -------------------------------------------------------------
@@ -288,7 +302,7 @@ export class Store {
   }
   private async counted(measures: number[], from: string): Promise<CountedRow[]> {
     return this.db.all<CountedRow>(
-      `SELECT f.measure, f.of, f.part, f.type, f.moment, f.day, f.value, f.low, f.high, f.trust, f.trust = 'planned' AND (f.state = 'assumed' OR ${TOLD}) AS supposed
+      `SELECT f.measure, f.of, f.part, f.type, f.moment, f.day, f.value, f.low, f.high, f.trust, f.trust = 'planned' AND (f.state = 'assumed' OR ${TOLD}) AS assumed
        FROM figures(?) f LEFT JOIN moment m ON m.id = f.moment
        WHERE f.measure IN (${measures.join(", ")}) AND f.day >= ? ORDER BY f.day, m.time NULLS FIRST, f.moment, f.id`, await this.today(), from,
     );
@@ -403,7 +417,7 @@ export class Store {
   /** With the figures its type shows first. */
   async withCards(entries: Entry[]): Promise<Carded[]> {
     const layouts = await this.layouts();
-    return entries.map((e) => ({ ...e, name: e.title, card: card(e.measures, layouts.get(normal(e.type))) }));
+    return entries.map((e) => ({ ...e, card: card(e.measures, layouts.get(normal(e.type))) }));
   }
 
   /** The days something was done, or planned and not denied. */
@@ -562,25 +576,27 @@ export class Store {
     return this.db.all("SELECT DISTINCT m.id, m.at, m.source, m.text FROM change c JOIN message m ON c.save = ANY(m.saves) WHERE c.kind = ? AND c.ref = ? ORDER BY m.at, m.id", kind, id);
   }
 
-  async search(input: SearchInput): Promise<SearchHit[]> {
+  /** `told`: only what happened. */
+  async search(input: SearchInput, told = false): Promise<SearchHit[]> {
     const q = parse(searchSchema, input);
     const where: string[] = [];
     const args: Value[] = [];
     if (q.from) (where.push("day >= ?"), args.push(q.from));
     if (q.to) (where.push("day <= ?"), args.push(q.to));
     if (q.kind) (where.push("kind = ?"), args.push(q.kind));
-    if (q.type) (where.push("lower(type) = lower(?)"), args.push(q.type));
+    if (q.type) (where.push("(lower(type) = lower(?) OR code = lower(?))"), args.push(q.type, q.type));
+    if (told) where.push("told");
     const [today, { timezone }] = [await this.today(), await this.person()];
     const run = (match?: string) => {
       const all = [...where, ...(match ? ["words @@ to_tsquery('simple', ?)"] : [])];
       return this.db.all<SearchHit>(
-        `SELECT kind, id, day, type, text FROM (
-           SELECT 'message' AS kind, id, to_char(at::timestamptz AT TIME ZONE ?, 'YYYY-MM-DD') COLLATE "C" AS day, 'message' AS type, text, words FROM message WHERE source = 'person'
+        `SELECT kind, id, day, type, state, text FROM (
+           SELECT 'message' AS kind, id, to_char(at::timestamptz AT TIME ZONE ?, 'YYYY-MM-DD') COLLATE "C" AS day, '' AS type, NULL AS code, NULL AS state, text, words, false AS told FROM message WHERE source = 'person'
            UNION ALL
-           SELECT CASE WHEN s.kind = 'event' THEN 'event' WHEN ${DONE} THEN 'entry' ELSE 'planned' END, m.id, CASE WHEN s.kind = 'event' THEN m.start_day ELSE s.on_day END, ${TYPE}, concat_ws(E'\\n', s.name, nullif(m.why, ''), m.aim, m.how, nullif(m.text, '')), m.words
-           FROM ${MOMENTS} WHERE m.one_of IS NULL AND s.code IS DISTINCT FROM 'phase'
+           SELECT 'moment', m.id, CASE WHEN s.kind = 'event' THEN m.start_day ELSE s.on_day END, ${TYPE}, l.code, CASE WHEN s.kind <> 'event' THEN s.state END, concat_ws(E'\\n', s.name, nullif(m.why, ''), m.aim, m.how, nullif(m.text, '')), m.words, ${DONE} FROM ${MOMENTS} WHERE m.one_of IS NULL
            UNION ALL
-           SELECT 'document', n.id, left(coalesce(w.at, ''), 10), t.code, concat_ws(E'\\n', n.title, n.text), n.words FROM note n JOIN label t ON t.id = n.topic AND t.code IN (${WRITTEN.map((k) => `'${k}'`).join(", ")}) LEFT JOIN LATERAL (SELECT max(w.at) AS at FROM change c JOIN save w ON w.id = c.save WHERE c.kind = 'note' AND c.ref = n.id) w ON true
+           SELECT 'note', n.id, left(coalesce(w.at, ''), 10), t.name, t.code, NULL, concat_ws(E'\\n', n.title, n.text), n.words, false FROM note n JOIN label t ON t.id = n.topic
+             LEFT JOIN LATERAL (SELECT max(w.at) AS at FROM change c JOIN save w ON w.id = c.save WHERE c.kind = 'note' AND c.ref = n.id) w ON true
          ) AS found ${all.length ? `WHERE ${all.join(" AND ")}` : ""} ORDER BY day DESC, id DESC LIMIT ?`,
         timezone, today, ...args, ...(match ? [match] : []), q.limit,
       );
@@ -593,7 +609,7 @@ export class Store {
 
   /** What happened, latest first, with its figures, and the types there are to choose from. */
   async journal(input: SearchInput): Promise<Journal> {
-    const place = new Map((await this.search({ ...input, kind: "entry" })).map((h, i) => [h.id, i]));
+    const place = new Map((await this.search({ ...input, kind: "moment" }, true)).map((h, i) => [h.id, i]));
     const entries = (await this.entriesById([...place.keys()])).sort((a, b) => b.day.localeCompare(a.day) || (b.time ?? "").localeCompare(a.time ?? "") || place.get(a.id)! - place.get(b.id)!);
     const types = await this.db.all<Journal["types"][number]>(`SELECT ${TYPE} AS type, count(*)::int AS count FROM ${MOMENTS} WHERE ${DONE} GROUP BY 1 ORDER BY count DESC, type`, await this.today());
     return { entries: await this.withCards(entries), types };

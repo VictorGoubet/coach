@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import type { Planned } from "../data/model.ts";
+import type { AgreedSession, Planned } from "../data/model.ts";
 import { type Exercise, type ProgramSpec, UserError, parseExercises } from "../data/schemas.ts";
 import type { Store } from "../data/store.ts";
 import { withoutNulls } from "../data/vocabulary.ts";
@@ -9,7 +9,8 @@ import { known } from "./cards.ts";
 import { describeExercise } from "./exercises.ts";
 import { type Option, optionsOf, same } from "./names.ts";
 
-export interface Program extends ProgramSpec {
+export interface Program extends Omit<ProgramSpec, "sessions"> {
+  sessions?: AgreedSession[];
   updated_at: string;
   /** Latest first. The first version has no reason to give. */
   changes: { at: string; why: string }[];

@@ -1,5 +1,5 @@
 import type { LifeEvent, MeasureRow, Target } from "../data/model.ts";
-import { type Reduction, type StatsInput, parse, statsSchema } from "../data/schemas.ts";
+import { type Bucket, type Reduction, type StatsInput, parse, statsSchema } from "../data/schemas.ts";
 import type { Store } from "../data/store.ts";
 import { label } from "../data/vocabulary.ts";
 import { addDays, bucketStart, diffDays } from "../time.ts";
@@ -9,7 +9,7 @@ interface Contribution {
   value: number;
   low: number;
   high: number;
-  supposed: boolean;
+  assumed: boolean;
   estimated: boolean;
 }
 interface Figure {
@@ -18,7 +18,7 @@ interface Figure {
   low?: number;
   high?: number;
   /** The share of a sum that rests on silence, not on something the person said. */
-  supposed?: number;
+  assumed?: number;
   /** Some of it was guessed, not measured. */
   estimated?: true;
   days: number;
@@ -30,7 +30,7 @@ export interface StatsResult extends Figure {
   to: string;
   buckets: ({ start: string } & Figure)[];
   trend_per_week: number | null;
-  days_supposed: number;
+  days_assumed: number;
   /** Days with data not marked complete. A sum still counts them, so it is too low; other figures leave them out. */
   days_incomplete: number;
   incomplete_counted: boolean;
@@ -67,20 +67,35 @@ const combine = (items: Pick<Contribution, "value" | "low" | "high" | "estimated
 async function contributions(store: Store, id: string, from: string, to: string, type?: string, checked = false): Promise<Contribution[]> {
   return (await store.figures(id, from))
     .filter((r) => r.day <= to && (type === undefined || r.type === type) && !(checked && r.guessed))
-    .map(({ day, value, low, high, supposed, estimated }) => ({ day, value, low: low ?? value, high: high ?? value, supposed, estimated }));
+    .map(({ day, value, low, high, assumed, estimated }) => ({ day, value, low: low ?? value, high: high ?? value, assumed, estimated }));
 }
 
-/** With `checked`, what a source recognised by itself does not count until someone confirms it. */
-export async function stats(store: Store, input: StatsInput, checked = false): Promise<StatsResult> {
-  const q = parse(statsSchema, input);
-  const measure = await store.findMeasure(q.name, q.subject);
-  const to = q.to ?? (await store.today());
-  const all = await contributions(store, measure.id, q.from ?? "0000-01-01", to, q.type, checked);
+interface Asked {
+  agg: Reduction;
+  by?: Bucket;
+  from?: string | undefined;
+  to?: string | undefined;
+  /** Only what this type of activity gave. */
+  type?: string | undefined;
+  /** What a source recognised by itself does not count until someone confirms it. */
+  checked?: boolean;
+}
+
+/** What the coach asks, by the names of things. */
+export async function stats(store: Store, input: StatsInput): Promise<StatsResult> {
+  const { measure, of, agg, ...q } = parse(statsSchema, input);
+  const found = await store.findMeasure(measure, of);
+  return figure(store, found, { ...q, agg: agg ?? found.daily });
+}
+
+export async function figure(store: Store, measure: MeasureRow, { agg, by = "total", from: since, to: until, type, checked = false }: Asked): Promise<StatsResult> {
+  const to = until ?? (await store.today());
+  const all = await contributions(store, measure.id, since ?? "0000-01-01", to, type, checked);
 
   const byDay = Map.groupBy(all, (c) => c.day);
-  const from = q.from ?? all[0]?.day ?? null;
+  const from = since ?? all[0]?.day ?? null;
   let incomplete = 0;
-  const counted = q.agg === "sum";
+  const counted = agg === "sum";
   if (measure.area === "food" && from) {
     const coverage = await store.coverage(from, to);
     for (const day of [...byDay.keys()])
@@ -93,32 +108,32 @@ export async function stats(store: Store, input: StatsInput, checked = false): P
   const days = [...byDay].map(([day, items]) => ({
     day,
     ...combine(items, measure.daily),
-    supposed: items.some((c) => c.supposed),
-    supposedSum: items.filter((c) => c.supposed).reduce((a, c) => a + c.value, 0),
+    assumed: items.some((c) => c.assumed),
+    assumedSum: items.filter((c) => c.assumed).reduce((a, c) => a + c.value, 0),
   }));
-  const summed = q.agg === "sum" && measure.daily === "sum";
-  const figure = (group: typeof days): Figure => {
+  const summed = agg === "sum" && measure.daily === "sum";
+  const sumUp = (group: typeof days): Figure => {
     if (!group.length) return { value: null, days: 0 };
-    const total = combine(group, q.agg);
+    const total = combine(group, agg);
     return {
       value: round(total.value),
       ...(total.low !== total.value || total.high !== total.value ? { low: round(total.low), high: round(total.high) } : {}),
-      ...(summed ? { supposed: round(group.reduce((a, d) => a + d.supposedSum, 0)) } : {}),
+      ...(summed ? { assumed: round(group.reduce((a, d) => a + d.assumedSum, 0)) } : {}),
       ...(total.estimated ? { estimated: true as const } : {}),
       days: group.length,
     };
   };
 
-  const during = q.by === "total" || !from ? [] : (await store.events()).filter((e) => !e.feeling && e.start <= to && (e.end ?? to) >= from);
+  const during = by === "total" || !from ? [] : (await store.events()).filter((e) => !e.feeling && e.start <= to && (e.end ?? to) >= from);
   return {
     measure: label(measure),
     unit: measure.unit,
     from,
     to,
-    ...figure(days),
-    buckets: q.by === "total" ? [] : [...Map.groupBy(days, (d) => bucketStart(d.day, q.by))].map(([s, g]) => ({ start: s, ...figure(g) })),
+    ...sumUp(days),
+    buckets: by === "total" ? [] : [...Map.groupBy(days, (d) => bucketStart(d.day, by))].map(([s, g]) => ({ start: s, ...sumUp(g) })),
     trend_per_week: trend(days),
-    days_supposed: days.filter((d) => d.supposed).length,
+    days_assumed: days.filter((d) => d.assumed).length,
     days_incomplete: incomplete,
     incomplete_counted: counted,
     events: during.map(({ title, start, end }) => ({ title, start, end })),
@@ -140,24 +155,20 @@ function trend(days: { day: string; value: number }[]): number | null {
 
 const tenth = (n: number) => Math.round(n * 10) / 10;
 
-/** How `stats` is asked for a measure. */
-export const named = (m: MeasureRow) => ({ name: m.name, ...(m.subject === null ? {} : { subject: m.subject }) });
-
 /** How far `currentValue` looks for the latest day of a measure. */
 export const LOOKS_BACK = 364;
 
 /** Where a measure is, or was at the end of a day, said the way its target is: by week or month, the best of late, or the latest days. */
 export async function currentValue(store: Store, m: MeasureRow, per: Target["per"], { checked = false, on }: { checked?: boolean; on?: string } = {}): Promise<number | null> {
   const day = on ?? (await store.today());
-  const until = { ...named(m), to: day };
   if (per) {
-    const total = await stats(store, { ...until, agg: m.daily === "sum" && per !== "day" ? "sum" : "mean", from: addDays(day, -27) });
+    const total = await figure(store, m, { to: day, agg: m.daily === "sum" && per !== "day" ? "sum" : "mean", from: addDays(day, -27) });
     return total.value === null ? null : m.daily === "sum" && per !== "day" ? tenth(per === "week" ? total.value / 4 : (total.value / 28) * 30.4) : tenth(total.value);
   }
   if (m.daily === "sum" || m.daily === "max" || m.daily === "min")
-    return (await stats(store, { ...until, agg: m.daily === "min" ? "min" : "max", from: addDays(day, -89) }, checked)).value;
-  const last = (await stats(store, { ...until, agg: "last", by: "day", from: addDays(day, -LOOKS_BACK) }, checked)).buckets.at(-1)?.start;
-  return last ? (await stats(store, { ...until, agg: "mean", from: addDays(last, -6), to: last }, checked)).value : null;
+    return (await figure(store, m, { to: day, agg: m.daily === "min" ? "min" : "max", from: addDays(day, -89), checked })).value;
+  const last = (await figure(store, m, { to: day, agg: "last", by: "day", from: addDays(day, -LOOKS_BACK), checked })).buckets.at(-1)?.start;
+  return last ? (await figure(store, m, { agg: "mean", from: addDays(last, -6), to: last, checked })).value : null;
 }
 
 /** Where it was when they agreed on a target. */

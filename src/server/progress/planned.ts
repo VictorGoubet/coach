@@ -8,7 +8,7 @@ export interface Kept {
   /** Planned or not. */
   done: number;
   /** Of those done, nobody said anything of them. */
-  supposed: number;
+  assumed: number;
 }
 export interface Week extends Kept {
   /** False before anything was planned at all: there is nothing to compare with. */
@@ -31,10 +31,10 @@ const FEW = 4;
 /** What was taken out of the plan was expected by nobody. */
 async function counted(store: Store, from: string, to?: string): Promise<Counted[]> {
   const today = await store.today();
-  const planned = (await store.planned(from, to ?? today)).filter((p) => p.end >= from && p.kind !== "log" && (to || p.end < today || p.state === "confirmed") && takesPlace(p) && (p.silence === "done" || (p.silence === "optional" && p.state === "confirmed")));
+  const planned = (await store.planned(from, to ?? today)).filter((p) => p.end >= from && p.kind !== "log" && p.kind !== "meal" && (to || p.end < today || p.state === "done") && takesPlace(p) && (!p.optional || p.state === "done"));
   return [
-    ...planned.map((p) => ({ day: p.end, type: p.type.toLowerCase(), planned: 1, done: p.state === "supposed" || p.state === "confirmed" ? 1 : 0, supposed: p.state === "supposed" ? 1 : 0 })),
-    ...(await store.unplanned(from)).map((e) => ({ day: e.day, type: e.type.toLowerCase(), planned: 0, done: 1, supposed: 0 })),
+    ...planned.map((p) => ({ day: p.end, type: p.type.toLowerCase(), planned: 1, done: p.state === "assumed" || p.state === "done" ? 1 : 0, assumed: p.state === "assumed" ? 1 : 0 })),
+    ...(await store.unplanned(from)).map((e) => ({ day: e.day, type: e.type.toLowerCase(), planned: 0, done: 1, assumed: 0 })),
   ];
 }
 
@@ -45,8 +45,8 @@ function inSteps(items: Counted[], by: "week" | "month", last: string, since = f
   const first = since && bucketStart(since, by);
   const steps: Kept[] = [];
   for (let start = first; start && start <= last; start = bucketStart(addDays(start, by === "week" ? 7 : 31), by)) {
-    const sum = (key: "planned" | "done" | "supposed") => (found.get(start!) ?? []).reduce((n, x) => n + x[key], 0);
-    steps.push({ start, planned: sum("planned"), done: sum("done"), supposed: sum("supposed") });
+    const sum = (key: "planned" | "done" | "assumed") => (found.get(start!) ?? []).reduce((n, x) => n + x[key], 0);
+    steps.push({ start, planned: sum("planned"), done: sum("done"), assumed: sum("assumed") });
   }
   return steps;
 }

@@ -3,7 +3,7 @@ import type { Store } from "../data/store.ts";
 import { NUTRIENTS, type Nutrient, nutrientOf, watchKey } from "../data/vocabulary.ts";
 import { type Burned, burnedBy } from "../progress/energy.ts";
 import { discretion } from "../progress/profile.ts";
-import { LOOKS_BACK, currentValue, named, stats } from "../progress/stats.ts";
+import { LOOKS_BACK, currentValue, figure } from "../progress/stats.ts";
 import { addDays } from "../time.ts";
 
 const DOMAIN = "nutrition";
@@ -128,7 +128,7 @@ export async function nutrition(store: Store): Promise<Nutrition> {
 
     const figures: Eaten[] = [];
   for (const m of ours) {
-    const { buckets } = await stats(store, { ...named(m), agg: "sum", by: "day", from });
+    const { buckets } = await figure(store, m, { agg: "sum", by: "day", from });
     const wanted = targets.find((x) => x.measure.id === m.id);
     if (!buckets.length && !wanted) continue;
     figures.push({
@@ -167,10 +167,10 @@ export async function nutrition(store: Store): Promise<Nutrition> {
     f.fine = f.usual && fineOf(f.key, f.usual, side);
   }
 
-  const photos = Map.groupBy(await store.photos(), (p) => p.entry_id);
+  const photos = Map.groupBy(await store.photos(), (p) => p.moment);
   const meals = (await store.withCards((await store.entries(from, today)).filter((e) => e.kind === "meal" || e.measures.some((m) => ids.has(m.measure_id)))))
     .map((e) => ({ ...e, photos: (photos.get(e.id) ?? []).map((p) => p.id) }));
-  const planned = (await store.planned(from, today)).filter((p) => p.kind === "meal" && p.state !== "cancelled" && !meals.some((e) => e.planned_id === p.id));
+  const planned = (await store.planned(from, today)).filter((p) => p.kind === "meal" && p.state !== "cancelled" && !meals.some((e) => e.id === p.id));
   return {
     today,
     days: all.map((day) => ({

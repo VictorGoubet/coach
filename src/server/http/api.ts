@@ -7,14 +7,15 @@ import { HOOK_LIMIT, essential, more, turn } from "../coach/context.ts";
 import { answer } from "../coach/mcp.ts";
 import { exportArchive } from "../data/archive.ts";
 import type { Database } from "../data/db.ts";
-import type { Author, MeasureRow } from "../data/model.ts";
+import type { Author } from "../data/model.ts";
 import { type MessageInput, UserError, messageSchema, parse } from "../data/schemas.ts";
 import { Store } from "../data/store.ts";
-import { shownDishes } from "../memory/dishes.ts";
 import { forget } from "../memory/forget.ts";
 import { save } from "../memory/save.ts";
+import { list } from "../memory/list.ts";
 import { show } from "../memory/show.ts";
 import { nutrition } from "../page/nutrition.ts";
+import { momentPage, routinePage } from "../page/moment.ts";
 import { page } from "../page/page.ts";
 import { direction } from "../progress/direction.ts";
 import { evolution } from "../progress/evolution.ts";
@@ -26,12 +27,11 @@ import { publicKey } from "../reminders/push.ts";
 import { type Sending, listen, remind, unlisten } from "../reminders/reminders.ts";
 import { type SourceOptions, Sources } from "../sources/index.ts";
 import { addDays, isDay } from "../time.ts";
-import { allCards, picturesFor } from "../training/cards.ts";
+import { picturesFor } from "../training/cards.ts";
 import { readPicture } from "../training/pictures.ts";
 import { program } from "../training/program.ts";
 import { lived } from "../training/done.ts";
 import { layToday } from "../training/lay.ts";
-import { sessionPage } from "../training/session.ts";
 import { Auth, type Credentials } from "./auth.ts";
 import { SECURITY_HEADERS } from "./headers.ts";
 
@@ -225,7 +225,8 @@ export function createApp(database: Database, credentials: Credentials, options:
     const store = c.get("store");
     return c.json([...(await (session === undefined ? store.leftover() : store.pending(session))), ...(await store.unsorted())]);
   });
-  app.get("/api/measures", async (c) => c.json(c.req.query("by") === "name" ? byName(await c.get("store").followed()) : await c.get("store").followed()));
+  app.get("/api/show/:kind/:id", async (c) => c.json(await show(c.get("store"), c.req.param("kind"), number(c, "id"))));
+  app.get("/api/list/:what", async (c) => c.json(await list(c.get("store"), c.req.param("what"), c.req.query("kind"))));
 
   // --- for both ---
 
@@ -236,15 +237,12 @@ export function createApp(database: Database, credentials: Credentials, options:
   app.get("/api/journal", async (c) => c.json(await c.get("store").journal(c.req.query() as object)));
   app.get("/api/evolution", async (c) => c.json(await evolution(c.get("store"), c.req.query())));
   app.get("/api/trends/:id", async (c) => c.json(await trend(c.get("store"), c.req.param("id"), c.req.query("days"), c.req.query("type"))));
-  app.get("/api/show/:kind/:id", async (c) => c.json(await show(c.get("store"), c.req.param("kind"), number(c, "id"), c.get("author") === "coach")));
   app.get("/api/program", async (c) => c.json(await program(c.get("store"))));
-  app.get("/api/exercises", async (c) => c.json(await allCards(c.get("store"), (await c.get("store").agreedSessions()).flatMap((s) => s.exercises ?? []))));
   app.get("/api/pictures", async (c) => {
     const { name, like } = c.req.query();
     if (!name) throw new UserError("Say which exercise: `name`.");
     return c.json(await picturesFor(c.get("store"), name, like));
   });
-  app.get("/api/dishes", async (c) => c.json(await shownDishes(c.get("store"))));
   app.get("/api/rhythm", async (c) => c.json(await rhythm(c.get("store"))));
   app.get("/api/nutrition", async (c) => c.json(await nutrition(c.get("store"))));
   app.get("/api/traits", async (c) => c.json(await c.get("store").traits()));
@@ -271,7 +269,8 @@ export function createApp(database: Database, credentials: Credentials, options:
     const store = c.get("store");
     return c.json(await lived(store, c.req.query("next") ? addDays(await store.today(), 7) : undefined));
   });
-  app.get("/api/session/:from/:id", async (c) => c.json(await sessionPage(c.get("store"), c.req.param("from"), number(c, "id"))));
+  app.get("/api/moments/:id", async (c) => c.json(await momentPage(c.get("store"), number(c, "id"))));
+  app.get("/api/routines/:id", async (c) => c.json(await routinePage(c.get("store"), number(c, "id"))));
   app.get("/api/goals", async (c) => c.json(await goalsOf(c.get("store"))));
   app.get("/api/direction", async (c) => c.json(await direction(c.get("store"))));
   app.get("/api/profile", async (c) => c.json(await profile(c.get("store"))));
@@ -308,14 +307,6 @@ export function createApp(database: Database, credentials: Credentials, options:
   if (options.webDir) app.use("/*", serveStatic({ root: options.webDir }));
   return app;
 }
-
-/** For the coach: a hundred exercises are one measure with a hundred subjects. */
-const byName = (measures: MeasureRow[]) =>
-  [...Map.groupBy(measures, (m) => JSON.stringify([m.name, m.unit]))].map(([, found]) => {
-    const { id, name, unit, daily, description, area, subject, aliases } = found[0]!;
-    const common = { name, unit, daily, ...(description ? { description } : {}), ...(area ? { area } : {}) };
-    return found.length === 1 ? { id, ...common, ...(subject === null ? {} : { subject }), ...(aliases.length ? { aliases } : {}) } : { ...common, subjects: Object.fromEntries(found.map((m) => [m.subject ?? "", m.id])) };
-  });
 
 const bearerOf = (c: Context) => c.req.header("Authorization")?.match(/^Bearer (.+)$/i)?.[1];
 

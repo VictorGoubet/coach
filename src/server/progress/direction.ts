@@ -6,7 +6,7 @@ import { addDays, diffDays } from "../time.ts";
 import { known } from "../training/cards.ts";
 import { optionsOf } from "../training/names.ts";
 import { OF_THE_BODY, discretion } from "./profile.ts";
-import { LOOKS_BACK, currentValue, lineThrough, named, startOf, stats } from "./stats.ts";
+import { LOOKS_BACK, currentValue, figure, lineThrough, startOf } from "./stats.ts";
 import { MOST_REPS, oneRep } from "./strength.ts";
 
 /** Whether the work was done, and whether it did anything: one does not go without the other. */
@@ -28,7 +28,7 @@ export interface Work {
   done: number;
   expected: number;
   /** How many of the done ones nobody confirmed. */
-  supposed: number;
+  assumed: number;
 }
 export type Result = { way: Way; guessed: boolean } & (
   | { kind: "measure"; key: WatchKey | null; name: string; subject: string | null; unit: string; from: number; to: number; goal: number | null; reached: boolean; /** To stay in, not to go past. */ range: boolean }
@@ -88,7 +88,7 @@ export function move(points: Point[], least = 0): { from: number; to: number; wa
 }
 
 async function pointsOf(store: Store, m: MeasureRow): Promise<{ points: Point[]; guessed: boolean }> {
-  const found = await stats(store, { ...named(m), agg: "mean", by: "day", from: addDays(await store.today(), 1 - RESULT_DAYS) }, true);
+  const found = await figure(store, m, { agg: "mean", by: "day", from: addDays(await store.today(), 1 - RESULT_DAYS), checked: true });
   return { points: found.buckets.flatMap((b) => (b.value === null ? [] : [{ day: b.start, value: b.value }])), guessed: found.estimated === true };
 }
 
@@ -185,13 +185,13 @@ async function resultsOf(store: Store): Promise<Pick<Direction, "results" | "goa
 async function workOf(store: Store): Promise<Work | null> {
   const today = await store.today();
   const [from, to] = [addDays(today, -WORK_DAYS), addDays(today, -1)];
-  const planned = (await store.planned(from, to)).filter((p) => p.end <= to && p.silence === "done" && p.state !== "cancelled" && p.state !== "paused");
+  const planned = (await store.planned(from, to)).filter((p) => p.end <= to && p.kind !== "meal" && !p.optional && p.state !== "cancelled" && p.state !== "paused");
   if (planned.length >= FEWEST_SESSIONS) {
-    const supposed = planned.filter((p) => p.state === "supposed").length;
-    return { basis: "plan", done: supposed + planned.filter((p) => p.state === "confirmed").length, expected: planned.length, supposed };
+    const assumed = planned.filter((p) => p.state === "assumed").length;
+    return { basis: "plan", done: assumed + planned.filter((p) => p.state === "done").length, expected: planned.length, assumed };
   }
   const usual = Math.round((await store.activeDays(addDays(from, -3 * WORK_DAYS), addDays(from, -1))).length / 3);
-  return usual >= FEWEST_SESSIONS ? { basis: "usual", done: (await store.activeDays(from, to)).length, expected: usual, supposed: 0 } : null;
+  return usual >= FEWEST_SESSIONS ? { basis: "usual", done: (await store.activeDays(from, to)).length, expected: usual, assumed: 0 } : null;
 }
 
 /** From -1 to 1, the middle third being what holds without building. */
@@ -252,7 +252,7 @@ const inWords = (x: Result) =>
 
 /** The same thing in words, for the coach. */
 export function describeDirection({ verdict, work, results, goals, beside, unsure }: Direction): string[] {
-  const did = work && `Work over ${WORK_DAYS / 7} weeks: ${work.done} ${work.basis === "plan" ? `of ${work.expected} planned sessions` : `active days, usually ${work.expected}`}${work.supposed ? `, ${work.supposed} only assumed` : ""}.`;
+  const did = work && `Work over ${WORK_DAYS / 7} weeks: ${work.done} ${work.basis === "plan" ? `of ${work.expected} planned sessions` : `active days, usually ${work.expected}`}${work.assumed ? `, ${work.assumed} only assumed` : ""}.`;
   const all = (found: Result[]) => found.map(inWords).join("; ");
   return [
     `${verdict.toUpperCase()}${goals[0] ? ` for their first goal, "${goals[0].title}"` : ""}. ${TO_DO[verdict]}`,
