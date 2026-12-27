@@ -9,7 +9,7 @@ function inline(text: string): ReactNode[] {
 const cells = (line: string) => line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
 
 /** A table that scrolls on its own when the screen is narrow. */
-export function Grid({ columns, rows }: { columns: string[]; rows: string[][] }) {
+function Grid({ columns, rows }: { columns: string[]; rows: string[][] }) {
   return (
     <div className="scroll">
       <table>

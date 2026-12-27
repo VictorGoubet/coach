@@ -135,7 +135,7 @@ export async function thing(w: Write, name: string, usual: "exercise" | "dish" |
 /** The labels given by kind. The kinds not named stay as they are. */
 export async function tagged(w: Write, tags: Record<string, string[]>): Promise<{ kinds: string[]; ids: number[] }> {
   const ids: number[] = [];
-  for (const [kind, names] of Object.entries(tags)) for (const name of names) ids.push((kind === "place" ? await place(w, name) : kind === "exercise" ? await exercise(w, name) : await named(w, kind as Kind, name)).id);
+  for (const [kind, names] of Object.entries(tags)) for (const name of names) ids.push((kind === "place" ? await place(w, name) : kind === "exercise" ? await exercise(w, name) : await named(w, kind, name)).id);
   return { kinds: Object.keys(tags), ids: [...new Set(ids)] };
 }
 export async function putTags(w: Write, owner: "moment" | "note", id: number, tags: Record<string, string[]>): Promise<void> {
@@ -146,7 +146,7 @@ export async function putTags(w: Write, owner: "moment" | "note", id: number, ta
 
 /** The key `labels`: what a name stands for, and what is true of it whatever the day. */
 export async function saveLabel(w: Write, input: LabelInput): Promise<void> {
-  const kind = input.kind as Kind;
+  const kind = input.kind;
   const name = input.name;
   let label = await find(w, kind, name);
   if (input.remove) {
@@ -196,7 +196,7 @@ async function inside(w: Write, label: Label, parents: Record<string, string[]>)
   for (const [kind, names] of Object.entries(parents)) {
     await w.db.all("DELETE FROM label_in USING label p WHERE p.id = label_in.parent AND label_in.label = ? AND p.kind = ?", label.id, kind);
     for (const [i, name] of names.entries()) {
-      const parent = kind === "muscle" ? await muscle(w, name) : await named(w, kind as Kind, name);
+      const parent = kind === "muscle" ? await muscle(w, name) : await named(w, kind, name);
       if (parent.id === label.id || (await known(w)).within(label.id).has(parent.id)) throw new UserError(`"${label.name}" cannot be in "${parent.name}": that one is already in it.`);
       await w.db.all("INSERT INTO label_in (label, parent, main) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", label.id, parent.id, i === 0);
     }

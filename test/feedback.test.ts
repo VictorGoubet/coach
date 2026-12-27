@@ -8,7 +8,7 @@ import { save } from "../src/server/memory/save.ts";
 import { show } from "../src/server/memory/show.ts";
 import { direction, describeDirection } from "../src/server/progress/direction.ts";
 import { evolution } from "../src/server/progress/evolution.ts";
-import { shownDishes } from "../src/server/memory/dishes.ts";
+import { dishes } from "../src/server/memory/dishes.ts";
 import { stats } from "../src/server/progress/stats.ts";
 import { encrypt } from "../src/server/reminders/push.ts";
 import { setsOf } from "../src/server/sources/fit.ts";
@@ -67,9 +67,9 @@ test("a dish fills the day, portion by portion, as a range", async () => {
   await assert.rejects(save(t.store, { moments: [{ meal: "repas", title: "x", of: { pizza: { portions: 1 } } }] }), /Curry de pois chiches/);
   await save(t.store, { labels: [{ kind: "dish", name: "curry", card: { note: "Lait de coco léger" }, rename: "curry maison" }] });
   await assert.rejects(save(t.store, { labels: [{ kind: "dish", name: "yaourt", remove: true }] }), /still names something/);
-  assert.deepEqual((await shownDishes(t.store)).map((d) => [d.name, d.portion, d.measures?.length]), [["curry maison", "une assiette", 2], ["yaourt", undefined, 1]]);
+  assert.deepEqual((await dishes(t.store)).map((d) => [d.name, d.portion, d.figures.length]), [["curry maison", "une assiette", 2], ["yaourt", undefined, 1]]);
   await forget(t.store, { labels: [{ kind: "measure", name: "calories" }] });
-  assert.deepEqual((await shownDishes(t.store))[0]!.measures!.map((m) => m.name), ["protéines"]);
+  assert.deepEqual((await dishes(t.store))[0]!.figures.map((m) => m.name), ["protéines"]);
 });
 
 test("a pain keeps one level a day, with its place and side", async () => {

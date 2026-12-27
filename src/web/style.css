@@ -503,8 +503,6 @@ th { color: var(--soft); font-weight: 600; font-size: 0.8125rem; }
 .text ul > li::before { content: ""; position: absolute; left: 2px; top: 0.6em; width: 5px; height: 5px; border-radius: 50%; background: var(--soft); }
 .text ol { list-style: decimal inside; }
 .text ol > li { padding-left: 0; }
-.plain li { padding: 8px 0; }
-.plain li + li { border-top: 1px solid var(--line); }
 
 /* Controls */
 button, a { font: inherit; color: inherit; text-decoration: none; }

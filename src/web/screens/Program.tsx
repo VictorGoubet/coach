@@ -10,7 +10,7 @@ import { Rhythm } from "../parts/Rhythm.tsx";
 import { ANY, DayMark, SessionRows, about } from "../parts/SessionRows.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Alert, Waiting } from "../ui/State.tsx";
-import { Grid, Text } from "../ui/Text.tsx";
+import { Text } from "../ui/Text.tsx";
 
 type Phase = NonNullable<Agreed["phases"]>[number];
 
@@ -86,11 +86,7 @@ function Base() {
       {data?.blocks && data.blocks.length > 0 && (
         <section className="documents">
           {data.blocks.map((b, i) => (
-            <Fold key={i} title={b.title}>
-              {b.type === "text" && <Text>{b.body}</Text>}
-              {b.type === "list" && <ul className="plain">{b.items.map((x, n) => <li key={n}>{x}</li>)}</ul>}
-              {b.type === "table" && <Grid columns={b.columns} rows={b.rows} />}
-            </Fold>
+            <Fold key={i} title={b.title}><Text>{b.body}</Text></Fold>
           ))}
         </section>
       )}

@@ -4,7 +4,9 @@ import type { MeasureRow } from "./model.ts";
 import type { LayoutSpec, Reduction } from "./schemas.ts";
 import { normal } from "./vocabulary.ts";
 
-export type Kind = "activity" | "meal" | "event" | "log" | "measure" | "exercise" | "muscle" | "dish" | "food" | "place" | "topic" | "feeling" | "effort";
+/** Those the application reads. The coach can make any other: "shoes", "partner". */
+type KnownKind = "activity" | "meal" | "event" | "log" | "measure" | "exercise" | "muscle" | "dish" | "food" | "place" | "topic" | "feeling" | "effort";
+export type Kind = KnownKind | (string & {});
 export type Area = "sport" | "food" | "body" | "life";
 
 /** What is true of a label whatever the moment: how to show it, or what an exercise or a dish is. */

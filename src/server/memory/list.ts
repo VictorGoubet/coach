@@ -1,4 +1,3 @@
-import type { Kind } from "../data/labels.ts";
 import type { MeasureRow } from "../data/model.ts";
 import { UserError } from "../data/schemas.ts";
 import type { Store } from "../data/store.ts";
@@ -44,7 +43,7 @@ async function labels(store: Store, kind: string | undefined): Promise<unknown> 
   if (kind === undefined) return Object.fromEntries([...Map.groupBy(all, (l) => l.kind)].map(([k, found]) => [k, found.map((l) => l.name)]));
   if (kind === "measure") return byName(await store.followed());
   if (kind === "exercise") return allCards(store, (await store.agreedSessions()).flatMap((s) => s.exercises ?? []));
-  const found = all.filter((l) => l.kind === (kind as Kind));
+  const found = all.filter((l) => l.kind === kind);
   if (!found.length) throw new UserError(`Nothing of the kind "${kind}". There are: ${[...new Set(all.map((l) => l.kind))].sort().join(", ")}.`);
   const [words, worth] = [await written(store), await store.worth()];
   return found.map((l) => words.label(l, worth.get(l.id)));

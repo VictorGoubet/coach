@@ -1,7 +1,9 @@
 import type { Row } from "../data/load.ts";
 import type { Language } from "../../languages/index.ts";
 import type { Author, Pain, Person } from "../data/model.ts";
-import type { CardData, Choice, DishData, Exercise, LayoutSpec, ProgramSpec, Reduction } from "../data/schemas.ts";
+import type { AgreedSession } from "../data/model.ts";
+import type { Exercise, LayoutSpec, Reduction } from "../data/schemas.ts";
+import type { Card } from "../training/cards.ts";
 
 /** The tables of a nightly copy, by name, as they were before 2.0. */
 export type Copy = Record<string, Row[]>;
@@ -22,6 +24,40 @@ export interface OldEntry {
   created_at: string;
   auto: "day" | "activity" | "waiting" | null;
 }
+interface OldAmount {
+  name: string;
+  subject?: string;
+  value: number;
+  low?: number;
+  high?: number;
+  group?: number;
+}
+interface OldChoice {
+  if: string;
+  title: string;
+  rest?: boolean;
+  duration?: string;
+  aim?: string;
+  content?: string;
+  exercises?: Exercise[];
+  measures?: OldAmount[];
+}
+export interface OldProgram {
+  title: string;
+  summary?: string;
+  from?: string;
+  to?: string;
+  sessions?: OldSession[];
+  phases?: { title: string; from?: string; to?: string; text?: string }[];
+  blocks?: ({ type: "text"; title: string; body: string } | { type: "list"; title: string; items: string[] } | { type: "table"; title: string; columns: string[]; rows: string[][] })[];
+}
+export type OldSession = Omit<AgreedSession, "id">;
+interface OldDish {
+  also?: string[];
+  portion?: string;
+  measures?: OldAmount[];
+  note?: string;
+}
 export interface OldPlanned {
   id: number;
   title: string;
@@ -34,7 +70,7 @@ export interface OldPlanned {
   said: "confirmed" | "not_done" | "cancelled" | null;
   exercises: Exercise[];
   why: string;
-  choices: Choice[];
+  choices: OldChoice[];
   chosen: number | null;
   aim: string | null;
   duration: string | null;
@@ -103,9 +139,9 @@ export interface Old {
   photo: { id: number; mime: string; day: string; caption: string; entry_id: number | null; created_at: string }[];
   view: Row[];
   layout: { type: string; spec: LayoutSpec | null }[];
-  program: { id: number; spec: ProgramSpec; why: string; at: string }[];
-  exercise: { id: number; name: string; data: CardData }[];
-  dish: { id: number; name: string; data: DishData }[];
+  program: { id: number; spec: OldProgram; why: string; at: string }[];
+  exercise: { id: number; name: string; data: Omit<Card, "name"> }[];
+  dish: { id: number; name: string; data: OldDish }[];
   event: OldEvent[];
   trait: { id: number; topic: string; name: string; value: string; author: Author; at: string; about: "sport" | "nutrition" | "both" | null }[];
   morning: { day: string; at: string; text: string; idea: string; undone: boolean }[];

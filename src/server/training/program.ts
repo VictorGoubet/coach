@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import type { AgreedSession, Planned } from "../data/model.ts";
-import { type Exercise, type ProgramSpec, UserError, parseExercises } from "../data/schemas.ts";
+import { type Exercise, UserError, parseExercises } from "../data/schemas.ts";
 import type { Store } from "../data/store.ts";
 import { withoutNulls } from "../data/vocabulary.ts";
 import type { StepChange } from "../memory/grammar.ts";
@@ -9,17 +9,23 @@ import { known } from "./cards.ts";
 import { describeExercise } from "./exercises.ts";
 import { type Option, optionsOf, same } from "./names.ts";
 
-export interface Program extends Omit<ProgramSpec, "sessions"> {
+export interface Program {
+  title: string;
+  summary?: string;
+  from?: string;
+  to?: string;
+  phases?: { title: string; from: string; to?: string; text?: string }[];
   sessions?: AgreedSession[];
+  blocks?: { title: string; body: string }[];
   updated_at: string;
   /** Latest first. The first version has no reason to give. */
   changes: { at: string; why: string }[];
 }
 
 /** One title for each thing it says, after what it is. */
-function chapters(text: string): { summary: string; blocks: { type: "text"; title: string; body: string }[] } {
+function chapters(text: string): { summary: string; blocks: NonNullable<Program["blocks"]> } {
   const [summary, ...rest] = text.split(/^## /m);
-  return { summary: summary!.trim(), blocks: rest.map((part) => { const [title, ...body] = part.split("\n"); return { type: "text", title: title!.trim(), body: body.join("\n").trim() }; }) };
+  return { summary: summary!.trim(), blocks: rest.map((part) => { const [title, ...body] = part.split("\n"); return { title: title!.trim(), body: body.join("\n").trim() }; }) };
 }
 
 /** What was agreed, as it stands today. */
@@ -134,7 +140,7 @@ export function describeProgram(p: Program): string {
     ...(p.sessions ?? []).map((x) =>
       [`- ${[x.group, x.title].filter(Boolean).join(" / ")} (${[x.optional && "optional", x.when, x.days && named(x.days), x.or_days && `can be ${named(x.or_days)}`, x.times && `${x.times} times a week`, x.duration].filter(Boolean).join(", ") || "any time"})`, x.aim && `  Why: ${x.aim}`, x.content?.replace(/^/gm, "  "), ...(x.exercises ?? []).map((e) => `  ${describeExercise(e)}`)].filter(Boolean).join("\n"),
     ),
-    ...(p.blocks ?? []).map((b) => `${b.title}:\n${b.type === "text" ? b.body : b.type === "list" ? b.items.join("; ") : [b.columns, ...b.rows].map((r) => r.join(" | ")).join("; ")}`),
+    ...(p.blocks ?? []).map((b) => `${b.title}:\n${b.body}`),
     ...p.changes.slice(0, 3).map((c) => `- Changed on ${c.at.slice(0, 10)}: ${c.why}`),
   ].filter(Boolean).join("\n");
 }

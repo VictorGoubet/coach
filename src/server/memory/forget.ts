@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { LANGUAGE_CODES } from "../../languages/index.ts";
-import type { Kind, Label } from "../data/labels.ts";
+import type { Label } from "../data/labels.ts";
 import { UserError } from "../data/schemas.ts";
 import type { Store } from "../data/store.ts";
 import { codeOf, unwanted, wordOf } from "../data/vocabulary.ts";
@@ -120,7 +120,7 @@ async function forgetNames(store: Store, ids: number[]): Promise<void> {
 async function forgetLabel(store: Store, { kind, name, of }: { kind: string; name: string; of?: string | undefined }): Promise<void> {
   const { db } = store;
   const labels = await store.labels();
-  const found = labels.find(kind as Kind, name);
+  const found = labels.find(kind, name);
   if (!found) throw new UserError(`No ${kind} is called "${name}".`, 404);
   if (kind !== "measure") {
     if (of !== undefined) throw new UserError("`of` goes with a measure.");

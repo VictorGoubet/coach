@@ -4,7 +4,7 @@ import type { Doc, Entry, LifeEvent, MeasureRow, NamedValue, Person, Planned, St
 import { ideas, morningOf } from "../memory/morning.ts";
 import type { Store } from "../data/store.ts";
 import { DETAILS, label, undecided, watchKey } from "../data/vocabulary.ts";
-import { describeDish, shownDishes } from "../memory/dishes.ts";
+import { describeDish, dishes } from "../memory/dishes.ts";
 import { describeDirection, direction } from "../progress/direction.ts";
 import { evolution } from "../progress/evolution.ts";
 import { FIELDS } from "../progress/trends.ts";
@@ -329,7 +329,7 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
   const measures = await store.followed();
   const { watch, watch_exercises } = await store.person();
   const lists = join([
-    section("Dishes, for one portion", (await shownDishes(store)).slice(0, 40).map((d) => oneLine(describeDish(d), 200))),
+    section("Dishes, for one portion", (await dishes(store)).slice(0, 40).map((d) => oneLine(describeDish(d), 200))),
     section("What is true of them", (await store.traits()).slice(0, 40).map((x) => `- [note ${x.id}] ${x.topic && `${oneLine(x.topic, 40)} / `}${oneLine(x.name, 60)}: ${oneLine(x.value, 160)}${x.about ? ` (shown ${NOTED[x.about]})` : ""}${x.author === "person" ? " (written by the person)" : ""}`)),
     section("Check-up", checkUp(await profile(store), (await store.person()).language)),
     section("Figures to compare with knowledge/", (await signals(store)).map((x) => `- ${x}`)),

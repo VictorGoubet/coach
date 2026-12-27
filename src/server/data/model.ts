@@ -1,7 +1,7 @@
 import type { Language, WatchKey } from "../../languages/index.ts";
 import type { Figure } from "../page/layout.ts";
 import type { Area, Kind } from "./labels.ts";
-import type { BodyShape, Choice, Exercise, ProgramSpec, Reduction } from "./schemas.ts";
+import type { BodyShape, Exercise, Reduction } from "./schemas.ts";
 
 export type Author = "coach" | "person";
 /** `assumed`: nobody said a word of it. `unknown`: it could not be assumed. `paused`: something in their life holds it. */
@@ -114,6 +114,19 @@ export interface NamedValue {
   /** A source recognised it by itself, and nobody checked. */
   guessed: boolean;
 }
+/** One way it can go, when it depends on how they are that day. */
+export interface Way {
+  id: number;
+  if: string;
+  title: string;
+  /** Nothing to do then. */
+  rest?: boolean;
+  duration?: string;
+  aim?: string;
+  content?: string;
+  exercises?: Exercise[];
+  measures?: { name: string; subject?: string; value: number; low?: number; high?: number }[];
+}
 export interface Planned {
   id: number;
   title: string;
@@ -145,7 +158,7 @@ export interface Planned {
   adapted: boolean;
   measures: NamedValue[];
   /** What it depends on. */
-  choices: (Choice & { id: number })[];
+  choices: Way[];
   /** Which one it was, from 1. */
   chosen: number | null;
 }
@@ -267,6 +280,25 @@ export interface Journal {
   types: { type: string; count: number }[];
 }
 /** One session of the program, by its number. */
-export type AgreedSession = NonNullable<ProgramSpec["sessions"]>[number] & { id: number };
+export interface AgreedSession {
+  id: number;
+  title: string;
+  type?: string;
+  /** Free words, when days of the week do not say it. */
+  when?: string;
+  /** 1 is Monday. */
+  days?: number[];
+  /** Days it can move to, or choose from when none is usual. */
+  or_days?: number[];
+  /** How many times a week, when the days do not say it. */
+  times?: number;
+  duration?: string;
+  group?: string;
+  aim?: string;
+  content?: string;
+  exercises?: Exercise[];
+  /** Done now and then: nothing is expected. */
+  optional?: boolean;
+}
 /** Its place in the week, without what it holds. */
 export type Agreed = Omit<AgreedSession, "content" | "exercises" | "aim">;

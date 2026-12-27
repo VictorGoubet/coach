@@ -1,17 +1,18 @@
 import { isDeepStrictEqual } from "node:util";
 import type { Row } from "../data/load.ts";
-import type { Exercise, ProgramSpec } from "../data/schemas.ts";
+import type { Exercise } from "../data/schemas.ts";
 import { normal } from "../data/vocabulary.ts";
 import { addDays, weekStart } from "../time.ts";
 import type { Fresh } from "./fresh.ts";
 import { type Names, factor } from "./names.ts";
+import type { OldProgram, OldSession } from "./read.ts";
 
 /** A session of the program, from the day it was decided to the last day it held. */
 export interface Routine {
   id: number;
   /** The first of its versions: its place in a week keeps the number of that one. */
   root: number;
-  session: NonNullable<ProgramSpec["sessions"]>[number];
+  session: OldSession;
   type: number;
   from: string;
   to: string | null;
@@ -64,7 +65,7 @@ export const howOf = (content: string | null | undefined, duration: string | nul
 
 const cell = (text: string) => text.replaceAll("|", "\\|").replaceAll("\n", " ");
 /** A program in words: what it is, then one title for each thing it says. */
-function wordsOf(c: Fresh, { summary, blocks, phases }: ProgramSpec): string {
+function wordsOf(c: Fresh, { summary, blocks, phases }: OldProgram): string {
   const loose = (phases ?? []).filter((p) => !p.from && !p.to);
   return paragraphs(
     summary,

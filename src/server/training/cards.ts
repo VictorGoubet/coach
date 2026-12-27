@@ -1,5 +1,5 @@
 import { type Language, LANGUAGES } from "../../languages/index.ts";
-import type { CardData, Exercise } from "../data/schemas.ts";
+import type { Exercise } from "../data/schemas.ts";
 import type { Label, Labels } from "../data/labels.ts";
 import type { Store } from "../data/store.ts";
 import { normal, watchKey, withoutNulls } from "../data/vocabulary.ts";
@@ -7,7 +7,15 @@ import { type Did, type Option, didOf, kindOf, optionsOf, same } from "./names.t
 import { closePictures, pictureOf } from "./pictures.ts";
 
 /** What is true of an exercise whatever the session. */
-export type Card = CardData & { name: string };
+export interface Card extends Pick<Exercise, "load" | "per_hand" | "gear" | "note" | "more"> {
+  name: string;
+  /** Other names the person gives it. */
+  also?: string[];
+  /** The one it works most comes first. */
+  muscles?: string[];
+  /** What it is usually called in English, to find its pictures. */
+  picture?: string;
+}
 
 const cardFrom = (labels: Labels, label: Label): Card => {
   const { gear, load, per_hand, picture, note, more } = label.card;
