@@ -13,7 +13,7 @@
 - "I'll do it tomorrow" moves the session. Nothing is late.
 
 ## The program and the week
-- The program is what the person does when nothing gets in the way. Each week starts from it, and a session shows on its usual day even when the coach planned nothing.
+- The program is what the person does when nothing gets in the way. This week and the next start from it by themselves: each session is there on its usual day, or free within the week.
 - Life changes a week, not the program: a session is moved, replaced or taken out for that week, and the others are as usual.
 - A lasting change goes in the program, with its own reason.
 - The coach adjusts this week and the next. Further, the program is the plan.
@@ -22,7 +22,7 @@
 
 ## The day
 - The watch is read every three hours, when the page opens and when the coach is spoken to.
-- An activity of the same day and sport as one planned session ticks it at once. The coach only decides when several could match.
+- An activity fills the session it can only be: the one of its sport that day, or one left free within the week. The coach only decides when several could match.
 - Once a day the coach reviews the day: it keeps it, or changes today alone. What would change the program is only an idea until the person says yes.
 
 ## Silence
@@ -30,7 +30,6 @@
 |---|---|---|
 | Past session, nothing said | Done (assumed) | Yes |
 | Past session, confirmed or described | Done (confirmed) | Yes, with the details |
-| Past session of the program that nobody planned | Unknown | No |
 | Past session that depended on something, nothing said | Unknown | No, and the coach asks which one it was |
 | Cancelled this week | Cancelled | No, and the program does not change |
 | Past optional session, nothing said | Unknown | No, and nothing is asked |

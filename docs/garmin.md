@@ -14,14 +14,13 @@ This is Garmin's official access to your own data: free, read-only, for personal
 ## What arrives by itself
 | | What it becomes |
 |---|---|
-| **Activities, all sports** | A line in the history, with its duration, distance, climb, heart rate, energy, sets and repetitions. The recent ones also go to the coach, with everything the watch measured, even for an unknown type of activity: it links them to the plan and adds what you say |
+| **Activities, all sports** | A line in the history, with its duration, distance, climb, heart rate, energy, sets and repetitions. Each fills the session it can only be, planned or already told. The coach looks at the recent ones, with everything the watch measured, and adds what you say |
 | **Every day** | Measures: sleep and score, heart rate variability, resting heart rate, Body Battery, steps or wheelchair pushes, energy spent, stress, weight, VO2 max, and what a connected scale sends: body fat, muscle, water, bone, visceral fat |
 
 At the first connection, every activity ever recorded comes in, then the daily numbers, latest first, for as long as
 Garmin has some. It takes a few openings of the page: the settings say how far back it is.
 
-An activity on a day with a planned session, or with one you already told, does not count until the coach has
-matched them. Nothing counts twice.
+When an activity could be one of several sessions, it does not count until the coach has said which. Nothing counts twice.
 
 The watch often takes one exercise for another. The coach and the page suggest what it most likely was, from the session planned, the order, the
 muscle and the load, and nothing changes until you say yes.

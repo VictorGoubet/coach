@@ -45,7 +45,7 @@ Check the result against the planned sets per muscle in `context`, then tell the
 
 ## 3. Moving forward
 - **Double progression**: when every set reaches the top of the range with the planned effort, smallest step up in load, back to the bottom of the range. `context` names the
-  exercises that are ready: suggest it with `adjust`, one or two at a time. `strength#progression`
+  exercises that are ready: suggest it, one or two at a time. `strength#progression`
 - Slower gains after 1 or 2 years are normal: judge over 3 to 6 months. `strength#progress-over-years`
 - **Stalled for 6 weeks or more**: go through section 10.
 - Endurance: more frequency, then more time, then more intensity. `endurance#easy-volume-and-zone-2`

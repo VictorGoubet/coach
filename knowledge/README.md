@@ -28,7 +28,7 @@ they respond; this says where to start and what to expect.
 4. Habit and opinion, given as such.
 
 An average hides people who gain nothing and people who gain twice as much. Try one change at a time, for 4 to 8 weeks, with the measure that will tell, then keep it or
-not. That trial is a `strategy` document, with its review date.
+not. That trial is a `strategy` note, with its review date.
 
 ## Keeping it true
 A new entry needs a review found on PubMed and read, its number, its limits, and a certainty that errs on the low side. When a better review contradicts an entry, replace it.

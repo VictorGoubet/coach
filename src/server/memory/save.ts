@@ -109,7 +109,7 @@ interface Result {
 /** In the order that lets each thing name what comes before it. A session changed comes last: what was done followed it as it was. */
 async function write(w: Write, s: Save): Promise<Result> {
   if (s.person) await savePerson(w, s.person);
-  for (const l of s.labels) await saveLabel(w, l);
+  for (const l of s.labels.toSorted((a, b) => Number(b.kind === "measure") - Number(a.kind === "measure"))) await saveLabel(w, l);
   const agreed = new Set((await w.store.agreedSessions()).map((r) => normal(r.title)));
   const why = s.routines.find((r) => r.why)?.why;
   const changed: number[] = [];

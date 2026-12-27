@@ -109,7 +109,7 @@ test("a layout naming an unknown measure is refused, and follows a measure merge
     moments: [{ activity: "Running", title: "Run", day: "2026-12-23", figures: { distance: 10, duration: 55 } }],
   });
   const blocks = [{ type: "list" as const, measures: ["duration"] }];
-  await assert.rejects(save(store, { labels: [{ kind: "activity", name: "running", card: { layout: { card: ["speed"], blocks } } }] }), /no measure is called "speed"/);
+  await assert.rejects(save(store, { labels: [{ kind: "activity", name: "running", card: { layout: { card: ["speed"], blocks } } }] }), /Unknown measure: "speed"/);
   await save(store, { labels: [{ kind: "activity", name: "running", card: { layout: { card: ["duration"], blocks } } }] });
   await save(store, { labels: [{ kind: "measure", name: "time", merge: ["duration"] }] });
   assert.deepEqual(await cards(store), [[["time", 55, "min"]]]);

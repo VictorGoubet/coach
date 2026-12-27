@@ -1,6 +1,6 @@
 import { type Language, LANGUAGES, LANGUAGE_CODES } from "../../languages/index.ts";
 import type { Card, Kind, Label, Labels } from "../data/labels.ts";
-import { UserError } from "../data/schemas.ts";
+import { type LayoutSpec, UserError } from "../data/schemas.ts";
 import { MEASURES, codeOf, normal, subjectName, wordOf } from "../data/vocabulary.ts";
 import { renamed } from "../page/layout.ts";
 import { muscleKey, picture } from "../training/cards.ts";
@@ -170,7 +170,7 @@ export async function saveLabel(w: Write, input: LabelInput): Promise<void> {
   const aliases = input.also === null ? [] : [...label.aliases, ...(input.also ?? []), ...(input.rename === undefined ? [] : [label.name])];
   const { layout, ...facts } = input.card ?? {};
   const card = Object.fromEntries(Object.entries({ ...label.card, ...facts }).filter(([, v]) => v !== null)) as Card;
-  if (layout !== undefined) card.layout = layout && renamed(layout, (n) => shownName(labels, name, n));
+  if (layout !== undefined) card.layout = layout && (await laidOut(w, layout));
   await set(w, "label", label.id, {
     name: title, key: normal(title), aliases: [...new Set(aliases)].filter((a) => normal(a) !== normal(title)), card, area: input.area === undefined ? label.area : input.area, ...(input.daily ? { daily: input.daily } : {}),
   });
@@ -184,11 +184,13 @@ export async function saveLabel(w: Write, input: LabelInput): Promise<void> {
   }
 }
 
-const shownName = (labels: Labels, type: string, name: string): string => {
-  const found = labels.ofKind("measure").find((m) => normal(m.name) === normal(name)) ?? labels.ofKind("measure").find((m) => m.aliases.some((a) => normal(a) === normal(name)));
-  if (!found) throw new UserError(`Layout of "${type}": no measure is called "${name}". Use the name alone, or declare it in "labels".`);
-  return found.name;
-};
+/** The names of a layout as the measures go by them. Those the application knows need no figure yet. */
+async function laidOut(w: Write, layout: LayoutSpec): Promise<LayoutSpec> {
+  const names = new Map<string, string>();
+  renamed(layout, (name) => { names.set(name, name); return name; });
+  for (const name of names.keys()) names.set(name, (await measure(w, name)).name);
+  return renamed(layout, (name) => names.get(name)!);
+}
 
 /** What it counts for, among the kinds given. The first is the main one, unless nothing counts for it that way. */
 async function inside(w: Write, label: Label, parents: Record<string, string[]>): Promise<void> {
