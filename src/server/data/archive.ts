@@ -30,11 +30,12 @@ function tarHeader(name: string, size: number): Buffer {
 }
 const padding = (size: number) => Buffer.alloc((BLOCK - (size % BLOCK)) % BLOCK);
 
-/** Everything the person owns in open formats: one JSON file, and the photos one at a time. */
+/** Everything the person owns, as it was at one instant, in open formats: one JSON file, and the photos one at a time. */
 export function exportArchive(database: Database, photos = true): ReadableStream {
   async function* files() {
     const dump = await database.use((db) =>
       db.transaction(async () => {
+        await db.all("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
         const tables: Record<string, Record<string, unknown>[]> = {};
         for (const table of TABLES) {
           const columns = await db.all<{ name: string }>(
