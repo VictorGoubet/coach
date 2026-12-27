@@ -22,7 +22,7 @@ export function Settings({ onSignOut }: { onSignOut: () => void }) {
       <a className="back" href="#me"><Icon name="back" />{t.tabs.me}</a>
       <header><h1>{t.settings}</h1></header>
       <Alert>{error}</Alert>
-      <Talk />
+      <Talk open={page?.fresh} />
       <Sources />
       <Reminders />
       <h2 className="group">{t.about_you.title}</h2>

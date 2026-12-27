@@ -227,9 +227,10 @@ export class Reader {
   entry(m: MomentRow): Entry {
     const figures = m.figures.filter((v) => v.trust !== "planned" && !APART.includes(this.labels.get(v.measure).code ?? ""));
     const { kind, name: type } = this.labels.get(m.type);
-    const end = m.end_day ?? m.start_day;
+    // What nobody planned took all its days, what was planned took one of them.
+    const [day, end] = m.planned || m.done_on ? [m.on_day, m.on_day] : [m.start_day, m.end_day ?? m.start_day];
     return {
-      id: m.id, type, kind, title: m.name, day: m.on_day, end_day: !m.planned && end > m.on_day ? end : null, time: m.time, text: m.text,
+      id: m.id, type, kind, title: m.name, day, end_day: end > day ? end : null, time: m.time, text: m.text,
       estimated: figures.some((v) => v.trust === "estimated"), planned: m.planned, auto: m.seen.some((s) => !s.sorted) ? "waiting" : m.seen.length && !m.text && !figures.some((v) => v.trust === "told" || v.trust === "estimated") ? "activity" : null,
       measures: this.named([...figures.filter((v) => !this.oneSet(v)), ...this.muscles(figures)], m.type),
     };

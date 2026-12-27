@@ -57,12 +57,14 @@ export function Welcome() {
   );
 }
 
-/** How an app reaches the coach. The key only shows to who types the password again. */
-export function Talk() {
+/** How to talk to the coach from an app, step by step. The key is only for who types the password again. */
+export function Talk({ open }: { open: boolean | undefined }) {
   const [{ key, error }, setState] = useState<{ key?: string; error?: string }>({});
   const [copied, setCopied] = useState("");
-  const address = `${location.origin}/mcp`;
-  const copy = (name: string, value: string) => navigator.clipboard.writeText(value).then(() => setCopied(name), () => {});
+  const { steps } = t.talk;
+  const copy = (step: keyof typeof steps, value: string) => (
+    <div className="actions"><button onClick={() => navigator.clipboard.writeText(value).then(() => setCopied(step), () => {})}>{copied === step ? t.talk.copied : steps[step].copy}</button></div>
+  );
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     api<{ key: string }>("key", { method: "POST", body: { password: new FormData(event.currentTarget).get("password") } }).then(setState, (e: Error) => setState({ error: e.message }));
@@ -71,22 +73,26 @@ export function Talk() {
     <>
       <h2 className="group">{t.talk.title}</h2>
       <section className="documents">
-        <button className="line" onClick={() => copy("address", address)}>{t.talk.address}<span>{copied === "address" ? t.talk.copied : t.talk.copy}</span></button>
-        <button className="line" onClick={() => copy("sentence", t.talk.sentence)}>{t.talk.instruction}<span>{copied === "sentence" ? t.talk.copied : t.talk.copy}</span></button>
-        {key
-          ? <button className="line" onClick={() => copy("key", key)}>{t.talk.key}<span>{copied === "key" ? t.talk.copied : t.talk.copy}</span></button>
-          : (
-            <details>
-              <summary className="line">{t.talk.key}<Icon name="next" /></summary>
-              <form className="about" onSubmit={submit}>
-                <label>{t.password}<input type="password" name="password" autoComplete="current-password" required /></label>
-                <Alert>{error}</Alert>
-                <div className="actions"><button className="primary">{t.talk.show}</button></div>
-              </form>
-            </details>
-          )}
+        <details open={open || undefined}>
+          <summary>{t.talk.from_app}<Icon name="next" /></summary>
+          <p className="note">{t.talk.why}</p>
+          <ol className="steps">
+            <li><a href="https://claude.ai" target="_blank" rel="noreferrer">{steps.address.open}</a>{steps.address.then}{copy("address", `${location.origin}/mcp`)}</li>
+            <li>
+              {steps.key.then}
+              {key ? copy("key", key) : (
+                <form onSubmit={submit}>
+                  <input type="password" name="password" autoComplete="current-password" placeholder={t.password} aria-label={t.password} required />
+                  <Alert>{error}</Alert>
+                  <div className="actions"><button>{t.talk.show}</button></div>
+                </form>
+              )}
+            </li>
+            <li>{steps.sentence.then}{copy("sentence", t.talk.sentence)}</li>
+          </ol>
+          <p className="note">{t.talk.note}</p>
+        </details>
       </section>
-      <p className="note">{t.talk.note}</p>
     </>
   );
 }

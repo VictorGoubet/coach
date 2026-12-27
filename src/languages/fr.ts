@@ -54,14 +54,17 @@ export const fr: Texts = {
   },
   talk: {
     title: "Parler à ton coach",
-    address: "Adresse pour une app",
-    instruction: "Phrase à donner à l'app",
+    from_app: "Depuis l'app Claude",
+    why: "Pour lui parler aussi sur ton téléphone, avec la même mémoire. C'est à faire une seule fois. Tu lui parles déjà là où ça te va ? Tu n'as rien à faire ici.",
+    steps: {
+      address: { open: "claude.ai", then: " : va dans les connecteurs et ajoute un connecteur personnalisé, avec cette adresse.", copy: "Copier l'adresse" },
+      key: { then: "Choisis la connexion par clé d'API, et colle la clé de ton coach.", copy: "Copier la clé" },
+      sentence: { then: "Crée un projet et colle cette phrase dans ses instructions. C'est dans ce projet que tu lui parles.", copy: "Copier la phrase" },
+    },
     sentence: "Tu es mon coach. Au début de chaque conversation, appelle l'outil `start` du coach et fais ce qu'il dit.",
-    key: "Clé du coach",
-    show: "Afficher la clé",
-    copy: "Copier",
+    show: "Obtenir la clé",
     copied: "Copié",
-    note: "Dans l'app Claude, ou une autre qui accepte les connecteurs, ajoute un connecteur avec cette adresse et cette clé. La clé ouvre tout : ne la colle que là.",
+    note: "Une autre app qui accepte les connecteurs marche aussi. La clé ouvre tout : ne la colle que là.",
   },
   nothing_yet: "Rien pour l'instant.",
 
@@ -291,6 +294,7 @@ export const fr: Texts = {
     rest: "Repos",
     noted_today: "Noté aujourd'hui",
     noted: "Noté ce jour-là",
+    calendar: (weeks) => `Tes ${weeks} dernières semaines`,
   },
   meeting: {
     title: "Premier rendez-vous",

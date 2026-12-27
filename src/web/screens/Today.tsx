@@ -9,13 +9,14 @@ import { changed } from "../lib/answers.ts";
 import { t } from "../lib/language.ts";
 import { isSession, linkTo } from "../lib/week.ts";
 import { plain } from "../lib/words.ts";
+import { Calendar } from "../parts/Calendar.tsx";
 import { Calories } from "../parts/Calories.tsx";
 import { Direction } from "../parts/Direction.tsx";
 import { EntryRow } from "../parts/EntryRow.tsx";
 import { Going } from "../parts/Events.tsx";
 import { SessionRows } from "../parts/SessionRows.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Alert, Dot, Waiting } from "../ui/State.tsx";
+import { Alert, Dot, Dots, Waiting } from "../ui/State.tsx";
 import { Choices, type Say, SayActions, useSaid } from "./Session.tsx";
 import { Welcome } from "./Start.tsx";
 
@@ -134,6 +135,7 @@ export function Today() {
 
       <div className="board">
         <Direction />
+        <Calendar days={data.calendar} today={data.today} />
       </div>
     </>
   );
@@ -166,30 +168,20 @@ function Decided({ morning: { text, idea, save, can_undo }, reload }: { morning:
   );
 }
 
-/** What fits under a day. */
-const DOTS = 3;
-
-/** One dot for one session, planned or not. */
+/** This week, the last of the calendar: one dot for one session, planned or not. */
 function Strip({ data, shown, onChoose }: { data: PageData; shown: string; onChoose: (day: string) => void }) {
   return (
     <div className="week">
-      {data.week.map((of) => {
-        const { day } = of;
-        const sessions = [
-          ...of.planned.filter(isSession).map((p) => ({ key: p.id, title: p.title, state: stateOf(p, data.today) })),
-          ...beside(of).filter((e) => e.kind === "activity").map((e) => ({ key: e.id, title: e.title, state: "done" as const })),
-        ];
-        return (
-          <button
-            key={day} onClick={() => onChoose(day)} aria-pressed={day === shown} aria-current={day === data.today ? "date" : undefined}
-            aria-label={`${weekdayDay(day)}, ${sessions.map((x) => `${x.title} ${t.states[x.state]}`).join(", ") || t.nothing_planned}`}
-          >
-            <span>{weekdayLetter(day)}</span>
-            <b>{Number(day.slice(8))}</b>
-            <i>{sessions.slice(0, DOTS).map((x) => <Dot key={x.key} state={x.state} />)}</i>
-          </button>
-        );
-      })}
+      {data.calendar.slice(-7).map(({ day, sessions }) => (
+        <button
+          key={day} onClick={() => onChoose(day)} aria-pressed={day === shown} aria-current={day === data.today ? "date" : undefined}
+          aria-label={`${weekdayDay(day)}, ${sessions.map((x) => `${x.title} ${t.states[x.state]}`).join(", ") || t.nothing_planned}`}
+        >
+          <span>{weekdayLetter(day)}</span>
+          <b>{Number(day.slice(8))}</b>
+          <i><Dots of={sessions} /></i>
+        </button>
+      ))}
     </div>
   );
 }

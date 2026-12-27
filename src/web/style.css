@@ -485,9 +485,11 @@ dd small { display: block; font-size: 0.8125rem; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .chart details { margin-top: 4px; }
 .chart summary { position: absolute; top: 6px; right: 8px; padding: 12px 10px; color: var(--soft); font-size: 0.8125rem; font-weight: 600; }
-.days { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 6px; justify-items: center; max-width: 420px; margin: 8px auto 0; }
+.days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 6px; justify-items: center; max-width: 420px; margin: 8px auto 0; }
 .days span { font-size: 0.75rem; font-weight: 600; color: var(--soft); }
 .days div { height: 26px; display: flex; align-items: center; gap: 2px; }
+.days .dot { width: 13px; height: 13px; }
+.days [aria-current] { padding: 0 6px; border-radius: 999px; background: var(--fill); }
 .days i { width: 4px; height: 4px; border-radius: 50%; background: var(--line); }
 table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; margin-top: 8px; }
 th, td { text-align: left; padding: 8px 8px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -546,6 +548,8 @@ textarea { width: 100%; resize: vertical; background: var(--page); }
 .line select { padding: 7px 10px; font-weight: 600; cursor: pointer; }
 .steps { list-style: decimal; padding-left: 20px; margin-bottom: 14px; }
 .steps li + li { margin-top: 8px; }
+.steps .actions { margin: 10px 0 18px; }
+.steps input { margin-top: 10px; }
 .steps a { color: var(--accent); font-weight: 600; }
 .documents details input { width: 100%; }
 .documents details .actions + .note { margin: 12px 0 0; }
@@ -584,6 +588,8 @@ nav a[aria-current] { color: var(--ink); background: light-dark(rgb(0 0 0 / 0.07
 @media (min-width: 800px) {
   .board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
   .board:has(.direction[open]) { align-items: start; }
+  .board > section { margin: 0; display: flex; flex-direction: column; }
+  .board > :only-child { grid-column: 1 / -1; }
   .direction { margin: 0; }
   .direction summary { flex-wrap: wrap; align-content: start; gap: 0 14px; }
   .direction summary > b { flex: 1; font-size: 1.375rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; }

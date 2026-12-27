@@ -13,7 +13,7 @@ The same coach and the same memory everywhere. Change tool or phone whenever you
 Tested with Claude Code. The settings for Cursor and Codex follow their documentation and have not been tried yet.
 
 ## An app, with the address and the key
-On your page: **Me**, settings, "Talk to your coach". You find the address, the key after typing your password again, and a sentence.
+On your page: **Me**, settings, "Talk to your coach". The steps are there, with what to copy: the address, the key after typing your password again, and a sentence.
 
 **Claude**: on claude.ai, "Customize", "Connectors", "Add custom connector". Paste the address, choose the API key sign-in, paste the key. Then create a project, with the sentence as its instructions, and talk to your coach in that project.
 Added on the web, it also works on the phone.

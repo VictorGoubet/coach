@@ -45,14 +45,17 @@ export const en = {
   },
   talk: {
     title: "Talk to your coach",
-    address: "Address for an app",
-    instruction: "Sentence to give the app",
+    from_app: "From the Claude app",
+    why: "To talk to it on your phone too, with the same memory. You only do this once. You already talk to it where it suits you? There is nothing to do here.",
+    steps: {
+      address: { open: "claude.ai", then: ": go to the connectors and add a custom connector, with this address.", copy: "Copy the address" },
+      key: { then: "Choose the API key sign-in, and paste the key of your coach.", copy: "Copy the key" },
+      sentence: { then: "Create a project and paste this sentence in its instructions. That project is where you talk to it.", copy: "Copy the sentence" },
+    },
     sentence: "You are my coach. At the start of each conversation, call the coach's `start` tool and do what it says.",
-    key: "Coach's key",
-    show: "Show the key",
-    copy: "Copy",
+    show: "Get the key",
     copied: "Copied",
-    note: "In the Claude app, or another one that accepts connectors, add a connector with this address and this key. The key opens everything: only paste it there.",
+    note: "Another app that accepts connectors works too. The key opens everything: only paste it there.",
   },
   nothing_yet: "Nothing yet.",
 
@@ -287,6 +290,7 @@ export const en = {
     rest: "Rest day",
     noted_today: "Noted today",
     noted: "Noted that day",
+    calendar: (weeks: number) => `Your last ${weeks} weeks`,
   },
   meeting: {
     title: "First meeting",

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Planned, State } from "../../server/data/model.ts";
+import type { State } from "../../server/data/model.ts";
 import { capital } from "../lib/client.ts";
 import { t } from "../lib/language.ts";
 
@@ -28,8 +28,13 @@ export function Dot({ state }: { state: State }) {
   );
 }
 
-export function Legend({ planned }: { planned: Planned[] }) {
-  const shown = (["done", "assumed", "planned", "missed", "paused", "unknown"] as const).filter((s) => planned.some((p) => p.state === s));
+/** What fits under a day. */
+const DOTS = 3;
+
+export const Dots = ({ of }: { of: { id: number; state: State }[] }) => of.slice(0, DOTS).map((x) => <Dot key={x.id} state={x.state} />);
+
+export function Legend({ states }: { states: State[] }) {
+  const shown = (["done", "assumed", "planned", "missed", "unknown"] as const).filter((s) => states.includes(s));
   return (
     <p className="legend">
       {shown.map((s) => <span key={s}><Dot state={s} /> {capital(t.states[s])}</span>)}

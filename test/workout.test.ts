@@ -287,6 +287,33 @@ test("the program fills each week by itself, and a change stays in its own week"
   assert.equal((await week(store)).items.find((x) => x.title === "Legs")!.adapted, true);
 });
 
+test("the last four weeks show every session on its day, planned or not, and this week says the same as its strip", async () => {
+  const { store, on } = await fakeStore();
+  on("2026-12-14");
+  await save(store, { routines: [{ title: "Run", activity: "run", times: 1 }, { title: "Yoga", activity: "yoga", days: [3], optional: true }] });
+  on("2026-12-24");
+  await save(store, { moments: [
+    { activity: "climbing", title: "Hall", day: "2026-12-05", figures: { durée: 60 } },
+    { activity: "hike", title: "Ridge", start: "2026-12-21", end: "2026-12-22", figures: { durée: 600 } },
+    { activity: "swim", title: "Pool", day: "2026-12-25" },
+    { activity: "gym", title: "Legs", day: "2026-12-23", status: "cancelled" },
+    { meal: "dinner", day: "2026-12-23", text: "Pasta" },
+    { log: "photo", title: "Shoes", day: "2026-12-26", status: "planned" },
+  ] });
+  const { calendar, week: days } = await page(store);
+  assert.deepEqual([calendar.length, calendar[0]!.day, calendar.at(-1)!.day], [28, "2026-11-30", "2026-12-27"]);
+  assert.deepEqual(calendar.flatMap((d) => d.sessions.map((x) => [d.day.slice(5), x.title, x.state])), [
+    ["12-05", "Hall", "done"],
+    ["12-16", "Yoga", "missed"],
+    ["12-20", "Run", "assumed"],
+    ["12-21", "Ridge", "done"],
+    ["12-22", "Ridge", "done"],
+    ["12-23", "Yoga", "missed"],
+    ["12-25", "Pool", "planned"],
+  ], "free within this week, the run has no day yet");
+  assert.deepEqual(days.map((d) => d.day), calendar.slice(-7).map((d) => d.day));
+});
+
 test("the coach sees the picture an exercise has, next to others close to it", async () => {
   const { store } = await fakeStore();
   await save(store, { labels: [{ kind: "exercise", name: "rowing sur banc", card: { picture: "dumbbell incline row" } }] });
