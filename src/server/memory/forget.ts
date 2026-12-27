@@ -72,7 +72,7 @@ export async function forget(store: Store, input: ForgetInput): Promise<Forgotte
     return {
       from_the_same_words: related,
       notes_to_rewrite: notes.map(({ id, code, topic, title }) => ({ id, topic: code ?? topic, title })),
-      reminder: "Look for the erased words with search too: another text may repeat them. A note or a session of the program that does: write it again with `purge_history: true`, which erases its older versions." + (before ? " The tables of before 2.0, kept aside until the change of version is checked, still hold these words: they go with them." : ""),
+      reminder: "Look for the erased words with search too: another text may repeat them. A note or a session of the program that does: write it again with `purge_history: true`, which erases its older versions." + (before ? " The tables of before 2.0, kept aside until the server starts again, still hold these words: they go with them." : ""),
     };
   });
 }

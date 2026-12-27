@@ -40,7 +40,6 @@ test("an older database starts with its things in their new place, and only once
   assert.deepEqual(await db.get("SELECT moment, length(bytes) AS size, caption FROM photo"), { moment: 1, size: 2, caption: "Le parc" });
   assert.deepEqual([await count("web_session"), await count("message"), (await db.get("SELECT name FROM person"))!.name], [1, 1, "Léa"]);
   assert.equal((await db.all("SELECT id FROM moment WHERE words @@ to_tsquery('simple', 'parc:*')")).length, 1);
-  assert.equal(await start(), null);
   await run(SCHEMA);
   assert.equal(await count("moment"), 1);
   const added = await db.get("INSERT INTO moment (type, start_day, end_day, status) VALUES (1, '2027-01-06', '2027-01-06', 'done') RETURNING id");
@@ -56,6 +55,25 @@ test("what was there before stays whole, apart, and the version before cannot wr
   await run("ROLLBACK");
   await assert.rejects(run("INSERT INTO entry (type) VALUES ('course')"));
   assert.equal(await db.get("SELECT 1 FROM information_schema.columns WHERE table_name = 'person' AND column_name = 'goals' AND table_schema = 'public'"), undefined);
+});
+
+test("the start after erases what was kept aside, and nothing else", async () => {
+  await older();
+  await start();
+  const here = async () => ({
+    tables: await db.all("SELECT table_name, table_type FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1"),
+    rules: await db.all("SELECT conname, conrelid::regclass::text AS of FROM pg_constraint WHERE connamespace = 'public'::regnamespace ORDER BY 2, 1"),
+    rows: [await count("moment"), await count("value"), await count("photo"), await count("message"), await count("web_session")],
+  });
+  const before = await here();
+  assert.deepEqual(before.rows, [1, 1, 1, 1, 1]);
+  assert.equal(await start(), null);
+  assert.equal(await db.get("SELECT 1 FROM information_schema.schemata WHERE schema_name = 'old'"), undefined);
+  assert.deepEqual(await here(), before);
+  await assert.rejects(run("INSERT INTO entry (type) VALUES ('course')"), "the version before still cannot write beside");
+  await run("CREATE SCHEMA old; CREATE TABLE old.theirs (id INTEGER);");
+  assert.equal(await start(), null);
+  assert.equal(await count("old.theirs"), 0, "a schema of the same name that is not ours stays");
 });
 
 test("a figure that does not add up changes nothing, and says what to do", async () => {

@@ -14,7 +14,7 @@ const MOVED = [
   "person", "message", "message_link", "planned", "entry", "measure", "measure_value", "exercise", "dish", "target", "day_coverage", "document", "document_version",
   "view", "layout", "program", "event", "trait", "morning", "search_index", "save_log", "reminder", "source_seen", "backup_run",
 ];
-/** They stay whole in a schema of their own, until the next version. An older version that starts again finds a view where it wants a table, and fails instead of writing beside. */
+/** They stay whole in a schema of their own, until the server starts again. An older version that starts again finds a view where it wants a table, and fails instead of writing beside. */
 const MOVE = `
 CREATE SCHEMA old;
 CREATE TABLE old.photo_entry AS SELECT id, entry_id FROM photo;
@@ -36,10 +36,13 @@ export async function tablesOf(db: Db): Promise<Copy> {
   return copy;
 }
 
-/** Brings a database of before 2.0 to the tables of today, all or nothing: to be called inside a transaction. Null when there was nothing to do. */
+/** Brings a database of before 2.0 to the tables of today, all or nothing: to be called inside a transaction. Null when there was nothing to bring: what a start before moved apart is then erased. */
 export async function upgrade(db: Db, run: Run, now = new Date()): Promise<Report | null> {
-  const found = await db.get<{ kind: string }>("SELECT relkind AS kind FROM pg_class WHERE oid = to_regclass('entry')");
-  if (found?.kind !== "r") return null;
+  const found = (await db.get<{ older: boolean; moved: boolean }>("SELECT EXISTS (SELECT 1 FROM pg_class WHERE oid = to_regclass('entry') AND relkind = 'r') AS older, to_regclass('old.photo_entry') IS NOT NULL AS moved"))!;
+  if (!found.older) {
+    if (found.moved) await run("DROP SCHEMA old CASCADE");
+    return null;
+  }
   await run(BEFORE);
   const copy = await tablesOf(db);
   const { rows, report, wrong } = convert(copy, localDay(now, String(copy.person![0]!.timezone)));
