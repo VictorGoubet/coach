@@ -27,11 +27,10 @@ export function Traits() {
 function Row({ trait, onChange }: { trait: Trait; onChange: () => void }) {
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
-  const save = (change: { text: string } | { remove: true }) =>
-    api("save", { method: "POST", body: { notes: [{ id: trait.id, ...change }] } }).then(() => (setOpen(false), setError(""), onChange()));
+  const send = (path: string, body: object) => api(path, { method: "POST", body }).then(() => (setOpen(false), setError(""), onChange()));
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    save({ text: String(new FormData(event.currentTarget).get("value")) }).catch((e: Error) => setError(e.message));
+    send("save", { notes: [{ id: trait.id, text: String(new FormData(event.currentTarget).get("value")) }] }).catch((e: Error) => setError(e.message));
   };
   return (
     <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
@@ -45,7 +44,7 @@ function Row({ trait, onChange }: { trait: Trait; onChange: () => void }) {
           <p className="note below">{t.updated(shortDay(trait.at.slice(0, 10)), trait.author === "person")}</p>
           <div className="actions">
             <button className="primary" form={`trait-${trait.id}`}>{t.save}</button>
-            <Confirm label={t.delete} question={t.traits.delete(trait.name)} onConfirm={() => save({ remove: true })} />
+            <Confirm label={t.delete} question={t.traits.delete(trait.name)} onConfirm={() => send("forget", { notes: [trait.id] })} />
           </div>
         </>
       )}

@@ -62,7 +62,8 @@ export function Session({ kind, id, from, back }: { kind: "program" | "planned";
   const { data, error, reload } = useApi<SessionPage>(`session/${kind}/${id.replace("@", "?day=")}`);
   const { say, error: refused } = useSaid(reload);
   const head = data?.agreed;
-  const placed = data?.planned && { ...data.planned, agreed: head ?? null };
+  const done = data?.planned?.told_on;
+  const placed = data?.planned && { ...data.planned, ...(done ? { start: done, end: done } : {}), agreed: head ?? null };
   const [first, ...others] = placed ? possibleDays(placed) : [];
   const day = placed ? (others.length ? t.any_time_until(weekday(lastDay(placed))) : dayMonth(first!)) : head && daysOf(head);
   return (

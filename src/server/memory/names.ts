@@ -52,9 +52,10 @@ async function create(w: Write, kind: Kind, name: string, { in: parents = [], ..
   return (await known(w)).get(id);
 }
 
-/** What goes by this name, made if it is new. */
+/** What goes by this name, made if it is new. What the application calls it takes the word of the person. */
 export async function named(w: Write, kind: Kind, name: string, given: Given = {}): Promise<Label> {
-  return (await find(w, kind, name)) ?? create(w, kind, name, given);
+  const code = kind === "measure" ? null : codeOf(kind, name);
+  return (await find(w, kind, name)) ?? (code === normal(name) ? own(w, kind, code) : create(w, kind, name, given));
 }
 /** Something the application knows, in the words of the person. */
 export async function own(w: Write, kind: Kind, code: string): Promise<Label> {
