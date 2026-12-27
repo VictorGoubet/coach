@@ -138,6 +138,24 @@ export const fr: Texts = {
     nutrition: "alimentation",
   },
 
+  labels: {
+    other: "autre",
+    rest: "repos",
+    pain: "douleur",
+    phase: "phase",
+    low: "peu d'énergie",
+    good: "en forme",
+    full: "à fond",
+    easy: "pas à fond",
+    told: "journée racontée",
+    portions: "portions",
+    height: "taille debout",
+    sport: "sport",
+    program: "programme",
+    morning: "matin",
+    idea: "idée",
+    phases: "Phases",
+  },
   program: {
     empty_title: "Ton programme s'affichera ici",
     empty: "Raconte à ton coach ce que tu fais aujourd'hui. Votre programme s'affichera ici.",
@@ -757,5 +775,6 @@ export const fr: Texts = {
     key_incomplete: "Colle la clé entière, telle qu'elle est affichée.",
     key_refused: "Cette clé est refusée. Vérifie qu'elle est entière, ou crée-en une nouvelle.",
     source_unavailable: "Cette source ne répond pas. Réessaie dans quelques minutes.",
+    not_moved: "Cette version n'a pas réussi à reprendre tes données, alors elle n'a rien changé. Dans Vercel, ouvre Deployments et remets celle d'avant.",
   },
 };

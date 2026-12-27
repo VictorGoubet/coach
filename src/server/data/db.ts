@@ -1,6 +1,6 @@
 import type { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
-import { SCHEMA } from "./schema.ts";
+import { BEFORE as SCHEMA } from "../before/tables.ts";
 
 export type Value = string | number | boolean | null | Uint8Array;
 

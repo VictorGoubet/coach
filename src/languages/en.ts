@@ -129,6 +129,25 @@ export const en = {
     nutrition: "nutrition",
   },
 
+  /** The names of the labels the application makes by itself. The person can rename them. */
+  labels: {
+    other: "other",
+    rest: "rest",
+    pain: "pain",
+    phase: "phase",
+    low: "low on energy",
+    good: "in good shape",
+    full: "all out",
+    easy: "not all out",
+    told: "day told",
+    portions: "portions",
+    height: "height",
+    sport: "sport",
+    program: "program",
+    morning: "morning",
+    idea: "idea",
+    phases: "Phases",
+  },
   program: {
     empty_title: "Your program will show here",
     empty: "Tell your coach what you do today. Your program will show here.",
@@ -746,6 +765,7 @@ export const en = {
     key_incomplete: "Paste the whole key, as it is shown.",
     key_refused: "This key is refused. Check that it is complete, or create a new one.",
     source_unavailable: "This source does not answer. Try again in a few minutes.",
+    not_moved: "This version could not take over your data, so it changed nothing. In Vercel, open Deployments and promote the one before.",
   },
 };
 

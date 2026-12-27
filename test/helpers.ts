@@ -2,7 +2,7 @@ import { after } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
 import { Db, embedded, postgres } from "../src/server/data/db.ts";
-import { SCHEMA } from "../src/server/data/schema.ts";
+import { BEFORE as SCHEMA } from "../src/server/before/tables.ts";
 import { Store } from "../src/server/data/store.ts";
 
 /** The address of a throwaway server, whose content is erased, to run the same tests on a real Postgres. */
