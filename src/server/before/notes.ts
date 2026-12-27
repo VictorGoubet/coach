@@ -1,6 +1,6 @@
 import type { Row } from "../data/load.ts";
 import type { Author } from "../data/model.ts";
-import { normal } from "../data/vocabulary.ts";
+import { A_FACT, ITS_OWN, WRITTEN, codeOf, normal } from "../data/vocabulary.ts";
 import type { Fresh, Label } from "./fresh.ts";
 import type { Journal } from "./journal.ts";
 import { type About, type Names, ownMeasure } from "./names.ts";
@@ -56,7 +56,10 @@ export function notes(c: Fresh): { document: Map<number, { kind: "note" | "goal"
     return c.add("note", { topic: topic.id, title: name, key: normal(name), from_day: null, to_day: null, back_on: null, to_check: false, ...row });
   };
   for (const t of old.trait) {
-    const note = write(t.topic ? c.label("topic", t.topic) : c.own("topic", "other"), t.name, { text: t.value, recall: "session", ended: null });
+    const code = codeOf("topic", t.topic);
+    const kept = [...WRITTEN, ...ITS_OWN].includes(code ?? "");
+    c.leave("the subject of a fact, that of a text the application shows in a place of its own", kept ? 1 : 0);
+    const note = write(t.topic && !kept ? c.label("topic", t.topic, code ? { code } : {}) : c.own("topic", "other"), t.name, { text: t.value, recall: "session", ended: null });
     tag(c, areasOf(c, t.about), { note });
     c.log(c.save(t.at, t.author), "note", note, null);
   }
@@ -82,7 +85,7 @@ export function notes(c: Fresh): { document: Map<number, { kind: "note" | "goal"
       c.leave("when to look at the goals in words again", d.review_on ? 1 : 0);
       c.leave("the days the goals in words hold", d.from_day || d.to_day ? 1 : 0);
       c.leave("goals in words marked as to write again", d.to_rewrite ? 1 : 0);
-    } else ref = write(topicOf(c, d.kind), d.title, { text, recall: d.load, from_day: d.from_day, to_day: d.to_day, back_on: d.review_on, ended: d.active ? null : last, to_check: d.to_rewrite });
+    } else ref = write(topicOf(c, d.kind), d.title, { text, recall: WRITTEN.includes(codeOf("topic", d.kind) ?? "") || text.length > A_FACT ? d.load : "always", from_day: d.from_day, to_day: d.to_day, back_on: d.review_on, ended: d.active ? null : last, to_check: d.to_rewrite });
     const kind = goal ? "goal" : "note";
     document.set(d.id, { kind, ref });
     for (const [i, v] of all.entries()) c.log(c.save(v.at, v.author as Author), kind, ref, i === 0 && !goal ? null : { row: { ...c.rows[kind][ref - 1]!, text: all[i - 1]?.body ?? "" } });

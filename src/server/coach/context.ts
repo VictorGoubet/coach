@@ -335,7 +335,6 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
     section("Figures to compare with knowledge/", (await signals(store)).map((x) => `- ${x}`)),
     ...(await inOrder((await lookBacks(store)).filter((x) => x.due), async ({ days, from }) => section(`Figures for your look back on ${from ? `the last ${days} days` : "all of it"}`, await moved(store, days)))),
     section("Last 7 days, program", (await store.planned(addDays(today, -7), addDays(today, -1))).slice(0, 20).map(plannedLine)),
-    section("Last 7 days, journal", (await store.entries(addDays(today, -7), today, undefined, 25)).map(entryLine)),
     watch === "sport" && "The watch is only worn for sport: its sleep, resting heart rate, steps, stress and energy are left out everywhere. Do not ask why they are missing.",
     !watch_exercises && "They do not trust the exercises their watch recognises: names, loads and sets by muscle from it are left out everywhere, only the time, the heart rate and the totals of sets and repetitions count. Never quote what it recognised, never ask them to confirm it. Use `as_planned` for what they did.",
     section("Watch, last 7 days", await watchWeek(store, today)),
@@ -343,6 +342,7 @@ export async function more(store: Store, limit = 25_000): Promise<string> {
     section("What you researched for them, to open with `show` before you search the web again", documents.filter((d) => d.kind === "research").slice(-40).map((d) => `- [note ${d.id}] ${oneLine(d.title, 100)}`)),
     section("Other notes", documents.filter((d) => d.load === "search" && d.kind !== "research").slice(-15).map((d) => `- [note ${d.id}, ${oneLine(d.kind, 40)}] ${oneLine(d.title, 80)}`)),
     section("Types of activity with a layout", [[...(await store.layouts()).keys()].join(", ")].filter(Boolean)),
+    section("Last 7 days, journal", (await store.entries(addDays(today, -7), today, undefined, 25)).map(entryLine)),
     section(
       `Measures followed (${new Set(measures.map((m) => m.name)).size} names)`,
       [oneLine(followed(measures), 2000), watch_exercises && (await sourceStatus(store.db)).some((x) => x.last_ok) && measures.some((m) => m.part !== null) && "The exercises a watch recognises, and the muscles worked out from them, are often wrong: say so, and correct them with `of` when the person tells you."].filter((x): x is string => Boolean(x)),

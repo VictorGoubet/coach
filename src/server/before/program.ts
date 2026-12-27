@@ -112,6 +112,7 @@ export function program(c: Fresh, names: Names): { inForce: (title: string, day:
       // Changed the day it was decided, it was never of use: the last one is the good one.
       if (before?.from === day) {
         const id = before.id;
+        c.log(save, "routine", id, { row: { ...c.rows.routine[id - 1]! } });
         for (const table of ["step", "value"] as const) c.rows[table].splice(0, Infinity, ...c.rows[table].filter((x) => x.routine !== id).map((x, n) => ({ ...x, id: n + 1 })));
         c.rows.routine[id - 1] = { id, ...row, was: c.rows.routine[id - 1]!.was };
         own(id);
@@ -145,7 +146,8 @@ export function program(c: Fresh, names: Names): { inForce: (title: string, day:
       c.rows.note[note.id - 1] = { id: note.id, ...row };
     }
   }
-  c.leave("a reason to change the words of the program", new Set(c.old.program.map((p) => p.why).filter((why) => why && !c.rows.routine.some((r) => r.why === why))).size);
+  const given = new Set([...c.rows.routine.map((r) => r.why), ...c.rows.change.filter((x) => x.kind === "routine").map((x) => (x.was as { row: Row } | null)?.row.why)]);
+  c.leave("a reason to change the words of the program", new Set(c.old.program.map((p) => p.why).filter((why) => why && !given.has(why))).size);
 
   const last = c.old.program.at(-1)?.spec;
   const phases = (last?.phases ?? []).filter((p) => p.from || p.to).map((p) => {

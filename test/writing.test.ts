@@ -8,6 +8,7 @@ import { save } from "../src/server/memory/save.ts";
 import type { Store } from "../src/server/data/store.ts";
 import { page } from "../src/server/page/page.ts";
 import { stats } from "../src/server/progress/stats.ts";
+import { trends } from "../src/server/progress/trends.ts";
 import type { Activity } from "../src/server/data/model.ts";
 import { saveActivities } from "../src/server/sources/watch.ts";
 import { JPEG, fakeStore } from "./helpers.ts";
@@ -139,6 +140,30 @@ test("A day that depends on how they are, then the way it went", async () => {
   assert.deepEqual([(await row(id!))!.status, (await row(id!))!.why], ["cancelled", "elle fait mal"]);
   await write({ moments: [{ id: far!, choose: true }] });
   assert.deepEqual([(await row(id!))!.status, (await row(id!))!.why], ["planned", ""]);
+});
+
+test("A few words on food or on sport are facts, a text on them is read where it belongs", async () => {
+  const { write, store } = await started();
+  await write({ notes: [
+    { topic: "nutrition", title: "Petit-déjeuner", text: "café seul" }, { topic: "sport", title: "Escalade", text: "depuis 2015" },
+    { topic: "nutrition", title: "Ce qu'on fait", text: "Des protéines à chaque repas.", recall: "always" }, { topic: "portrait", title: "Toi", text: "Matinal." },
+  ] });
+  assert.deepEqual((await store.traits()).map((x) => [x.name, x.value]), [["Petit-déjeuner", "café seul"], ["Escalade", "depuis 2015"]]);
+  assert.deepEqual((await store.documents()).map((x) => [x.kind, x.title]), [["nutrition", "Ce qu'on fait"], ["portrait", "Toi"]]);
+  await write({ notes: [{ title: "Petit-déjeuner", text: "café et tartines" }] });
+  assert.deepEqual((await store.traits()).map((x) => x.value), ["café et tartines", "depuis 2015"], "its title alone finds it");
+});
+
+test("An activity nobody named goes by a name everywhere, and its figures stay with sport", async () => {
+  const { write, store } = await started();
+  const free = (id: string, day: string) => ({ id, kind: "other", name: "Séance libre", day, time: "18:00", text: "", values: [{ key: "duration" as const, unit: "min", daily: "sum" as const, value: 40 }, { key: "activity_heart_rate" as const, unit: "bpm", daily: "mean" as const, value: 130 }] });
+  await saveActivities(store, "garmin", [free("1", "2027-01-04"), free("2", "2027-01-05")], true);
+  await write({ moments: [{ activity: "autre", title: "Yoga", text: "Au parc.", figures: { durée: 30 } }] });
+  assert.deepEqual((await store.activityTypes()).map((x) => x.type), ["autre"]);
+  const { entries, types } = await store.journal({ limit: 10 });
+  assert.deepEqual([entries.map((e) => e.type), types], [["autre", "autre", "autre"], [{ type: "autre", count: 3 }]]);
+  assert.equal((await trends(store, "28")).find((x) => x.unit === "bpm")!.field, "sport");
+  assert.deepEqual(await store.typesToLearn(), []);
 });
 
 test("A fact that lasts, and a goal told by a figure", async () => {

@@ -189,6 +189,20 @@ test("what life brought: when it ends, what it changes, how they feel, and which
   assert.equal(c.one("reminder").moment, 3);
 });
 
+test("a fact on food or on sport stays a fact, whatever text goes by the same name", () => {
+  const c = converted(copyOf({
+    trait: [{ topic: "alimentation", name: "petit-déjeuner", value: "café seul" }, { topic: "Sport", name: "escalade", value: "depuis 2015" }, { topic: "programme", name: "jour de repos", value: "vendredi" }, { topic: "stratégie", name: "rythme", value: "trois fois" }],
+    document: [{ kind: "nutrition", title: "Ce qu'on fait", load: "session" }, { kind: "portrait", title: "Toi", load: "session" }],
+    document_version: [{ document_id: 1, body: "Des protéines à chaque repas." }, { document_id: 2, body: "Matinal." }],
+    program: [{ spec: { title: "Force" }, at: "2027-01-04T18:00:00.000Z" }],
+  }));
+  assert.deepEqual(c.all("note").map((n) => [c.rows.label.find((l) => l.id === n.topic)!.code, n.title, n.recall]), [
+    ["program", "Force", "session"], ["nutrition", "petit-déjeuner", "session"], ["sport", "escalade", "session"], ["other", "jour de repos", "session"], ["other", "rythme", "session"],
+    ["nutrition", "Ce qu'on fait", "always"], ["portrait", "Toi", "session"],
+  ]);
+  assert.equal(c.report.left_out["the subject of a fact, that of a text the application shows in a place of its own"], 2);
+});
+
 test("facts, documents with who wrote each version, and the reviews of the morning are notes", () => {
   const c = converted(copyOf({
     trait: [{ topic: "santé", name: "allergie", value: "arachides", about: "nutrition" }, { name: "main", value: "gauchère", author: "person" }],
@@ -240,7 +254,9 @@ test("each version of the program closes what it changed and opens what is new",
   const last = c.all("step", { routine: 3 });
   assert.deepEqual(last.map((s) => [c.rows.label.find((l) => l.id === s.thing)!.name, s.rank, s.choice, s.dose]), [["tractions", 0, 0, { sets: 4, reps: [6, 8] }], ["rowing", 0, 1, {}], ["tirage", 0, 2, { load: 40 }]]);
   assert.deepEqual(c.all("value", { routine: 3 }).map((v) => [v.value, v.day]), [[60, "2027-01-07"]]);
-  assert.equal(c.report.left_out["a reason to change the words of the program"], 1);
+  const changes = c.all("change", { kind: "routine", ref: 3 }).map((x) => [c.one("save", { id: x.save }).at, (x.was as { row: { why: string } } | null)?.row.why ?? null]);
+  assert.deepEqual(changes, [["2026-12-21T08:00:00.000Z", null], ["2026-12-21T09:00:00.000Z", "Lundi est trop chargé"]], "changed twice on one day, both are known, and when");
+  assert.deepEqual(c.report.left_out, {});
 });
 
 test("the words of the program are one note, and what is dated in it a moment", () => {

@@ -8,7 +8,7 @@ import type { AgreedSession, Author, Carded, Doc, Entry, Journal, LifeEvent, Mea
 import { APART, type FigureRow, MOMENT_QUERY, type MomentRow, Reader, ROUTINE_QUERY, type RoutineRow, TOLD, type Trust, whereOf } from "./moments.ts";
 import { WORN, believed } from "./schema.ts";
 import { type Exercise, type LayoutSpec, type MessageInput, type SearchInput, UserError, messageSchema, parse, searchSchema } from "./schemas.ts";
-import { codeOf, indexable, NIGHT, normal, watchKey, WRITTEN } from "./vocabulary.ts";
+import { A_FACT, codeOf, indexable, ITS_OWN, NIGHT, normal, watchKey, WRITTEN } from "./vocabulary.ts";
 
 /** One figure that counts, on its day. */
 export interface Told {
@@ -80,14 +80,9 @@ interface Read {
 
 const listed = (names: string[]) => [...new Set(names)].slice(0, 20).join(", ");
 
-/** A longer note is a text to read, no longer a fact in a few words. */
-const A_FACT = 200;
-
 const DONE = `s.state IN ('done', 'unsorted') AND s.kind <> 'event' AND m.one_of IS NULL AND ${TOLD}`;
 const DID = `s.kind = 'activity' AND s.code IS DISTINCT FROM 'rest' AND m.one_of IS NULL`;
 const MOMENTS = "moments(?) s JOIN moment m ON m.id = s.id JOIN label l ON l.id = s.type";
-/** Without a type, nothing is said of it. */
-const TYPE = "CASE WHEN l.code = 'other' THEN '' ELSE l.name END";
 /** Its author is the last one who changed its text, not its date or its place. */
 const NOTE_QUERY = `
   SELECT n.id, t.code, t.name AS topic, n.title, n.text, n.recall, n.from_day, n.to_day, n.back_on, n.ended, n.to_check, ARRAY(SELECT label FROM tag WHERE note = n.id ORDER BY label) AS tags, w.save, coalesce(w.undone, false) AS undone, w.author, w.at, w.version
@@ -427,12 +422,12 @@ export class Store {
 
   /** What was told or seen of it, the most frequent first. */
   async activityTypes(): Promise<{ type: string; count: number }[]> {
-    return this.db.all(`SELECT ${TYPE} AS type, count(*)::int AS count FROM ${MOMENTS} WHERE ${DID} AND s.state = 'done' AND ${TOLD} GROUP BY 1 ORDER BY count DESC, type`, await this.today());
+    return this.db.all(`SELECT l.name AS type, count(*)::int AS count FROM ${MOMENTS} WHERE ${DID} AND s.state = 'done' AND ${TOLD} GROUP BY 1 ORDER BY count DESC, type`, await this.today());
   }
 
   /** What was done beside the plan. */
   async unplanned(from: string): Promise<{ day: string; type: string }[]> {
-    return this.db.all(`SELECT s.on_day AS day, ${TYPE} AS type FROM ${MOMENTS} WHERE ${DID} AND s.state = 'done' AND NOT m.planned AND s.on_day >= ?`, await this.today(), from);
+    return this.db.all(`SELECT s.on_day AS day, l.name AS type FROM ${MOMENTS} WHERE ${DID} AND s.state = 'done' AND NOT m.planned AND s.on_day >= ?`, await this.today(), from);
   }
 
   /** How many, and how many a week since the first one of the period. */
@@ -507,7 +502,7 @@ export class Store {
     return (await this.notes()).filter((n) => n.code === code);
   }
 
-  /** The texts: those of a subject the application knows, and the long ones or those always in view on any other. */
+  /** The texts: those of a subject that only holds texts, and the long ones or those always in view on any other. */
   async documents(filter: { activeOnly?: boolean } = {}): Promise<Doc[]> {
     return (await this.notes()).filter((n) => isText(n) && !(filter.activeOnly && n.ended)).map(asDocument).sort((a, b) => a.kind.localeCompare(b.kind) || a.id - b.id);
   }
@@ -561,7 +556,7 @@ export class Store {
     const named = (id: number) => { const { name, unit, code } = labels.get(id); return [`${name}${unit ? ` (${unit})` : ""}`, ...(code === "exercise_sets" ? [measures.muscle_sets] : [])]; };
     return rows.flatMap(({ type, count, measures: all }) => {
       const [{ kind, code, name, card }, ids] = [labels.get(type), (all ?? []).filter((id) => !APART.includes(labels.get(id).code ?? ""))];
-      return ids.length && kind === "activity" && card.layout === undefined ? [{ type: code === "other" ? "" : name, count, measures: ids.flatMap(named).sort() }] : [];
+      return ids.length && kind === "activity" && code !== "other" && card.layout === undefined ? [{ type: name, count, measures: ids.flatMap(named).sort() }] : [];
     }).sort((a, b) => b.count - a.count || a.type.localeCompare(b.type));
   }
 
@@ -593,7 +588,7 @@ export class Store {
         `SELECT kind, id, day, type, state, text FROM (
            SELECT 'message' AS kind, id, to_char(at::timestamptz AT TIME ZONE ?, 'YYYY-MM-DD') COLLATE "C" AS day, '' AS type, NULL AS code, NULL AS state, text, words, false AS told FROM message WHERE source = 'person'
            UNION ALL
-           SELECT 'moment', m.id, CASE WHEN s.kind = 'event' THEN m.start_day ELSE s.on_day END, ${TYPE}, l.code, CASE WHEN s.kind <> 'event' THEN s.state END, concat_ws(E'\\n', s.name, nullif(m.why, ''), m.aim, m.how, nullif(m.text, '')), m.words, ${DONE} FROM ${MOMENTS} WHERE m.one_of IS NULL
+           SELECT 'moment', m.id, CASE WHEN s.kind = 'event' THEN m.start_day ELSE s.on_day END, CASE WHEN s.kind = 'event' AND l.code = 'other' THEN '' ELSE l.name END, l.code, CASE WHEN s.kind <> 'event' THEN s.state END, concat_ws(E'\\n', s.name, nullif(m.why, ''), m.aim, m.how, nullif(m.text, '')), m.words, ${DONE} FROM ${MOMENTS} WHERE m.one_of IS NULL
            UNION ALL
            SELECT 'note', n.id, left(coalesce(w.at, ''), 10), t.name, t.code, NULL, concat_ws(E'\\n', n.title, n.text), n.words, false FROM note n JOIN label t ON t.id = n.topic
              LEFT JOIN LATERAL (SELECT max(w.at) AS at FROM change c JOIN save w ON w.id = c.save WHERE c.kind = 'note' AND c.ref = n.id) w ON true
@@ -611,7 +606,7 @@ export class Store {
   async journal(input: SearchInput): Promise<Journal> {
     const place = new Map((await this.search({ ...input, kind: "moment" }, true)).map((h, i) => [h.id, i]));
     const entries = (await this.entriesById([...place.keys()])).sort((a, b) => b.day.localeCompare(a.day) || (b.time ?? "").localeCompare(a.time ?? "") || place.get(a.id)! - place.get(b.id)!);
-    const types = await this.db.all<Journal["types"][number]>(`SELECT ${TYPE} AS type, count(*)::int AS count FROM ${MOMENTS} WHERE ${DONE} GROUP BY 1 ORDER BY count DESC, type`, await this.today());
+    const types = await this.db.all<Journal["types"][number]>(`SELECT l.name AS type, count(*)::int AS count FROM ${MOMENTS} WHERE ${DONE} GROUP BY 1 ORDER BY count DESC, type`, await this.today());
     return { entries: await this.withCards(entries), types };
   }
 
@@ -647,8 +642,7 @@ export class Store {
   }
 }
 
-/** What the application writes for itself, shown in a place of its own. */
-const ofTheApplication = ({ code }: NoteRow): boolean => code !== null && code !== "other" && code in LANGUAGES.en.labels;
+const ofTheApplication = ({ code }: NoteRow): boolean => ITS_OWN.includes(code ?? "");
 const isText = (n: NoteRow): boolean => WRITTEN.includes(n.code ?? "") || (!ofTheApplication(n) && (n.recall === "always" || n.text.length > A_FACT));
 
 const asDocument = (n: NoteRow): Doc => ({

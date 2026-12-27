@@ -1,13 +1,13 @@
 import { UserError } from "../data/schemas.ts";
 import type { NoteRow } from "../data/store.ts";
-import { WRITTEN, normal } from "../data/vocabulary.ts";
+import { ITS_OWN, WRITTEN, normal } from "../data/vocabulary.ts";
 import type { NoteInput } from "./grammar.ts";
 import { type Write, add, erase, purge, set } from "./history.ts";
 import { find, named, own, putTags, tell } from "./names.ts";
 
 const KEEPS: Record<string, NoteRow["recall"]> = { constraints: "always", goal: "always", strategy: "always", look_back: "search", research: "search" };
 /** A fact in a few words, found by its title alone. */
-const plain = (n: NoteRow) => n.code === null || n.code === "other" || !(WRITTEN.includes(n.code) || ["program", "morning", "idea", "phases"].includes(n.code));
+const plain = ({ code }: NoteRow) => code === null || !(WRITTEN.includes(code) || ITS_OWN.includes(code));
 
 /** The one meant: by its number, by its subject and title, or by its title when no subject tells it apart. */
 async function meant(w: Write, { id, topic, title }: NoteInput): Promise<NoteRow | undefined> {

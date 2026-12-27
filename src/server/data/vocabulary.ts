@@ -87,8 +87,13 @@ export const nutrientCode = (names: string[]): Nutrient | null => {
 };
 export const nutrientOf = ({ code }: Pick<MeasureRow, "code">): Nutrient | null => NUTRIENTS.find((key) => key === code) ?? null;
 
-/** The subjects that hold a text to read, rather than a fact in a few words. */
-export const WRITTEN = Object.keys(LANGUAGES.en.kinds);
+const KINDS = Object.keys(LANGUAGES.en.kinds);
+/** The subjects that always hold a text to read. Food, like any other, holds facts in a few words too. */
+export const WRITTEN = KINDS.filter((kind) => kind !== "nutrition");
+/** The subjects of what the application shows in a place of its own. */
+export const ITS_OWN = ["program", "morning", "idea"];
+/** The longest a fact in a few words can be. */
+export const A_FACT = 200;
 
 /** Units of one thing, by how much each is worth. */
 const DIMENSIONS: Record<string, number>[] = [
@@ -124,7 +129,7 @@ export function codeOf(kind: string, name: string): string | null {
   const key = normal(name);
   const own = CODES[kind]?.find((code) => code === key || LANGUAGE_CODES.some((l) => normal(LANGUAGES[l].labels[code]) === key));
   if (own) return own;
-  if (kind === "topic") return WRITTEN.find((code) => code === key || LANGUAGE_CODES.some((l) => normal((LANGUAGES[l].kinds as Record<string, string>)[code]!) === key)) ?? null;
+  if (kind === "topic") return KINDS.find((code) => code === key || LANGUAGE_CODES.some((l) => normal((LANGUAGES[l].kinds as Record<string, string>)[code]!) === key)) ?? null;
   return kind === "measure" ? (watchCode([name]) ?? nutrientCode([name]) ?? (key in MEASURES ? key : null)) : null;
 }
 /** What the application calls something it knows, in the language of the person. */

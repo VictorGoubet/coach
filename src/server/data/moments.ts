@@ -186,9 +186,8 @@ export class Reader {
   session(r: RoutineRow): AgreedSession {
     const exercises = this.exercises(r.steps);
     const duration = this.duration(r.figures);
-    const type = this.labels.get(r.type);
     return {
-      id: r.id, title: r.title, ...(type.code === "other" ? {} : { type: type.name }), ...(r.rhythm ? { when: r.rhythm } : {}), ...(r.days.length ? { days: r.days } : {}), ...(r.other_days.length ? { or_days: r.other_days } : {}),
+      id: r.id, title: r.title, type: this.labels.get(r.type).name, ...(r.rhythm ? { when: r.rhythm } : {}), ...(r.days.length ? { days: r.days } : {}), ...(r.other_days.length ? { or_days: r.other_days } : {}),
       ...(r.times === null ? {} : { times: r.times }), ...(duration ? { duration } : {}), ...(r.part ? { group: r.part } : {}), ...(r.aim ? { aim: r.aim } : {}), ...(r.how ? { content: r.how } : {}),
       ...(exercises.length ? { exercises } : {}), ...(r.optional ? { optional: true } : {}),
     };
@@ -202,7 +201,7 @@ export class Reader {
   planned(m: MomentRow, options: MomentRow[], today: string, pause?: LifeEvent): Planned {
     const routine = m.routine === null ? undefined : this.routines.get(m.routine);
     const agreed = m.as_is ? routine : undefined;
-    const kind = this.labels.get(m.type).kind;
+    const { kind, name: type } = this.labels.get(m.type);
     const end = m.end_day ?? m.start_day;
     const chosen = options.findIndex((o) => o.status === "done");
     const open = options.length > 0 && chosen < 0;
@@ -211,7 +210,7 @@ export class Reader {
     const differs = agreed !== undefined && ((m.how !== null && m.how !== agreed.how) || m.steps.length > 0);
     const state = m.state === "open" ? (end >= today ? "planned" : "unknown") : m.state as State;
     return {
-      id: m.id, title: m.name, type: this.typeName(m.type), kind, laid: m.laid, start: m.start_day, end, time: m.time, content: open ? (m.how ?? "") : (m.how ?? agreed?.how ?? ""), exercises: open || m.steps.length ? this.exercises(m.steps) : this.exercises(agreed?.steps ?? []),
+      id: m.id, title: m.name, type, kind, laid: m.laid, start: m.start_day, end, time: m.time, content: open ? (m.how ?? "") : (m.how ?? agreed?.how ?? ""), exercises: open || m.steps.length ? this.exercises(m.steps) : this.exercises(agreed?.steps ?? []),
       optional: m.optional, state, told: happened(m), done_on: happened(m) ? m.on_day : m.done_on, agreed: routine ? this.place(routine) : null,
       aim: m.aim ?? (open || differs ? null : (agreed?.aim || null)), duration: own ?? (open || differs ? null : usual), why: m.why || (state === "paused" ? (pause?.title ?? "") : state === "missed" ? m.text : ""),
       adapted: agreed !== undefined && !open && ((differs && Boolean(agreed.how || agreed.steps.length)) || (own !== null && own !== usual)),
@@ -227,9 +226,10 @@ export class Reader {
 
   entry(m: MomentRow): Entry {
     const figures = m.figures.filter((v) => v.trust !== "planned" && !APART.includes(this.labels.get(v.measure).code ?? ""));
+    const { kind, name: type } = this.labels.get(m.type);
     const end = m.end_day ?? m.start_day;
     return {
-      id: m.id, type: this.typeName(m.type), kind: this.labels.get(m.type).kind, title: m.name, day: m.on_day, end_day: !m.planned && end > m.on_day ? end : null, time: m.time, text: m.text,
+      id: m.id, type, kind, title: m.name, day: m.on_day, end_day: !m.planned && end > m.on_day ? end : null, time: m.time, text: m.text,
       estimated: figures.some((v) => v.trust === "estimated"), planned: m.planned, auto: m.seen.some((s) => !s.sorted) ? "waiting" : m.seen.length && !m.text && !figures.some((v) => v.trust === "told" || v.trust === "estimated") ? "activity" : null,
       measures: this.named([...figures.filter((v) => !this.oneSet(v)), ...this.muscles(figures)], m.type),
     };
@@ -238,23 +238,19 @@ export class Reader {
   oneSet = (v: FigureRow): boolean => v.part !== null && v.value === 1 && this.labels.get(v.measure).code === "exercise_sets";
 
   event(m: MomentRow): LifeEvent {
-    const about = [m.type, ...m.tags].map((id) => this.labels.get(id));
+    const type = this.labels.get(m.type);
+    const about = [type, ...m.tags.map((id) => this.labels.get(id))];
     const pains = m.figures.filter((v) => v.day !== null && v.of !== null && this.labels.get(v.measure).code === "pain");
     const place = pains.length ? this.labels.get(pains[0]!.of!) : about.find((l) => l.kind === "place");
     const side = place?.card.side ?? null;
     const feeling = about.find((l) => l.kind === "feeling")?.code;
     return {
-      id: m.id, title: m.name, type: this.typeName(m.type), start: m.start_day, end: m.end_day, effect: m.effect ?? "none", feeling: feeling === "low" || feeling === "good" ? feeling : null, note: m.text, ask_on: m.back_on, ask: m.ask,
+      id: m.id, title: m.name, type: type.code === "other" ? "" : type.name, start: m.start_day, end: m.end_day, effect: m.effect ?? "none", feeling: feeling === "low" || feeling === "good" ? feeling : null, note: m.text, ask_on: m.back_on, ask: m.ask,
       pain: place ? { place: side ? (this.labels.parents(place, "place")[0]?.name ?? place.name) : place.name, side, levels: pains.map((v) => ({ day: v.day!, level: v.value })) } : null,
       about: whereOf(about.map((l) => l.area)) ?? (place ? "sport" : "both"),
     };
   }
 
-  /** The one of what has no type says nothing. */
-  private typeName(id: number): string {
-    const { code, name } = this.labels.get(id);
-    return code === "other" ? "" : name;
-  }
 }
 
 /** Where something shows, from what it is about. Null when nothing says it. */

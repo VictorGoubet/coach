@@ -28,12 +28,12 @@ export class Written {
   }
 
   moment(m: MomentRow, options: MomentRow[], planned: Planned | undefined): Record<string, unknown> {
-    const { kind, code, name } = this.labels.get(m.type);
+    const { kind, name } = this.labels.get(m.type);
     const [event, expected, told] = [kind === "event", m.figures.filter((v) => v.trust === "planned"), m.figures.filter((v) => v.trust !== "planned")];
     const [routine, status] = [m.routine === null ? undefined : this.routines.get(m.routine)?.title, event || m.status === "unsorted" ? null : m.status];
     const levels = told.filter((v) => v.day !== null && v.of !== null).toSorted((a, b) => a.day!.localeCompare(b.day!) || a.id - b.id);
     return {
-      id: m.id, [kind]: code === "other" ? "" : name,
+      id: m.id, [kind]: name,
       ...filled({
         title: m.name === name || m.name === routine ? null : m.name, routine, ...this.days(m, event), time: m.time, status, state: event || m.state === status ? null : m.state, optional: m.optional,
         aim: planned?.aim ?? m.aim, how: planned?.content ?? m.how, steps: planned?.exercises ?? this.reader.exercises(m.steps), planned: this.figures(expected.filter((v) => v.of === null)),
